@@ -15,6 +15,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.ThemeMode
 
 /*
@@ -23,9 +24,11 @@ import io.github.twc528491.betterledger.data.settings.ThemeMode
  * - 表面为中性暖灰，不带紫色或绿色偏色，让支出红 / 收入绿 / 转账蓝更易辨认；
  * - 显式定义全部 surfaceContainer 层级，避免 Material 基线色的淡紫偏色；
  * - 不使用壁纸动态取色，保证各设备观感一致。
+ * - 默认配色“青松”即下方两套色板；其他可选配色见 Palettes.kt。
  */
 
-private val LightColors = lightColorScheme(
+/** 默认配色“青松”（浅色）；其他配色以它的中性色为基准。 */
+internal val PineLightColors = lightColorScheme(
     primary = Color(0xFF17695A),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFCDEBE2),
@@ -64,7 +67,8 @@ private val LightColors = lightColorScheme(
     scrim = Color.Black,
 )
 
-private val DarkColors = darkColorScheme(
+/** 默认配色“青松”（深色）。 */
+internal val PineDarkColors = darkColorScheme(
     primary = Color(0xFF7FD3BD),
     onPrimary = Color(0xFF00382E),
     primaryContainer = Color(0xFF1D5147),
@@ -137,6 +141,7 @@ val LocalLedgerDarkTheme = staticCompositionLocalOf { false }
 @Composable
 fun LedgerTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
+    palette: ColorPalette = ColorPalette.PINE,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (mode) {
@@ -144,8 +149,12 @@ fun LedgerTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colorScheme = if (darkTheme) DarkColors else LightColors
-    CompositionLocalProvider(LocalLedgerDarkTheme provides darkTheme) {
+    val spec = LedgerPalettes.of(palette)
+    val colorScheme = spec.scheme(darkTheme)
+    CompositionLocalProvider(
+        LocalLedgerDarkTheme provides darkTheme,
+        LocalLedgerHeroColors provides spec.hero(darkTheme),
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = LedgerTypography,

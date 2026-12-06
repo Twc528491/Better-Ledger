@@ -33,6 +33,7 @@ import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
+import io.github.twc528491.betterledger.ui.theme.LocalLedgerHeroColors
 
 /**
  * UI 视觉语义（配色 / 分类与账户图标），按主题分支。
@@ -54,13 +55,11 @@ private val LightWarningAmount = Color(0xFF9A5B00)
 /** 卡片内的次级分区 / 输入格底色。 */
 @Composable fun insetColor(): Color = MaterialTheme.colorScheme.surfaceContainer
 
-/** 主卡片（本月支出 / 净资产）背景色：品牌深青绿。 */
-@Composable fun highlightCardColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFF1D4A41) else MaterialTheme.colorScheme.primary
+/** 主卡片（本月支出 / 净资产）背景色：随所选配色，浅色为品牌色、深色为压暗的品牌色。 */
+@Composable fun highlightCardColor(): Color = LocalLedgerHeroColors.current.container
 
 /** 主卡片内容色。 */
-@Composable fun highlightCardContentColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFFE3F5EF) else Color.White
+@Composable fun highlightCardContentColor(): Color = LocalLedgerHeroColors.current.content
 
 /** 支出语义色。 */
 @Composable fun expenseAmountColor(): Color =

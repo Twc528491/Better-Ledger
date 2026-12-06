@@ -230,6 +230,11 @@
     <string name="stats_category_details">完整分类明细</string>
     <string name="stats_expense_unlinked">本月支出暂未关联到可用分类</string>
     <string name="stats_no_category_expense">本月暂无分类支出</string>
+    <string name="stats_expand_subcategories">展开子分类</string>
+    <string name="stats_collapse_subcategories">收起子分类</string>
+    <string name="stats_state_expanded">已展开</string>
+    <string name="stats_state_collapsed">已收起</string>
+    <string name="stats_subcategory_share_cd">%1$s %2$s，占%3$s %4$d%%</string>
     <string name="stats_budgets">预算执行</string>
     <string name="stats_no_budget">本月未设置预算</string>
     <string name="stats_tab_breakdown">分类占比</string>

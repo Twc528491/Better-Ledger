@@ -1,8 +1,26 @@
 package io.github.twc528491.betterledger.ui.statistics
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import io.github.twc528491.betterledger.ui.common.insetColor
+import io.github.twc528491.betterledger.viewmodel.CategoryGroupStat
+import io.github.twc528491.betterledger.viewmodel.CategorySubStat
 import io.github.twc528491.betterledger.navigation.Routes
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.MonthPickerSheet
@@ -84,7 +102,6 @@ import androidx.compose.ui.res.stringResource
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
-import io.github.twc528491.betterledger.viewmodel.CategoryStat
 import io.github.twc528491.betterledger.viewmodel.StatisticsViewModel
 import kotlinx.coroutines.launch
 
@@ -104,16 +121,19 @@ fun StatisticsScreen(container: AppContainer, navController: NavHostController) 
     val hapticNavigation = rememberHapticNavigation()
     val selectedMonth by vm.selectedMonth.collectAsStateWithLifecycle()
     var showMonthPicker by remember { mutableStateOf(false) }
+    // 分类明细中已展开的一级分类 ID；切换月份时保留，同一分类在其他月份仍保持展开。
+    var expandedGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val pagerState = rememberPagerState(pageCount = { STATISTICS_CHART_TABS.size })
     val coroutineScope = rememberCoroutineScope()
-    val topCategories = state.expenseByCategory.take(5)
+    // 分类占比按一级分类（含子分类）取前五，其余并入“其他”。
+    val topCategories = state.expenseGroups.take(5)
     // 「其他」使用中性色，避免与任一分类色相混淆。
     val remainderColor = MaterialTheme.colorScheme.outline
     val remainderLabel = stringResource(if (topCategories.isEmpty()) R.string.label_uncategorized else R.string.label_other)
     val monthLabel = DateLabels.yearMonth(state.month, LocalConfiguration.current.locales[0])
     val chartSlices = buildList {
-        topCategories.forEach { stat ->
-            add(ChartSlice(stat.category.name, stat.amount, categoryChartColor(stat.category.id)))
+        topCategories.forEach { group ->
+            add(ChartSlice(group.category.name, group.amount, categoryChartColor(group.category.id)))
         }
         val represented = topCategories.sumOf { it.amount }
         val remainder = (state.expense - represented).coerceAtLeast(0L)
@@ -345,7 +365,7 @@ fun StatisticsScreen(container: AppContainer, navController: NavHostController) 
             }
 
             item { SectionHeader(stringResource(R.string.stats_category_details), Modifier.padding(top = LedgerSpacing.md)) }
-            if (state.expenseByCategory.isEmpty()) {
+            if (state.expenseGroups.isEmpty()) {
                 item {
                     PlainNoteCard(
                         stringResource(
@@ -354,14 +374,27 @@ fun StatisticsScreen(container: AppContainer, navController: NavHostController) 
                     )
                 }
             } else {
-                val count = state.expenseByCategory.size
-                itemsIndexed(state.expenseByCategory, key = { _, stat -> stat.category.id }) { index, stat ->
+                // 只列一级分类；点按有子分类的一级分类，在其下方展开子分类明细。
+                val count = state.expenseGroups.size
+                val reserveChevron = state.expenseGroups.any { it.children.isNotEmpty() }
+                itemsIndexed(state.expenseGroups, key = { _, group -> group.category.id }) { index, group ->
+                    val id = group.category.id
+                    val expanded = id in expandedGroups
                     LedgerGroupItem(
                         index = index,
                         count = count,
                         modifier = Modifier.padding(horizontal = LedgerSpacing.md),
                     ) {
-                        CategoryStatRow(stat, state.baseCurrency)
+                        CategoryGroupRow(
+                            group = group,
+                            currency = state.baseCurrency,
+                            expanded = expanded,
+                            reserveChevron = reserveChevron,
+                            onToggle = {
+                                hapticLight()
+                                expandedGroups = if (expanded) expandedGroups - id else expandedGroups + id
+                            },
+                        )
                     }
                 }
             }
@@ -450,62 +483,192 @@ private fun EmptyChartPanel(icon: ImageVector, title: String, subtitle: String) 
     }
 }
 
+/**
+ * 分类明细中的一级分类行。有子分类支出时整行可点按，右侧箭头随展开旋转，
+ * 子分类明细以展开 / 收起动画出现在下方的浅色分区中。
+ */
 @Composable
-private fun CategoryStatRow(stat: CategoryStat, currency: String) {
-    val percent = (stat.fraction * 100).toInt()
+private fun CategoryGroupRow(
+    group: CategoryGroupStat,
+    currency: String,
+    expanded: Boolean,
+    reserveChevron: Boolean,
+    onToggle: () -> Unit,
+) {
+    val expandable = group.children.isNotEmpty()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded && expandable) 180f else 0f,
+        animationSpec = tween(EXPAND_DURATION_MS),
+        label = "categoryChevron",
+    )
+    val actionLabel = stringResource(
+        if (expanded) R.string.stats_collapse_subcategories else R.string.stats_expand_subcategories,
+    )
+    val stateLabel = stringResource(if (expanded) R.string.stats_state_expanded else R.string.stats_state_collapsed)
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (expandable) {
+                        Modifier
+                            .clickable(onClickLabel = actionLabel, role = Role.Button, onClick = onToggle)
+                            .semantics { stateDescription = stateLabel }
+                    } else {
+                        Modifier
+                    },
+                )
+                .heightIn(min = 60.dp)
+                .padding(
+                    start = LedgerSpacing.md,
+                    end = if (reserveChevron) LedgerSpacing.xs else LedgerSpacing.md,
+                    top = 10.dp,
+                    bottom = 10.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CategoryBadge(
+                name = group.category.name,
+                type = group.category.type,
+                sizeDp = 36,
+                visualKey = group.category.id,
+                iconKey = group.category.iconKey,
+            )
+            CategoryAmountColumn(
+                name = group.category.name,
+                amount = group.amount,
+                fraction = group.fraction,
+                barColor = categoryChartColor(group.category.id),
+                currency = currency,
+                emphasized = true,
+                modifier = Modifier.weight(1f).padding(start = LedgerSpacing.sm),
+            )
+            if (reserveChevron) {
+                Box(Modifier.width(32.dp), contentAlignment = Alignment.CenterEnd) {
+                    if (expandable) {
+                        Icon(
+                            Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp).rotate(chevronRotation),
+                        )
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = expanded && expandable,
+            enter = expandVertically(tween(EXPAND_DURATION_MS), expandFrom = Alignment.Top) +
+                fadeIn(tween(EXPAND_DURATION_MS)),
+            exit = shrinkVertically(tween(COLLAPSE_DURATION_MS), shrinkTowards = Alignment.Top) +
+                fadeOut(tween(COLLAPSE_DURATION_MS)),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = LedgerSpacing.md, end = LedgerSpacing.md, bottom = LedgerSpacing.xs),
+                shape = MaterialTheme.shapes.medium,
+                color = insetColor(),
+            ) {
+                Column(Modifier.padding(vertical = LedgerSpacing.xxs)) {
+                    group.children.forEach { child ->
+                        SubCategoryRow(child, parentName = group.category.name, currency = currency)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 展开后的子分类行；百分比为占所属一级分类的比例。 */
+@Composable
+private fun SubCategoryRow(stat: CategorySubStat, parentName: String, currency: String) {
+    val name = if (stat.isDirect) stringResource(R.string.add_direct_root) else stat.category.name
+    val amountText = Money.formatWithCurrency(stat.amount, currency)
+    val percent = (stat.fractionOfParent * 100).toInt()
+    val description = stringResource(R.string.stats_subcategory_share_cd, name, amountText, parentName, percent)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .padding(horizontal = LedgerSpacing.md, vertical = 10.dp),
+            .clearAndSetSemantics { contentDescription = description }
+            .padding(horizontal = LedgerSpacing.sm, vertical = LedgerSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryBadge(
             name = stat.category.name,
             type = stat.category.type,
-            sizeDp = 36,
+            sizeDp = 28,
             visualKey = stat.category.id,
             iconKey = stat.category.iconKey,
         )
-        Column(modifier = Modifier.weight(1f).padding(start = LedgerSpacing.sm)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stat.category.name,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.width(LedgerSpacing.xs))
-                Text(
-                    Money.formatWithCurrency(stat.amount, currency),
-                    style = LedgerNumerals.of(MaterialTheme.typography.titleSmall),
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LedgerProgressBar(
-                    progress = stat.fraction,
-                    color = categoryChartColor(stat.category.id),
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "$percent%",
-                    modifier = Modifier.width(44.dp),
-                    style = LedgerNumerals.of(MaterialTheme.typography.labelMedium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                )
-            }
+        CategoryAmountColumn(
+            name = name,
+            amount = stat.amount,
+            fraction = stat.fractionOfParent,
+            barColor = categoryChartColor(stat.category.id),
+            currency = currency,
+            emphasized = false,
+            modifier = Modifier.weight(1f).padding(start = 10.dp),
+        )
+    }
+}
+
+/** 名称 + 金额一行，下方为占比进度条与百分比。 */
+@Composable
+private fun CategoryAmountColumn(
+    name: String,
+    amount: Long,
+    fraction: Float,
+    barColor: Color,
+    currency: String,
+    emphasized: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val percent = (fraction * 100).toInt()
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                name,
+                modifier = Modifier.weight(1f),
+                style = if (emphasized) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(LedgerSpacing.xs))
+            Text(
+                Money.formatWithCurrency(amount, currency),
+                style = LedgerNumerals.of(
+                    if (emphasized) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                ),
+                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(if (emphasized) 6.dp else 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LedgerProgressBar(
+                progress = fraction,
+                color = barColor,
+                modifier = Modifier.weight(1f),
+                height = if (emphasized) 6.dp else 4.dp,
+            )
+            Text(
+                "$percent%",
+                modifier = Modifier.width(44.dp),
+                style = LedgerNumerals.of(MaterialTheme.typography.labelMedium),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+            )
         }
     }
 }
+
+private const val EXPAND_DURATION_MS = 240
+private const val COLLAPSE_DURATION_MS = 200
 
 @Composable
 private fun BudgetRow(b: BudgetProgress, categoryName: String?, currency: String) {

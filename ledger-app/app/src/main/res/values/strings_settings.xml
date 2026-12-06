@@ -17,6 +17,14 @@
     <string name="set_theme_system">跟随系统</string>
     <string name="set_theme_light">浅色</string>
     <string name="set_theme_dark">深色</string>
+    <string name="set_color_palette">配色</string>
+    <string name="set_color_palette_note">只改变主色与概览卡片的颜色；支出、收入、转账和分类的颜色保持不变。</string>
+    <string name="palette_pine">青松</string>
+    <string name="palette_ocean">海蓝</string>
+    <string name="palette_dusk">暮紫</string>
+    <string name="palette_rose">玫瑰</string>
+    <string name="palette_clay">陶土</string>
+    <string name="palette_graphite">石墨</string>
     <string name="set_security_lock">安全锁</string>
     <string name="set_security_lock_subtitle">生物识别 / 设备凭据；冷启动和长时间离开后验证</string>
     <string name="set_about">关于</string>

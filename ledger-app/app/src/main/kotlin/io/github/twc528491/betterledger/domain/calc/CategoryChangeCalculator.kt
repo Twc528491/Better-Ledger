@@ -5,7 +5,8 @@ import kotlin.math.roundToLong
 
 /**
  * 纯函数：分类支出环比（本月 vs 上月）。
- * 只比较同一分类 id，不做父子分类汇总，与统计页「完整分类明细」口径一致。
+ * 本身只比较同一分类 id、不做父子分类汇总；统计页先用
+ * [CategoryBreakdownCalculator.rollUpToRoots] 把两个月都折叠到一级分类再比较，与「完整分类明细」口径一致。
  */
 object CategoryChangeCalculator {
 

@@ -7,12 +7,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.ThemeMode
 import io.github.twc528491.betterledger.navigation.LedgerApp
 import io.github.twc528491.betterledger.ui.security.SecurityLock
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
 import io.github.twc528491.betterledger.util.AppLanguage
 import io.github.twc528491.betterledger.worker.RecurringChargeScheduler
+import kotlinx.coroutines.flow.combine
 
 class MainActivity : FragmentActivity() {
 
@@ -26,11 +28,16 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         securityLock = SecurityLock(this)
         enableEdgeToEdge()
+        val settings = (application as LedgerApplication).container.settings
+        // 深色模式与配色一起读取；读到之前只显示窗口背景，避免冷启动先画默认配色再跳变。
+        val appearance = combine(settings.themeMode, settings.colorPalette) { mode, palette -> Appearance(mode, palette) }
         setContent {
             val container = (application as LedgerApplication).container
-            val themeMode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-            LedgerTheme(mode = themeMode) {
-                LedgerApp(container)
+            val current by appearance.collectAsStateWithLifecycle(initialValue = null)
+            current?.let { (themeMode, palette) ->
+                LedgerTheme(mode = themeMode, palette = palette) {
+                    LedgerApp(container)
+                }
             }
         }
     }
@@ -48,3 +55,5 @@ class MainActivity : FragmentActivity() {
         securityLock.onStopped()
     }
 }
+
+private data class Appearance(val themeMode: ThemeMode, val palette: ColorPalette)

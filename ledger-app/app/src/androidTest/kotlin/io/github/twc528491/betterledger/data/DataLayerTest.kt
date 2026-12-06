@@ -325,8 +325,11 @@ class DataLayerTest {
     @Test
     fun `分类唯一性与重命名不误报自身`() = runTest {
         val ledgerId = seededLedgerId()
-        assertTrue(categoryRepo.addCategory(ledgerId, "餐饮", CategoryType.EXPENSE).isSuccess)
-        assertTrue(categoryRepo.addCategory(ledgerId, "餐饮", CategoryType.EXPENSE).isFailure) // 同名拒绝
+        // 默认种子已含一级分类“餐饮”：再建同名一级分类应被拒绝
+        assertTrue(categoryRepo.addCategory(ledgerId, "餐饮", CategoryType.EXPENSE).isFailure)
+        // 不在种子中的新名称可建，再建同名拒绝
+        assertTrue(categoryRepo.addCategory(ledgerId, "夜宵", CategoryType.EXPENSE).isSuccess)
+        assertTrue(categoryRepo.addCategory(ledgerId, "夜宵", CategoryType.EXPENSE).isFailure)
         val child = categoryRepo.addCategory(ledgerId, "外卖", CategoryType.EXPENSE, db.categoryDao().getByLedger(ledgerId).first { it.name == "餐饮" }.id).getOrThrow()
         assertTrue(categoryRepo.addCategory(ledgerId, "外卖", CategoryType.EXPENSE, child.parentId).isFailure) // 同级同名拒绝
         // 重命名为原名（排除自身）应成功

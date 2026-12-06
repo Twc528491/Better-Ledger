@@ -1,6 +1,27 @@
 package io.github.twc528491.betterledger.ui.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.twc528491.betterledger.data.settings.ColorPalette
+import io.github.twc528491.betterledger.ui.theme.LedgerPalettes
+import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,6 +86,7 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showPaletteDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val activity = context as? androidx.fragment.app.FragmentActivity
@@ -149,6 +171,16 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
                         onClick = {
                             hapticNavigation()
                             showThemeDialog = true
+                        },
+                    )
+                    LedgerListRow(
+                        title = stringResource(R.string.set_color_palette),
+                        leading = { LedgerIconTile(Icons.Outlined.Palette) },
+                        value = paletteLabel(state.colorPalette),
+                        showChevron = true,
+                        onClick = {
+                            hapticNavigation()
+                            showPaletteDialog = true
                         },
                     )
                     LedgerListRow(
@@ -239,6 +271,46 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
         )
     }
 
+    if (showPaletteDialog) {
+        AlertDialog(
+            onDismissRequest = { showPaletteDialog = false },
+            title = { Text(stringResource(R.string.set_color_palette)) },
+            text = {
+                // 点选即时生效（对话框和背后的页面一起换色），便于对比；“完成”关闭。
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                ) {
+                    LedgerPalettes.all.chunked(PALETTE_COLUMNS).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
+                            row.forEach { palette ->
+                                PaletteSwatch(
+                                    palette = palette,
+                                    selected = state.colorPalette == palette,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        hapticLight()
+                                        vm.setColorPalette(palette)
+                                    },
+                                )
+                            }
+                            repeat(PALETTE_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.set_color_palette_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = LedgerSpacing.xxs),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPaletteDialog = false }) { Text(stringResource(R.string.action_done)) }
+            },
+        )
+    }
+
     if (showThemeDialog) {
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
@@ -291,4 +363,109 @@ private fun themeLabel(mode: ThemeMode): String = when (mode) {
     ThemeMode.SYSTEM -> stringResource(R.string.set_theme_system)
     ThemeMode.LIGHT -> stringResource(R.string.set_theme_light)
     ThemeMode.DARK -> stringResource(R.string.set_theme_dark)
+}
+
+private const val PALETTE_COLUMNS = 3
+
+@Composable
+private fun paletteLabel(palette: ColorPalette): String = stringResource(
+    when (palette) {
+        ColorPalette.PINE -> R.string.palette_pine
+        ColorPalette.OCEAN -> R.string.palette_ocean
+        ColorPalette.DUSK -> R.string.palette_dusk
+        ColorPalette.ROSE -> R.string.palette_rose
+        ColorPalette.CLAY -> R.string.palette_clay
+        ColorPalette.GRAPHITE -> R.string.palette_graphite
+    },
+)
+
+/**
+ * 配色选项：迷你预览（页面背景 + 概览卡片 + 选中态 / 主按钮）与名称。
+ * 预览跟随当前深浅模式，选中项为主色粗描边 + 对勾。
+ */
+@Composable
+private fun PaletteSwatch(
+    palette: ColorPalette,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val dark = LocalLedgerDarkTheme.current
+    val spec = LedgerPalettes.of(palette)
+    val scheme = spec.scheme(dark)
+    val hero = spec.hero(dark)
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape,
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .background(scheme.background, MaterialTheme.shapes.small)
+                .padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .background(hero.container, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.55f)
+                        .height(5.dp)
+                        .background(hero.content, CircleShape),
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(10.dp)
+                        .background(scheme.primaryContainer, CircleShape),
+                )
+                Box(
+                    Modifier
+                        .width(18.dp)
+                        .height(10.dp)
+                        .background(scheme.primary, CircleShape),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selected) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(2.dp))
+            }
+            Text(
+                paletteLabel(palette),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }

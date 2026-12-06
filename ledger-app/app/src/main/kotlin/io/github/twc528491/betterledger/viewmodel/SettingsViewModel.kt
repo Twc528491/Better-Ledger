@@ -6,6 +6,7 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.repository.BudgetRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
+import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.data.settings.ThemeMode
 import io.github.twc528491.betterledger.domain.model.Budget
@@ -26,6 +27,7 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val colorPalette: ColorPalette = ColorPalette.PINE,
     val securityLockEnabled: Boolean = false,
     val ledgers: List<Ledger> = emptyList(),
     val currentLedgerName: String = "",
@@ -38,12 +40,14 @@ class SettingsViewModel(
 
     val uiState: StateFlow<SettingsUiState> = combine(
         settings.themeMode,
+        settings.colorPalette,
         settings.securityLockEnabled,
         ledgerRepository.ledgers,
         ledgerRepository.currentLedger,
-    ) { theme, lock, ledgers, current ->
+    ) { theme, palette, lock, ledgers, current ->
         SettingsUiState(
             themeMode = theme,
+            colorPalette = palette,
             securityLockEnabled = lock,
             ledgers = ledgers,
             currentLedgerName = current?.name ?: "",
@@ -52,6 +56,10 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settings.setThemeMode(mode) }
+    }
+
+    fun setColorPalette(palette: ColorPalette) {
+        viewModelScope.launch { settings.setColorPalette(palette) }
     }
 
     fun setSecurityLockEnabled(enabled: Boolean) {

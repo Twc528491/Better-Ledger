@@ -17,6 +17,12 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /**
+ * 界面配色（主色与主卡片色），与 [ThemeMode] 独立组合。按枚举名保存：已发布的名称不得更改；
+ * 未知值（如降级后读到新版本写入的值）回退到默认 [PINE]。
+ */
+enum class ColorPalette { PINE, OCEAN, DUSK, ROSE, CLAY, GRAPHITE }
+
+/**
  * App 设置（DataStore）。属于 App 设置，不参与备份与恢复。
  */
 class SettingsRepository(private val context: Context) {
@@ -24,6 +30,7 @@ class SettingsRepository(private val context: Context) {
     private object Keys {
         val CURRENT_LEDGER_ID = stringPreferencesKey("current_ledger_id")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val SECURITY_LOCK_ENABLED = booleanPreferencesKey("security_lock_enabled")
         val BACKUP_DIR_URI = stringPreferencesKey("backup_dir_uri")
         val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
@@ -38,6 +45,11 @@ class SettingsRepository(private val context: Context) {
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
         runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: "SYSTEM") }
             .getOrDefault(ThemeMode.SYSTEM)
+    }
+
+    val colorPalette: Flow<ColorPalette> = context.dataStore.data.map { prefs ->
+        runCatching { ColorPalette.valueOf(prefs[Keys.COLOR_PALETTE] ?: ColorPalette.PINE.name) }
+            .getOrDefault(ColorPalette.PINE)
     }
 
     val securityLockEnabled: Flow<Boolean> =
@@ -72,6 +84,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setColorPalette(palette: ColorPalette) {
+        context.dataStore.edit { it[Keys.COLOR_PALETTE] = palette.name }
     }
 
     suspend fun setSecurityLockEnabled(enabled: Boolean) {

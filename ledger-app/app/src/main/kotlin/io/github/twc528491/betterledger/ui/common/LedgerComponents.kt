@@ -166,7 +166,7 @@ enum class HeroTone { INCOME, BALANCE, NEGATIVE }
  * 品牌色主卡片上的语义浅色：与白色主数字同一明度层级，只改变色相，
  * 在深青绿底上自然融合，同时仍能一眼区分收入（绿）、结余（蓝）与负数（红）。
  */
-private fun heroToneColor(tone: HeroTone): Color = when (tone) {
+internal fun heroToneColor(tone: HeroTone): Color = when (tone) {
     HeroTone.INCOME -> Color(0xFFB6F3C8)
     HeroTone.BALANCE -> Color(0xFFC4E1FF)
     HeroTone.NEGATIVE -> Color(0xFFFFC6BC)

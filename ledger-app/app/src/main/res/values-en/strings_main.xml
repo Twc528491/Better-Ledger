@@ -243,6 +243,11 @@
     <string name="stats_category_details">All categories</string>
     <string name="stats_expense_unlinked">This month\'s spending isn\'t linked to any available category</string>
     <string name="stats_no_category_expense">No category spending this month</string>
+    <string name="stats_expand_subcategories">Show subcategories</string>
+    <string name="stats_collapse_subcategories">Hide subcategories</string>
+    <string name="stats_state_expanded">Expanded</string>
+    <string name="stats_state_collapsed">Collapsed</string>
+    <string name="stats_subcategory_share_cd">%1$s %2$s, %4$d%% of %3$s</string>
     <string name="stats_budgets">Budgets</string>
     <string name="stats_no_budget">No budgets set for this month</string>
     <string name="stats_tab_breakdown">Categories</string>
