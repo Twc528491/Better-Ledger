@@ -29,9 +29,25 @@ cd ledger-app
 ```
 
 - 首次构建前在 `ledger-app/local.properties` 中写入 `sdk.dir=<Android SDK 路径>`，或设置环境变量 `ANDROID_HOME`。
-- release 包：`./gradlew assembleRelease`，输出在 `ledger-app/app/build/outputs/apk/release/`。目前使用 debug 签名，正式分发前需替换为独立 keystore。
+- release 包：`./gradlew assembleRelease`，输出在 `ledger-app/app/build/outputs/apk/release/`。签名方式见下方“正式签名”。
 - 仪器测试：`./gradlew connectedDebugAndroidTest`（需真机或模拟器）。debug 包名带 `.debug` 后缀，不会影响已安装的正式版。
 - 根目录的 `build.ps1` 是作者本机脚本（依赖仓库外的自带工具链），一般无需使用。
+
+### 正式签名
+
+release 包用发布者自己的密钥签名。密钥文件和密码都不放进仓库，而是写在用户级 Gradle 配置 `~/.gradle/gradle.properties` 中：
+
+```properties
+BETTER_LEDGER_STORE_FILE=/密钥文件的绝对路径/better-ledger-release.jks
+BETTER_LEDGER_STORE_PASSWORD=…
+BETTER_LEDGER_KEY_ALIAS=better-ledger
+BETTER_LEDGER_KEY_PASSWORD=…
+```
+
+- 第一次发布前运行 `ledger-app/scripts/create-release-key.sh`（macOS / Linux）：它生成密钥并写好上面四行，已有密钥或配置时不会覆盖。之后务必备份密钥文件和密码，丢失后就无法再发布能覆盖升级的版本。
+- 换电脑时不要重新生成密钥：复制原来的密钥文件，再写入同样的四行。CI 中可改用同名环境变量 `ORG_GRADLE_PROJECT_BETTER_LEDGER_*`。
+- 未配置时 release 包退回本机 debug 签名（构建时会提示）。每台电脑的 debug 密钥都不同，这样的包只能全新安装，不能覆盖升级其他密钥签名的版本。
+- Android 只允许同一密钥签名的新版本覆盖升级。从 debug 签名的旧版换到正式签名的版本时，需先在旧版把备份存到公共文件夹，卸载后安装新版，再“从文件恢复”。
 
 ## 文档
 

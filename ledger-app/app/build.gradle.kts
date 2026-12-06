@@ -6,6 +6,36 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+/*
+ * 正式签名：从用户级 ~/.gradle/gradle.properties（或同名的 ORG_GRADLE_PROJECT_* 环境变量）读取，
+ * 密钥文件与密码都不进仓库。四项都配置时 release 包用正式密钥签名；一项都没有时退回本机 debug 签名，
+ * 这样的包只能全新安装，不能覆盖升级用正式密钥签名的版本。
+ */
+val releaseSigningKeys = listOf(
+    "BETTER_LEDGER_STORE_FILE",
+    "BETTER_LEDGER_STORE_PASSWORD",
+    "BETTER_LEDGER_KEY_ALIAS",
+    "BETTER_LEDGER_KEY_PASSWORD",
+)
+val releaseSigningValues = releaseSigningKeys.associateWith { key ->
+    providers.gradleProperty(key).orNull?.takeIf { it.isNotBlank() }
+}
+val releaseSigning: Map<String, String>? = when (releaseSigningValues.values.count { it != null }) {
+    0 -> null
+    releaseSigningKeys.size -> releaseSigningValues.mapValues { it.value!! }
+    else -> throw GradleException(
+        "正式签名配置不完整，缺少：" +
+            releaseSigningValues.filterValues { it == null }.keys.joinToString() +
+            "（见 README「正式签名」）",
+    )
+}
+if (releaseSigning == null && gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+    logger.warn(
+        "未配置正式签名（BETTER_LEDGER_*），release 包改用本机 debug 签名：" +
+            "只能全新安装，不能覆盖升级正式版。见 README「正式签名」。",
+    )
+}
+
 android {
     namespace = "io.github.twc528491.betterledger"
     compileSdk = 36
@@ -17,6 +47,17 @@ android {
         versionCode = 16
         versionName = "0.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = file(releaseSigning.getValue("BETTER_LEDGER_STORE_FILE"))
+                storePassword = releaseSigning.getValue("BETTER_LEDGER_STORE_PASSWORD")
+                keyAlias = releaseSigning.getValue("BETTER_LEDGER_KEY_ALIAS")
+                keyPassword = releaseSigning.getValue("BETTER_LEDGER_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -32,9 +73,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // release 包暂用 debug 签名，便于直接安装。
-            // 正式分发前应替换为独立 keystore。
-            signingConfig = signingConfigs.getByName("debug")
+            // 有正式签名配置就用正式密钥；否则退回 debug 签名（见文件开头说明）。
+            signingConfig = signingConfigs.getByName(if (releaseSigning != null) "release" else "debug")
         }
     }
 

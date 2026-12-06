@@ -58,7 +58,7 @@
 | Android SDK | platform 36 / build-tools 36.0.0 |
 | 依赖仓库 | 阿里云镜像优先，其后回退 google() / mavenCentral() |
 | KSP | `ksp.useKSP2=false`（KSP1 模式；KSP2 与当前 Room 组合存在 MissingType 兼容问题） |
-| release 签名 | 暂用 debug keystore，便于直接安装；正式分发需独立 keystore |
+| release 签名 | 正式密钥放在仓库外，路径与密码写在用户级 `~/.gradle/gradle.properties`（`BETTER_LEDGER_*` 四项，首次用 `ledger-app/scripts/create-release-key.sh` 生成）；四项缺一会报错，全部未配置时退回本机 debug 签名并在 release 构建时提示 |
 | 本地脚本 | 根目录 `build.ps1` 为作者本机脚本，使用仓库外的自带工具链（`.tools/`、`.android-sdk/`，已被 git 忽略）；保存为 UTF-8 BOM，否则 Windows PowerShell 5.1 会误读中文注释 |
 
 通用构建方式见 [README](../README.md#构建)。
