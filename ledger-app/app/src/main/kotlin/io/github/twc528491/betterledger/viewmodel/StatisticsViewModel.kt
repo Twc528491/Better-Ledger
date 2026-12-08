@@ -15,16 +15,16 @@ import io.github.twc528491.betterledger.domain.calc.DailyExpenseComparison
 import io.github.twc528491.betterledger.domain.calc.MonthTrendCalculator
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.util.CurrentDate
 import io.github.twc528491.betterledger.util.TimeUtils
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
-import java.time.LocalDate
 import java.time.YearMonth
 
 /** 一级分类支出：金额含其下全部子分类；[children] 为空时分类明细中不可展开。 */
@@ -76,14 +76,16 @@ class StatisticsViewModel(
     private val budgetRepository: BudgetRepository,
 ) : ViewModel() {
 
-    private val month = MutableStateFlow(YearMonth.now())
-    val selectedMonth: StateFlow<YearMonth> = month
+    private val monthSelection = MonthSelection()
+    private val today = CurrentDate.observe()
 
     val uiState: StateFlow<StatisticsUiState> = combine(
         ledgerRepository.currentLedger,
-        month,
-    ) { ledger, ym -> ledger to ym }
-        .flatMapLatest { (ledger, ym) ->
+        monthSelection.observe(today),
+        today,
+        ::Triple,
+    ).distinctUntilChanged()
+        .flatMapLatest { (ledger, ym, today) ->
             if (ledger == null) {
                 flowOf(StatisticsUiState(month = ym))
             } else {
@@ -133,7 +135,7 @@ class StatisticsViewModel(
                     val dailyComparison = DailyExpenseCalculator.compareWithPrevious(
                         transactions = dailyInputs,
                         month = ym,
-                        today = LocalDate.now(),
+                        today = today,
                     )
                     val categoriesById = categories.associateBy { it.id }
                     val parentOf = categories.associate { it.id to it.parentId }
@@ -191,17 +193,11 @@ class StatisticsViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatisticsUiState())
 
-    fun previousMonth() {
-        month.value = month.value.minusMonths(1)
-    }
+    fun previousMonth() = monthSelection.shift(-1)
 
-    fun nextMonth() {
-        month.value = month.value.plusMonths(1)
-    }
+    fun nextMonth() = monthSelection.shift(1)
 
-    fun setMonth(ym: YearMonth) {
-        month.value = ym
-    }
+    fun setMonth(ym: YearMonth) = monthSelection.select(ym)
 
     private companion object {
         const val TREND_MONTHS = 12

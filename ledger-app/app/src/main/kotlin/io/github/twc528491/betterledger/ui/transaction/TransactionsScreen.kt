@@ -10,45 +10,42 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -107,7 +104,7 @@ import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TransactionsScreen(container: AppContainer, navController: NavHostController) {
     val vm: TransactionsViewModel = viewModel {
@@ -122,7 +119,10 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
         )
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
-    var searchOpen by remember { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // 输入框内容由界面持有：列表在后台线程过滤后才更新，直接回显会丢字或打断输入法组词。
+    var searchText by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
     var showMonthPicker by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var selection by rememberMultiSelection()
@@ -139,6 +139,21 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
     // 多选只针对当前月份、当前筛选下可见的账单；不再可见的 id 自动移出选择。
     val visibleIds = remember(state.transactions) { state.transactions.map { it.id } }
     LaunchedEffect(visibleIds) { selection = selection.retain(visibleIds) }
+
+    fun setSearch(text: String) {
+        searchText = text
+        vm.setQuery(text)
+    }
+
+    // 系统回收进程后只有输入框内容会恢复，重新交给 ViewModel，避免框里有词、列表却没有搜索。
+    LaunchedEffect(Unit) { vm.setQuery(searchText) }
+
+    fun closeSearch() {
+        setSearch("")
+        searchOpen = false
+    }
+    BackHandler(enabled = searchOpen) { closeSearch() }
+    // 后注册的优先：多选时返回键先退出多选。
     BackHandler(enabled = selection.active) { selection = MultiSelection.None }
 
     Scaffold(
@@ -167,9 +182,12 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                 actions = {
                     IconButton(onClick = {
                         hapticLight()
-                        searchOpen = !searchOpen
+                        if (searchOpen) closeSearch() else searchOpen = true
                     }) {
-                        Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.action_search))
+                        Icon(
+                            if (searchOpen) Icons.Filled.SearchOff else Icons.Filled.Search,
+                            contentDescription = stringResource(if (searchOpen) R.string.tx_close_search else R.string.action_search),
+                        )
                     }
                     IconButton(onClick = {
                         hapticLight()
@@ -177,7 +195,7 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                     }) {
                         Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                             Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.action_filter))
-                            if (state.hasActiveFilter) {
+                            if (state.filter.hasConditions) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
@@ -203,35 +221,26 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                MonthSwitcher(
-                    label = DateLabels.yearMonth(state.selectedMonth, locale),
-                    onPrevious = {
-                        hapticLight()
-                        vm.setMonth(state.selectedMonth.minusMonths(1))
-                    },
-                    onNext = {
-                        hapticLight()
-                        vm.setMonth(state.selectedMonth.plusMonths(1))
-                    },
-                    onOpenPicker = {
-                        hapticLight()
-                        showMonthPicker = true
-                    },
-                )
-            }
-            // 搜索行
             if (searchOpen) {
                 OutlinedTextField(
-                    value = state.query,
-                    onValueChange = { vm.setQuery(it) },
-                    label = { Text(stringResource(R.string.tx_search_hint)) },
+                    value = searchText,
+                    onValueChange = ::setSearch,
+                    // 限一行：否则大字体或英文提示换行，开始输入时输入框会变矮、列表跳动。
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.tx_search_hint),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.large,
                     trailingIcon = {
-                        if (state.query.isNotEmpty()) {
+                        if (searchText.isNotEmpty()) {
                             IconButton(onClick = {
                                 hapticLight()
-                                vm.setQuery("")
+                                setSearch("")
                             }) {
                                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.tx_clear_search))
                             }
@@ -239,22 +248,54 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .focusRequester(searchFocus),
                 )
+                // 只在打开搜索时弹出键盘；从账单详情返回（仍有搜索词）时不抢焦点。
+                LaunchedEffect(Unit) { if (searchText.isEmpty()) searchFocus.requestFocus() }
+            }
+
+            // 搜索覆盖全部月份，此时不显示月份切换。
+            if (state.filter.isSearching) {
+                val count = state.transactions.size
+                Text(
+                    pluralStringResource(R.plurals.tx_search_scope, count, count),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            } else {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    MonthSwitcher(
+                        label = DateLabels.yearMonth(state.selectedMonth, locale),
+                        onPrevious = {
+                            hapticLight()
+                            vm.previousMonth()
+                        },
+                        onNext = {
+                            hapticLight()
+                            vm.nextMonth()
+                        },
+                        onOpenPicker = {
+                            hapticLight()
+                            showMonthPicker = true
+                        },
+                    )
+                }
             }
 
             // 筛选状态条
-            if (state.hasActiveFilter) {
+            if (state.filter.hasConditions) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(start = 16.dp, end = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        activeFilterSummary(state),
-                        style = MaterialTheme.typography.bodySmall,
+                        filterSummary(state),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -262,7 +303,7 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                     )
                     TextButton(onClick = {
                         hapticLight()
-                        vm.clearFilters()
+                        vm.clearConditions()
                     }) { Text(stringResource(R.string.tx_clear_filters), maxLines = 1) }
                 }
             }
@@ -276,9 +317,9 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
 
             if (state.transactions.isEmpty()) {
                 EmptyState(
-                    emoji = if (state.hasActiveFilter) "🔍" else "🧾",
-                    title = stringResource(if (state.hasActiveFilter) R.string.tx_empty_filtered else R.string.tx_empty_month),
-                    subtitle = if (state.hasActiveFilter) stringResource(R.string.tx_empty_filtered_hint) else "",
+                    emoji = if (state.filter.isActive) "🔍" else "🧾",
+                    title = stringResource(if (state.filter.isActive) R.string.tx_empty_filtered else R.string.tx_empty_month),
+                    subtitle = if (state.filter.isActive) stringResource(R.string.tx_empty_filtered_hint) else "",
                     modifier = Modifier.padding(16.dp),
                 )
             } else {
@@ -300,13 +341,15 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                 val todayLabel = stringResource(R.string.label_today)
                 val yesterdayLabel = stringResource(R.string.label_yesterday)
                 val dayHeaderFormat = stringResource(R.string.tx_day_header)
-                val dayLabels = remember(grouped, locale, todayLabel, yesterdayLabel, dayHeaderFormat) {
+                val dayLabels = remember(grouped, state.today, locale, todayLabel, yesterdayLabel, dayHeaderFormat) {
                     grouped.keys.associateWith { date ->
-                        dayHeaderLabel(date, locale, todayLabel, yesterdayLabel, dayHeaderFormat)
+                        dayHeaderLabel(date, state.today, locale, todayLabel, yesterdayLabel, dayHeaderFormat)
                     }
                 }
                 val dayIds = remember(grouped) { grouped.mapValues { (_, list) -> list.map { it.id } } }
-                LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
+                // 条件变化后回到顶部：列表默认停在原来那条账单，较新的会被留在上方看不到；从详情返回时位置不变。
+                val listState = rememberSaveable(state.filter, saver = LazyListState.Saver) { LazyListState() }
+                LazyColumn(state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
                     grouped.forEach { (date, list) ->
                         val dayExpense = dayExpenses[date] ?: 0L
                         item(key = "header-$date", contentType = "day-header") {
@@ -402,140 +445,18 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
     }
 
     if (showFilterSheet) {
-        val sheetState = rememberModalBottomSheetState()
-        ModalBottomSheet(
-            onDismissRequest = { showFilterSheet = false },
-            sheetState = sheetState,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-            ) {
-                Text(stringResource(R.string.action_filter), style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.padding(4.dp))
-
-                Text(stringResource(R.string.tx_filter_type), style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.filter == null,
-                        onClick = {
-                            hapticLight()
-                            vm.setFilter(null)
-                        },
-                        label = { Text(stringResource(R.string.tx_filter_all)) },
-                    )
-                    listOf(
-                        TransactionType.EXPENSE to R.string.type_expense,
-                        TransactionType.INCOME to R.string.type_income,
-                        TransactionType.TRANSFER to R.string.type_transfer,
-                    ).forEach { (t, label) ->
-                        FilterChip(
-                            selected = state.filter == t,
-                            onClick = {
-                                hapticLight()
-                                vm.setFilter(t)
-                            },
-                            label = { Text(stringResource(label)) },
-                        )
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.tx_filter_account),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.accountId == null,
-                        onClick = {
-                            hapticLight()
-                            vm.setAccountFilter(null)
-                        },
-                        label = { Text(stringResource(R.string.tx_filter_all)) },
-                    )
-                    state.accounts.forEach { acc ->
-                        FilterChip(
-                            selected = state.accountId == acc.id,
-                            onClick = {
-                                hapticLight()
-                                vm.setAccountFilter(acc.id)
-                            },
-                            label = { Text(acc.name) },
-                        )
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.tx_filter_category),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.categoryId == null,
-                        onClick = {
-                            hapticLight()
-                            vm.setCategoryFilter(null)
-                        },
-                        label = { Text(stringResource(R.string.tx_filter_all)) },
-                    )
-                    state.categories.forEach { cat ->
-                        FilterChip(
-                            selected = state.categoryId == cat.id,
-                            onClick = {
-                                hapticLight()
-                                vm.setCategoryFilter(cat.id)
-                            },
-                            label = { Text(cat.name) },
-                        )
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.tx_filter_tag),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.tagId == null,
-                        onClick = {
-                            hapticLight()
-                            vm.setTagFilter(null)
-                        },
-                        label = { Text(stringResource(R.string.tx_filter_all)) },
-                    )
-                    state.tags.forEach { tag ->
-                        FilterChip(
-                            selected = state.tagId == tag.id,
-                            onClick = {
-                                hapticLight()
-                                vm.setTagFilter(tag.id)
-                            },
-                            label = { Text(tag.name) },
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = {
-                        hapticLight()
-                        vm.clearFilters()
-                    }) { Text(stringResource(R.string.tx_filter_clear_all)) }
-                    TextButton(onClick = {
-                        hapticLight()
-                        showFilterSheet = false
-                    }) { Text(stringResource(R.string.action_done)) }
-                }
-            }
-        }
+        TransactionFilterSheet(
+            state = state,
+            onType = vm::setType,
+            onCategory = vm::setCategory,
+            onAccount = vm::setAccount,
+            onTag = vm::setTag,
+            onClear = {
+                hapticLight()
+                vm.clearConditions()
+            },
+            onDismiss = { showFilterSheet = false },
+        )
     }
 
     if (confirmBatchDelete) {
@@ -580,47 +501,24 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
     }
 }
 
-@Composable
-private fun activeFilterSummary(state: io.github.twc528491.betterledger.viewmodel.TransactionsUiState): String {
-    val parts = mutableListOf<String>()
-    if (state.query.isNotEmpty()) parts.add(stringResource(R.string.tx_filter_search_summary, state.query))
-    state.filter?.let { parts.add(typeLabel(it)) }
-    if (state.accountId != null) parts.add(state.accounts.firstOrNull { it.id == state.accountId }?.name
-        ?: stringResource(R.string.tx_filter_account))
-    if (state.categoryId != null) parts.add(state.categories.firstOrNull { it.id == state.categoryId }?.name
-        ?: stringResource(R.string.tx_filter_category))
-    if (state.tagId != null) parts.add(state.tags.firstOrNull { it.id == state.tagId }?.name
-        ?: stringResource(R.string.tx_filter_tag))
-    return parts.joinToString(" · ")
-}
-
-@Composable
-private fun typeLabel(t: TransactionType): String = stringResource(
-    when (t) {
-        TransactionType.EXPENSE -> R.string.type_expense
-        TransactionType.INCOME -> R.string.type_income
-        TransactionType.TRANSFER -> R.string.type_transfer
-    },
-)
-
-/** 日期分组头：中文“9月27日  今天”，英文“Sep 27 · Today”。 */
+/** 日期分组头：中文“9月27日  今天”，英文“Sep 27 · Today”；非今年的日期带年份。 */
 private fun dayHeaderLabel(
     date: java.time.LocalDate,
+    today: java.time.LocalDate,
     locale: java.util.Locale,
     todayLabel: String,
     yesterdayLabel: String,
     format: String,
 ): String {
-    val today = java.time.LocalDate.now()
     val suffix = when (date) {
         today -> todayLabel
         today.minusDays(1) -> yesterdayLabel
         else -> DateLabels.weekday(date.dayOfWeek, locale)
     }
-    return String.format(locale, format, DateLabels.monthDay(date, locale), suffix)
+    return String.format(locale, format, DateLabels.shortDate(date, today, locale), suffix)
 }
 
-/** 当月汇总：支出 / 收入 / 结余三栏，数字等宽。 */
+/** 列表汇总（有筛选或搜索时只计符合条件的账单）：支出 / 收入 / 结余三栏，数字等宽。 */
 @Composable
 private fun MonthSummary(expense: Long, income: Long, currency: String, modifier: Modifier = Modifier) {
     Row(

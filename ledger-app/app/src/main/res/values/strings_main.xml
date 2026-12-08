@@ -70,6 +70,11 @@
     <string name="add_note_subtitle">为这笔账单添加说明</string>
     <string name="add_note_label">备注内容</string>
 
+    <string name="add_move_start_title">提前账户的起始日期？</string>
+    <string name="add_move_start_account">“%1$s”从 %2$s开始记账，这笔账是 %3$s的。</string>
+    <string name="add_move_start_effect">保存时会把起始日期提前到 %1$s，初始余额不变，账户当前余额会计入这笔账。</string>
+    <string name="add_move_start_confirm">提前并保存</string>
+
     <plurals name="tx_recycle_restored">
         <item quantity="other">已恢复 %1$d 笔</item>
     </plurals>
@@ -105,8 +110,12 @@
     <string name="tx_no_note">无备注</string>
     <string name="tx_delete_selected">删除所选账单</string>
     <string name="tx_title">账单</string>
-    <string name="tx_search_hint">搜索备注 / 商家</string>
+    <string name="tx_search_hint">搜索备注、商家、分类或金额</string>
     <string name="tx_clear_search">清除搜索</string>
+    <string name="tx_close_search">关闭搜索</string>
+    <plurals name="tx_search_scope">
+        <item quantity="other">全部月份 · 找到 %1$d 笔</item>
+    </plurals>
     <string name="tx_clear_filters">清除筛选</string>
     <string name="tx_empty_filtered">没有符合条件的账单</string>
     <string name="tx_empty_month">本月暂无交易</string>
@@ -115,10 +124,16 @@
     <string name="tx_deselect_day">取消选择当天</string>
     <string name="tx_select_day">选择当天</string>
     <string name="tx_day_expense">支出 %1$s</string>
-    <string name="tx_filter_type">类型</string>
     <string name="tx_filter_all">全部</string>
+    <string name="tx_filter_expense_category">支出分类</string>
+    <string name="tx_filter_income_category">收入分类</string>
+    <string name="tx_filter_subcategory">%1$s · 子分类</string>
+    <string name="tx_filter_more_categories">更多分类</string>
+    <string name="tx_filter_fewer_categories">只看有账单的分类</string>
+    <plurals name="tx_filter_show">
+        <item quantity="other">查看 %1$d 笔账单</item>
+    </plurals>
     <string name="tx_filter_account">账户</string>
-    <string name="tx_filter_category">分类</string>
     <string name="tx_filter_tag">标签</string>
     <string name="tx_filter_clear_all">清除全部</string>
     <plurals name="tx_delete_title">
@@ -128,7 +143,6 @@
     <plurals name="tx_deleted">
         <item quantity="other">已删除 %1$d 笔</item>
     </plurals>
-    <string name="tx_filter_search_summary">搜索“%1$s”</string>
     <string name="tx_edit">编辑账单</string>
 
     <string name="home_default_ledger_name">个人账本</string>

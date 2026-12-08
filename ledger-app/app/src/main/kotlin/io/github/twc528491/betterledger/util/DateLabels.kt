@@ -33,6 +33,10 @@ object DateLabels {
         if (isChinese(locale)) "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
         else DateTimeFormatter.ofPattern("MMM d, yyyy", locale).format(date)
 
+    /** 列表用日期：今年省略年份，其他年份带年份。 */
+    fun shortDate(date: LocalDate, today: LocalDate, locale: Locale): String =
+        if (date.year == today.year) monthDay(date, locale) else fullDate(date, locale)
+
     /** 星期短名：中文 "周日"，英文 "Sun"。 */
     fun weekday(day: DayOfWeek, locale: Locale): String =
         if (isChinese(locale)) "周" + "一二三四五六日"[day.value - 1]

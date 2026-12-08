@@ -14,6 +14,9 @@ interface BudgetDao {
     @Query("SELECT * FROM budget WHERE ledgerId = :ledgerId ORDER BY month DESC")
     fun observeByLedger(ledgerId: String): Flow<List<BudgetEntity>>
 
+    @Query("SELECT * FROM budget WHERE ledgerId = :ledgerId")
+    suspend fun getByLedger(ledgerId: String): List<BudgetEntity>
+
     @Query("SELECT * FROM budget WHERE ledgerId = :ledgerId AND month = :month")
     fun observeByMonth(ledgerId: String, month: String): Flow<List<BudgetEntity>>
 

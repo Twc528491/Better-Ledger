@@ -70,6 +70,11 @@
     <string name="add_note_subtitle">Add a description for this transaction</string>
     <string name="add_note_label">Note</string>
 
+    <string name="add_move_start_title">Move the account\'s start date?</string>
+    <string name="add_move_start_account">“%1$s” starts on %2$s, but this transaction is dated %3$s.</string>
+    <string name="add_move_start_effect">Saving moves the start date back to %1$s. The opening balance stays the same, and the current balance will include this transaction.</string>
+    <string name="add_move_start_confirm">Move and save</string>
+
     <plurals name="tx_recycle_restored">
         <item quantity="one">Restored %1$d transaction</item>
         <item quantity="other">Restored %1$d transactions</item>
@@ -110,8 +115,13 @@
     <string name="tx_no_note">No note</string>
     <string name="tx_delete_selected">Delete selected transactions</string>
     <string name="tx_title">Transactions</string>
-    <string name="tx_search_hint">Search notes / merchants</string>
+    <string name="tx_search_hint">Note, merchant, category or amount</string>
     <string name="tx_clear_search">Clear search</string>
+    <string name="tx_close_search">Close search</string>
+    <plurals name="tx_search_scope">
+        <item quantity="one">All months · %1$d result</item>
+        <item quantity="other">All months · %1$d results</item>
+    </plurals>
     <string name="tx_clear_filters">Clear filters</string>
     <string name="tx_empty_filtered">No matching transactions</string>
     <string name="tx_empty_month">No transactions this month</string>
@@ -120,10 +130,17 @@
     <string name="tx_deselect_day">Deselect this day</string>
     <string name="tx_select_day">Select this day</string>
     <string name="tx_day_expense">Spent %1$s</string>
-    <string name="tx_filter_type">Type</string>
     <string name="tx_filter_all">All</string>
+    <string name="tx_filter_expense_category">Expense categories</string>
+    <string name="tx_filter_income_category">Income categories</string>
+    <string name="tx_filter_subcategory">%1$s · Subcategories</string>
+    <string name="tx_filter_more_categories">More categories</string>
+    <string name="tx_filter_fewer_categories">Only categories in use</string>
+    <plurals name="tx_filter_show">
+        <item quantity="one">Show %1$d transaction</item>
+        <item quantity="other">Show %1$d transactions</item>
+    </plurals>
     <string name="tx_filter_account">Account</string>
-    <string name="tx_filter_category">Category</string>
     <string name="tx_filter_tag">Tag</string>
     <string name="tx_filter_clear_all">Clear all</string>
     <plurals name="tx_delete_title">
@@ -135,7 +152,6 @@
         <item quantity="one">Deleted %1$d transaction</item>
         <item quantity="other">Deleted %1$d transactions</item>
     </plurals>
-    <string name="tx_filter_search_summary">Search “%1$s”</string>
     <string name="tx_edit">Edit transaction</string>
 
     <string name="home_default_ledger_name">Personal ledger</string>

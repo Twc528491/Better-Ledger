@@ -54,6 +54,8 @@ data class AddTransactionUiState(
     val saved: Boolean = false,
     val isSaving: Boolean = false,
     val editing: Transaction? = null,
+    /** 账单早于这些账户的初始时间：等待用户确认是否提前初始时间再保存；为空表示无需确认。 */
+    val accountsStartingLater: List<Account> = emptyList(),
 )
 
 class AddTransactionViewModel(
@@ -356,7 +358,17 @@ class AddTransactionViewModel(
         _uiState.value = _uiState.value.copy(time = ms, error = null)
     }
 
-    fun save(onSaved: () -> Unit = {}) {
+    /** 用户确认把账户初始时间提前到账单日期，并继续保存。 */
+    fun confirmMoveAccountStart() {
+        _uiState.value = _uiState.value.copy(accountsStartingLater = emptyList())
+        save(moveAccountStart = true)
+    }
+
+    fun dismissMoveAccountStart() {
+        _uiState.value = _uiState.value.copy(accountsStartingLater = emptyList())
+    }
+
+    fun save(moveAccountStart: Boolean = false) {
         val s = _uiState.value
         if (s.isSaving || s.saved) return
         if (s.isResolvingMerchant) {
@@ -391,17 +403,48 @@ class AddTransactionViewModel(
         _uiState.value = s.copy(isSaving = true, error = null)
         viewModelScope.launch {
             val result = if (s.editing != null) {
-                transactionRepository.update(s.editing.id, draft)
+                transactionRepository.update(s.editing.id, draft, moveAccountStart)
             } else {
-                transactionRepository.add(draft)
+                transactionRepository.add(draft, moveAccountStart)
             }
             result.onSuccess {
                 _uiState.value = _uiState.value.copy(saved = true, isSaving = false, error = null)
                 runCatching { settings.setLastUsedAccountId(draft.accountId.ifEmpty { null }) }
-                onSaved()
             }.onFailure { e ->
-                _uiState.value = _uiState.value.copy(isSaving = false, error = e.toUiText(R.string.add_error_save_failed))
+                // 其余条件都合法、只是早于账户初始时间时，给出可以直接解决的确认，而不是只报错。
+                val startingLater = if ((e as? UserFacingException)?.messageRes in START_TIME_ERRORS) {
+                    s.accounts.filter {
+                        (it.id == draft.accountId || it.id == draft.targetAccountId) &&
+                            it.initialBalanceTime > draft.transactionTime
+                    }
+                } else {
+                    emptyList()
+                }
+                val toConfirm = startingOnLaterDay(startingLater, draft.transactionTime)
+                if (!moveAccountStart && startingLater.isNotEmpty() && toConfirm.isEmpty()) {
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    save(moveAccountStart = true)
+                    return@launch
+                }
+                _uiState.value = _uiState.value.copy(
+                    isSaving = false,
+                    accountsStartingLater = toConfirm,
+                    error = if (toConfirm.isEmpty()) e.toUiText(R.string.add_error_save_failed) else null,
+                )
             }
+        }
+    }
+
+    companion object {
+        private val START_TIME_ERRORS = setOf(R.string.err_time_before_account_start, R.string.err_time_before_target_start)
+
+        /**
+         * 提前初始时间须由用户确认的账户。起始日期就是账单当天、只是时刻更晚的（如当天新建的账户）不算：
+         * 提前后日期不变，直接保存即可。
+         */
+        internal fun startingOnLaterDay(accounts: List<Account>, transactionTime: Long): List<Account> {
+            val date = TimeUtils.localDateOf(transactionTime)
+            return accounts.filter { TimeUtils.localDateOf(it.initialBalanceTime) > date }
         }
     }
 }

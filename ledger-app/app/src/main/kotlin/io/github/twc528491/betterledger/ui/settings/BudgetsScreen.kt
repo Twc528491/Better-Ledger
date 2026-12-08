@@ -1,22 +1,17 @@
 package io.github.twc528491.betterledger.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,8 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
-import io.github.twc528491.betterledger.domain.model.Budget
-import io.github.twc528491.betterledger.domain.model.CategoryType
+import io.github.twc528491.betterledger.domain.calc.BudgetCarryOver
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
 import io.github.twc528491.betterledger.ui.common.LedgerListRow
@@ -66,23 +61,22 @@ import io.github.twc528491.betterledger.viewmodel.BudgetsViewModel
 @Composable
 fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
     val vm: BudgetsViewModel = viewModel {
-        BudgetsViewModel(container.ledgerRepository, container.budgetRepository)
+        BudgetsViewModel(container.ledgerRepository, container.budgetRepository, container.categoryRepository)
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
-    val currentLedger by container.ledgerRepository.currentLedger.collectAsStateWithLifecycle(initialValue = null)
-    val categories by container.categoryRepository.observeByLedger(
-        currentLedger?.id ?: ""
-    ).collectAsStateWithLifecycle(initialValue = emptyList())
     var editingCategoryId by remember { mutableStateOf<String?>(null) }
     var editingTotal by remember { mutableStateOf(false) }
-    var showCategoryPicker by remember { mutableStateOf(false) }
     val hapticLight = rememberHapticLight()
     val hapticNavigation = rememberHapticNavigation()
     val hapticConfirm = rememberHapticConfirm()
     val hapticDelete = rememberHapticDelete()
     val hapticReject = rememberHapticReject()
 
-    val categoryNames = categories.associate { it.id to it.name }
+    // 一级分类后紧跟其子分类，子分类缩进显示。
+    val rows = remember(state.categories) {
+        state.categories.flatMap { node -> listOf(node.root to false) + node.children.map { it to true } }
+    }
+    val categoryNames = remember(rows) { rows.associate { (category, _) -> category.id to category.name } }
 
     Scaffold(
         topBar = {
@@ -126,7 +120,6 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
             )
         },
     ) { padding ->
-        val expenseCategories = categories.filter { it.type == CategoryType.EXPENSE }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(
@@ -175,23 +168,33 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
                     }
                 }
             }
+            state.carryOver?.let { source ->
+                item {
+                    CarryOverCard(source) {
+                        vm.carryOver { result ->
+                            result.onSuccess { hapticConfirm() }.onFailure { hapticReject() }
+                        }
+                    }
+                }
+            }
             item {
                 LedgerSectionHeader(
                     title = stringResource(R.string.set_budget_category_section),
                     modifier = Modifier.padding(start = LedgerSpacing.xxs, top = LedgerSpacing.lg, bottom = LedgerSpacing.xxs),
                 )
             }
-            val count = expenseCategories.size
-            itemsIndexed(expenseCategories, key = { _, cat -> cat.id }) { index, cat ->
+            val count = rows.size
+            itemsIndexed(rows, key = { _, (cat, _) -> cat.id }) { index, (cat, isChild) ->
                 val budget = state.budgets.firstOrNull { it.categoryId == cat.id }
                 LedgerGroupItem(index = index, count = count) {
                     LedgerListRow(
                         title = cat.name,
+                        modifier = Modifier.padding(start = if (isChild) LedgerSpacing.xl else 0.dp),
                         leading = {
                             CategoryBadge(
                                 name = cat.name,
                                 type = cat.type,
-                                sizeDp = 36,
+                                sizeDp = if (isChild) 28 else 36,
                                 visualKey = cat.id,
                                 iconKey = cat.iconKey,
                             )
@@ -214,53 +217,7 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
                     )
                 }
             }
-            item {
-                TextButton(
-                    onClick = {
-                        hapticNavigation()
-                        showCategoryPicker = true
-                    },
-                    modifier = Modifier.padding(top = LedgerSpacing.xs),
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(LedgerSpacing.xs))
-                    Text(stringResource(R.string.set_budget_add_for_category))
-                }
-            }
         }
-    }
-
-    if (showCategoryPicker) {
-        AlertDialog(
-            onDismissRequest = {
-                showCategoryPicker = false
-            },
-            title = { Text(stringResource(R.string.set_budget_pick_category)) },
-            text = {
-                Column {
-                    categories
-                        .filter { it.type == io.github.twc528491.betterledger.domain.model.CategoryType.EXPENSE }
-                        .forEach { cat ->
-                            Text(
-                                cat.name,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        hapticLight()
-                                        showCategoryPicker = false
-                                        editingCategoryId = cat.id
-                                    }
-                                    .padding(vertical = 12.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showCategoryPicker = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
     }
 
     if (editingTotal) {
@@ -313,6 +270,36 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
                 onDismiss = {
                     editingCategoryId = null
                 },
+            )
+        }
+    }
+}
+
+/** 本月还没有预算时提供：一次复制最近一个设置过预算的月份，之后仍可单独修改。 */
+@Composable
+private fun CarryOverCard(source: BudgetCarryOver.Source, onClick: () -> Unit) {
+    val month = DateLabels.yearMonth(java.time.YearMonth.parse(source.month), LocalConfiguration.current.locales[0])
+    val total = source.budgets.firstOrNull { it.categoryId == null }
+    val categoryCount = source.budgets.count { it.categoryId != null }
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(top = LedgerSpacing.sm),
+    ) {
+        Column(Modifier.padding(horizontal = LedgerSpacing.md, vertical = LedgerSpacing.sm)) {
+            Text(stringResource(R.string.set_budget_carry_over, month), style = MaterialTheme.typography.titleSmall)
+            Text(
+                listOfNotNull(
+                    total?.let { stringResource(R.string.set_budget_carry_over_total, Money.formatWithCurrency(it.amount, it.currency)) },
+                    if (categoryCount > 0) {
+                        pluralStringResource(R.plurals.set_budget_carry_over_categories, categoryCount, categoryCount)
+                    } else {
+                        null
+                    },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }

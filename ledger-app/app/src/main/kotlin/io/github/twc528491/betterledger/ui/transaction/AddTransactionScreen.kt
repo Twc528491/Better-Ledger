@@ -83,6 +83,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.navigation.Routes
@@ -96,7 +97,9 @@ import io.github.twc528491.betterledger.ui.common.incomeContainerColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
 import io.github.twc528491.betterledger.ui.common.transferContainerColor
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
+import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.asString
 import io.github.twc528491.betterledger.util.userMessage
 import androidx.compose.foundation.layout.widthIn
@@ -110,6 +113,7 @@ import io.github.twc528491.betterledger.ui.settings.CategoryIconSheet
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.key
@@ -119,6 +123,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
 
@@ -167,6 +172,15 @@ fun AddTransactionScreen(container: AppContainer, navController: NavHostControll
         if (state.saved) {
             navController.popBackStack()
         }
+    }
+
+    if (state.accountsStartingLater.isNotEmpty()) {
+        MoveAccountStartDialog(
+            accounts = state.accountsStartingLater,
+            transactionTime = state.time,
+            onConfirm = vm::confirmMoveAccountStart,
+            onDismiss = vm::dismissMoveAccountStart,
+        )
     }
 
     Scaffold(
@@ -636,6 +650,34 @@ private fun editingTypeLabel(t: TransactionType): String = stringResource(
 private fun dateLabel(ms: Long): String {
     val date = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
     return "%04d-%02d-%02d".format(date.year, date.monthValue, date.dayOfMonth)
+}
+
+/** 补记早于账户起始日期的账单：说明影响，确认后把起始日期提前并继续保存。 */
+@Composable
+private fun MoveAccountStartDialog(
+    accounts: List<Account>,
+    transactionTime: Long,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val today = LocalDate.now()
+    fun dateLabel(ms: Long) = DateLabels.shortDate(TimeUtils.localDateOf(ms), today, locale)
+    val transactionDate = dateLabel(transactionTime)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_move_start_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                accounts.forEach {
+                    Text(stringResource(R.string.add_move_start_account, it.name, dateLabel(it.initialBalanceTime), transactionDate))
+                }
+                Text(stringResource(R.string.add_move_start_effect, transactionDate))
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.add_move_start_confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
 }
 
 /** 顶栏内的类型切换：胶囊分段，选中项为白底浮起块。 */

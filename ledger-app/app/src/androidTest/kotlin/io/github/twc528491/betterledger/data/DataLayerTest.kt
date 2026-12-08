@@ -291,6 +291,68 @@ class DataLayerTest {
     }
 
     @Test
+    fun `补记早于账户初始时间的账单可确认后提前初始时间`() = runTest {
+        val ledgerId = seededLedgerId()
+        val cash = accountRepo.observeAll().first().first()
+        val foodId = db.categoryDao().getByLedgerAndType(ledgerId, CategoryType.EXPENSE).first().id
+        val yesterday = cash.initialBalanceTime - 24 * 3_600_000L
+        val draft = TransactionDraft(
+            ledgerId, TransactionType.EXPENSE, 500, "CNY", cash.id, categoryId = foodId, transactionTime = yesterday,
+        )
+        val error = txRepo.add(draft).exceptionOrNull() as UserFacingException
+        assertEquals(R.string.err_time_before_account_start, error.messageRes)
+
+        // 其他校验不通过时整体回滚，初始时间不变。
+        assertTrue(txRepo.add(draft.copy(categoryId = null), moveAccountStart = true).isFailure)
+        assertEquals(cash.initialBalanceTime, accountRepo.getAccount(cash.id)!!.initialBalanceTime)
+
+        txRepo.add(draft, moveAccountStart = true).getOrThrow()
+        val moved = accountRepo.getAccount(cash.id)!!
+        assertEquals(TimeUtils.dayStartMs(yesterday), moved.initialBalanceTime)
+        assertEquals(cash.initialBalance, moved.initialBalance)
+        assertEquals(cash.initialBalance - 500, accountRepo.observeWithBalances().first().first().balance)
+        // 同一天更早的账单不再需要确认。
+        txRepo.add(draft.copy(transactionTime = moved.initialBalanceTime)).getOrThrow()
+    }
+
+    @Test
+    fun `转账只提前初始时间晚于账单的那一侧`() = runTest {
+        val ledgerId = seededLedgerId()
+        val cash = accountRepo.observeAll().first().first()
+        val transferTime = cash.initialBalanceTime - 24 * 3_600_000L
+        val bank = accountRepo.addAccount("银行卡", AccountType.BANK, "CNY", 0L, transferTime - 1_000).getOrThrow()
+        txRepo.add(
+            TransactionDraft(
+                ledgerId, TransactionType.TRANSFER, 100, "CNY", bank.id,
+                targetAccountId = cash.id, transactionTime = transferTime,
+            ),
+            moveAccountStart = true,
+        ).getOrThrow()
+        assertEquals(bank.initialBalanceTime, accountRepo.getAccount(bank.id)!!.initialBalanceTime)
+        assertEquals(TimeUtils.dayStartMs(transferTime), accountRepo.getAccount(cash.id)!!.initialBalanceTime)
+    }
+
+    @Test
+    fun `沿用预算复制最近月份且不覆盖已有预算`() = runTest {
+        val ledgerId = seededLedgerId()
+        val (foodId, otherId) = db.categoryDao().getByLedgerAndType(ledgerId, CategoryType.EXPENSE).map { it.id }
+        budgetRepo.setBudget(ledgerId, "2026-10", null, 999, "CNY").getOrThrow()
+        budgetRepo.setBudget(ledgerId, "2026-11", null, 100000, "CNY").getOrThrow()
+        budgetRepo.setBudget(ledgerId, "2026-11", foodId, 20000, "CNY").getOrThrow()
+        budgetRepo.setBudget(ledgerId, "2026-11", otherId, 30000, "CNY").getOrThrow()
+        categoryRepo.setArchived(otherId, true).getOrThrow()
+
+        assertEquals(2, budgetRepo.carryOver(ledgerId, "2026-12").getOrThrow())
+        assertEquals(
+            mapOf(null to 100000L, foodId to 20000L),
+            budgetRepo.getByMonth(ledgerId, "2026-12").associate { it.categoryId to it.amount },
+        )
+        // 已有预算的月份不再复制；原月份不受影响。
+        assertEquals(0, budgetRepo.carryOver(ledgerId, "2026-12").getOrThrow())
+        assertEquals(3, budgetRepo.getByMonth(ledgerId, "2026-11").size)
+    }
+
+    @Test
     fun `预算唯一性父分类汇总与类型限制`() = runTest {
         val ledgerId = seededLedgerId()
         val cashId = db.accountDao().getAll().first().id

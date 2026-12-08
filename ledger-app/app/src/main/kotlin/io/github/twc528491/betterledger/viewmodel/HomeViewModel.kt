@@ -12,13 +12,15 @@ import io.github.twc528491.betterledger.data.repository.TransactionRepository
 import io.github.twc528491.betterledger.domain.calc.BudgetCalculator
 import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.util.CurrentDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -49,7 +51,8 @@ class HomeViewModel(
     accountRepository: AccountRepository,
 ) : ViewModel() {
 
-    private val month = MutableStateFlow(YearMonth.now())
+    /** 首页始终显示本月，跨月后自动更新。 */
+    private val month = CurrentDate.observe().map { YearMonth.from(it) }.distinctUntilChanged()
 
     fun switchLedger(id: String) {
         viewModelScope.launch { ledgerRepository.setCurrentLedger(id) }

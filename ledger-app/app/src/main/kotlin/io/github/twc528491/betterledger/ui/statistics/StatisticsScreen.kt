@@ -119,7 +119,6 @@ fun StatisticsScreen(container: AppContainer, navController: NavHostController) 
     val state by vm.uiState.collectAsStateWithLifecycle()
     val hapticLight = rememberHapticLight()
     val hapticNavigation = rememberHapticNavigation()
-    val selectedMonth by vm.selectedMonth.collectAsStateWithLifecycle()
     var showMonthPicker by remember { mutableStateOf(false) }
     // 分类明细中已展开的一级分类 ID；切换月份时保留，同一分类在其他月份仍保持展开。
     var expandedGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -423,7 +422,7 @@ fun StatisticsScreen(container: AppContainer, navController: NavHostController) 
 
     if (showMonthPicker) {
         MonthPickerSheet(
-            current = selectedMonth,
+            current = state.month,
             onPick = { ym ->
                 vm.setMonth(ym)
                 showMonthPicker = false

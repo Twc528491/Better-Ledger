@@ -142,6 +142,10 @@ interface TransactionDao {
     @Query("SELECT * FROM `transaction`")
     suspend fun getAll(): List<TransactionEntity>
 
+    /** 是否有任何账单（全部账本，含回收站）。 */
+    @Query("SELECT EXISTS(SELECT 1 FROM `transaction`)")
+    suspend fun hasAny(): Boolean
+
     @Query("DELETE FROM `transaction`")
     suspend fun deleteAll()
 

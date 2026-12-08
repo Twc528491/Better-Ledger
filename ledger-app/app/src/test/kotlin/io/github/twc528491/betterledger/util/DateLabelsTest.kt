@@ -29,4 +29,11 @@ class DateLabelsTest {
         assertEquals("Sun", DateLabels.weekday(DayOfWeek.SUNDAY, en))
         assertEquals("Dec", DateLabels.month(12, en))
     }
+
+    @Test
+    fun shortDateShowsYearOnlyForOtherYears() {
+        val today = LocalDate.of(2027, 1, 2)
+        assertEquals("1月1日", DateLabels.shortDate(LocalDate.of(2027, 1, 1), today, zh))
+        assertEquals("2026年12月31日", DateLabels.shortDate(LocalDate.of(2026, 12, 31), today, zh))
+    }
 }

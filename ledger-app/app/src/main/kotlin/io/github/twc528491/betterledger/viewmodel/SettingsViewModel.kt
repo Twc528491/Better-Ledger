@@ -9,10 +9,13 @@ import io.github.twc528491.betterledger.data.repository.LedgerRepository
 import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.data.settings.ThemeMode
+import io.github.twc528491.betterledger.domain.calc.BudgetCarryOver
+import io.github.twc528491.betterledger.domain.calc.CategoryTree
 import io.github.twc528491.betterledger.domain.model.Budget
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.Ledger
+import io.github.twc528491.betterledger.util.CurrentDate
 import io.github.twc528491.betterledger.util.UserFacingException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -196,26 +199,40 @@ data class CategoriesUiState(
 class BudgetsViewModel(
     private val ledgerRepository: LedgerRepository,
     private val budgetRepository: BudgetRepository,
+    private val categoryRepository: CategoryRepository,
 ) : ViewModel() {
 
-    private val month = MutableStateFlow(io.github.twc528491.betterledger.util.TimeUtils.currentMonthKey())
+    private val monthSelection = MonthSelection()
 
     val uiState: StateFlow<BudgetsUiState> = combine(
         ledgerRepository.currentLedger,
-        month,
-    ) { ledger, m -> ledger to m }
-        .flatMapLatest { (ledger, m) ->
+        monthSelection.observe(CurrentDate.observe()),
+    ) { ledger, month -> ledger to month.toString() }
+        .flatMapLatest { (ledger, month) ->
             if (ledger == null) {
-                kotlinx.coroutines.flow.flowOf(BudgetsUiState(month = m))
+                kotlinx.coroutines.flow.flowOf(BudgetsUiState(month = month))
             } else {
-                budgetRepository.observeByMonth(ledger.id, m)
-                    .map { budgets ->
-                        BudgetsUiState(
-                            ledgerId = ledger.id,
-                            month = m,
-                            budgets = budgets,
-                        )
-                    }
+                combine(
+                    budgetRepository.observeByLedger(ledger.id),
+                    categoryRepository.observeByLedger(ledger.id),
+                ) { all, categories ->
+                    val budgets = all.filter { it.month == month }
+                    BudgetsUiState(
+                        month = month,
+                        budgets = budgets,
+                        // 已归档分类只在本月仍有预算时列出，便于查看或删除。
+                        categories = CategoryTree.build(
+                            categories,
+                            CategoryType.EXPENSE,
+                            keepIds = budgets.mapNotNullTo(HashSet()) { it.categoryId },
+                        ),
+                        carryOver = BudgetCarryOver.sourceFor(
+                            all = all,
+                            month = month,
+                            activeCategoryIds = categories.filter { !it.isArchived }.mapTo(HashSet()) { it.id },
+                        ),
+                    )
+                }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetsUiState())
@@ -239,22 +256,25 @@ class BudgetsViewModel(
         }
     }
 
-    fun previousMonth() {
-        month.value = shiftMonth(month.value, -1)
+    /** 把最近一个设置过预算的月份复制到当前显示的月份。 */
+    fun carryOver(onDone: (Result<Int>) -> Unit) {
+        val s = uiState.value
+        viewModelScope.launch {
+            val ledger = ledgerRepository.currentLedger.first() ?: return@launch
+            onDone(budgetRepository.carryOver(ledger.id, s.month))
+        }
     }
 
-    fun nextMonth() {
-        month.value = shiftMonth(month.value, 1)
-    }
+    fun previousMonth() = monthSelection.shift(-1)
 
-    private fun shiftMonth(m: String, delta: Long): String {
-        val ym = java.time.YearMonth.parse(m)
-        return ym.plusMonths(delta).toString()
-    }
+    fun nextMonth() = monthSelection.shift(1)
 }
 
 data class BudgetsUiState(
-    val ledgerId: String? = null,
     val month: String = "",
-    val budgets: List<io.github.twc528491.betterledger.domain.model.Budget> = emptyList(),
+    val budgets: List<Budget> = emptyList(),
+    /** 支出分类，一级在前、子分类跟随其后。 */
+    val categories: List<CategoryTree.Node> = emptyList(),
+    /** 本月还没有预算时，可沿用的最近一个月的预算。 */
+    val carryOver: BudgetCarryOver.Source? = null,
 )

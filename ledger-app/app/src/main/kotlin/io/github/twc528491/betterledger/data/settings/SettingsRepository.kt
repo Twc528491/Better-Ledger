@@ -58,8 +58,9 @@ class SettingsRepository(private val context: Context) {
     val backupDirUri: Flow<String?> =
         context.dataStore.data.map { it[Keys.BACKUP_DIR_URI] }
 
+    /** 自动备份默认开启（默认目录无需授权）；用户关闭过则保持关闭。 */
     val autoBackupEnabled: Flow<Boolean> =
-        context.dataStore.data.map { it[Keys.AUTO_BACKUP_ENABLED] ?: false }
+        context.dataStore.data.map { it[Keys.AUTO_BACKUP_ENABLED] ?: true }
 
     val lastUsedAccountId: Flow<String?> =
         context.dataStore.data.map { it[Keys.LAST_USED_ACCOUNT_ID] }

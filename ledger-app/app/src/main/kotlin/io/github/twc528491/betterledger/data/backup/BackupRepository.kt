@@ -325,8 +325,8 @@ class BackupRepository(
         }
     }
 
-    /** 自动备份入口（WorkManager）；返回是否成功。 */
-    suspend fun runAutoBackup(): Boolean = backupNow().isSuccess
+    /** 自动备份入口（WorkManager）；返回是否成功。还没有任何账单时不写空备份，视为成功。 */
+    suspend fun runAutoBackup(): Boolean = !database.transactionDao().hasAny() || backupNow().isSuccess
 
     /** 轮换：只考虑严格命名的 ledger-backup-*.json，恢复前备份与其他文件不会被删除。返回删除数量。 */
     private suspend fun rotate(store: BackupStore): Int {

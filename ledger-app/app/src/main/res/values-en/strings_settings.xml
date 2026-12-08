@@ -255,8 +255,12 @@
     <string name="set_budget_monthly_total">Monthly total budget</string>
     <string name="set_budget_not_set">Not set</string>
     <string name="set_budget_category_section">Category budgets</string>
-    <string name="set_budget_add_for_category">Set a category budget</string>
-    <string name="set_budget_pick_category">Choose category</string>
+    <string name="set_budget_carry_over">Reuse budgets from %1$s</string>
+    <string name="set_budget_carry_over_total">Total %1$s</string>
+    <plurals name="set_budget_carry_over_categories">
+        <item quantity="one">%1$d category budget</item>
+        <item quantity="other">%1$d category budgets</item>
+    </plurals>
     <string name="set_budget_category_title">Budget: %1$s</string>
     <string name="set_budget_amount">Budget amount</string>
     <string name="set_budget_delete">Delete budget</string>

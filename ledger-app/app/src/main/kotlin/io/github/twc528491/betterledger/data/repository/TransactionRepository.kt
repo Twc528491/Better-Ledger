@@ -72,10 +72,13 @@ class TransactionRepository(
      * - TRANSFER 必须填转出与转入账户、两账户不同、不填分类
      * - 交易时间不得早于所属账户 initialBalanceTime（转账为两边账户）
      * - 币种必须等于账本 baseCurrency；账户为全局共享，其币种同样必须等于账本 baseCurrency
+     *
+     * @param moveAccountStart 补记早于账户初始时间的账单时，先把涉及账户的初始时间提前（须经用户确认）。
      */
-    suspend fun add(draft: TransactionDraft): Result<Transaction> {
+    suspend fun add(draft: TransactionDraft, moveAccountStart: Boolean = false): Result<Transaction> {
         return try {
             val saved = database.withTransaction {
+                if (moveAccountStart) moveAccountStarts(draft)
                 validate(draft)?.let { throw validationError(it) }
                 val now = TimeUtils.now()
                 val entity = TransactionEntity(
@@ -110,14 +113,15 @@ class TransactionRepository(
         }
     }
 
-    /** 编辑已有交易（同样受全部约束约束）。 */
-    suspend fun update(id: String, draft: TransactionDraft): Result<Transaction> {
+    /** 编辑已有交易（同样受全部约束约束）；[moveAccountStart] 同 [add]。 */
+    suspend fun update(id: String, draft: TransactionDraft, moveAccountStart: Boolean = false): Result<Transaction> {
         return try {
             val saved = database.withTransaction {
                 val existing = transactionDao.getById(id) ?: throw UserFacingException(R.string.err_transaction_not_found)
                 if (existing.ledgerId != draft.ledgerId) {
                     throw validationError(R.string.err_transaction_move_ledger)
                 }
+                if (moveAccountStart) moveAccountStarts(draft)
                 validate(draft)?.let { throw validationError(it) }
                 val updated = existing.copy(
                     type = draft.type,
@@ -144,6 +148,27 @@ class TransactionRepository(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * 把涉及账户的初始时间提前到账单当天 0 点，初始余额不变；本来就不晚于账单时间的账户不动。
+     * 与保存同处一个事务：随后校验失败时一并回滚。
+     */
+    private suspend fun moveAccountStarts(draft: TransactionDraft) {
+        val ids = listOfNotNull(
+            draft.accountId,
+            draft.targetAccountId.takeIf { draft.type == TransactionType.TRANSFER },
+        )
+        ids.distinct().mapNotNull { accountDao.getById(it) }
+            .filter { it.initialBalanceTime > draft.transactionTime }
+            .forEach {
+                accountDao.update(
+                    it.copy(
+                        initialBalanceTime = TimeUtils.dayStartMs(draft.transactionTime),
+                        updatedAt = TimeUtils.now(),
+                    ),
+                )
+            }
     }
 
     /** 软删除：进入回收站，可恢复。 */

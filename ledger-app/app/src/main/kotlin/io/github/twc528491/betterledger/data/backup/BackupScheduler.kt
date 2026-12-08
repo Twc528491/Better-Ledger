@@ -12,11 +12,16 @@ object BackupScheduler {
 
     private const val UNIQUE_WORK_NAME = "ledger-auto-backup"
 
-    fun enable(context: Context) {
+    /** 启动时补排：自动备份默认开启，首次安装或更新后无需用户再去设置里打开。已排定的不重置。 */
+    fun ensureScheduled(context: Context) = enqueue(context, ExistingPeriodicWorkPolicy.KEEP)
+
+    fun enable(context: Context) = enqueue(context, ExistingPeriodicWorkPolicy.UPDATE)
+
+    private fun enqueue(context: Context, policy: ExistingPeriodicWorkPolicy) {
         val request = PeriodicWorkRequestBuilder<BackupWorker>(24, TimeUnit.HOURS).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             UNIQUE_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            policy,
             request,
         )
     }

@@ -91,7 +91,7 @@ fun BackupsScreen(container: AppContainer, navController: NavHostController) {
     val hapticDelete = rememberHapticDelete()
     val hapticReject = rememberHapticReject()
     val backupDirUri by container.settings.backupDirUri.collectAsStateWithLifecycle(initialValue = null)
-    val autoBackupEnabled by container.settings.autoBackupEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val autoBackupEnabled by container.settings.autoBackupEnabled.collectAsStateWithLifecycle(initialValue = true)
     val lastBackupAt by container.settings.lastBackupAt.collectAsStateWithLifecycle(initialValue = null)
     val backupWarning by container.settings.lastBackupWarning.collectAsStateWithLifecycle(initialValue = null)
 

@@ -3,12 +3,14 @@ package io.github.twc528491.betterledger
 import android.app.Application
 import android.content.Context
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.data.backup.BackupScheduler
 import io.github.twc528491.betterledger.util.AppLanguage
 import io.github.twc528491.betterledger.util.AppStrings
 import io.github.twc528491.betterledger.worker.RecurringChargeScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class LedgerApplication : Application() {
@@ -28,6 +30,7 @@ class LedgerApplication : Application() {
         container = AppContainer(this)
         applicationScope.launch {
             RecurringChargeScheduler.ensurePeriodic(this@LedgerApplication)
+            if (container.settings.autoBackupEnabled.first()) BackupScheduler.ensureScheduled(this@LedgerApplication)
         }
     }
 

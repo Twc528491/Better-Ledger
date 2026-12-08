@@ -5,6 +5,7 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.local.entity.BudgetEntity
 import io.github.twc528491.betterledger.domain.calc.BudgetCalculator
+import io.github.twc528491.betterledger.domain.calc.BudgetCarryOver
 import io.github.twc528491.betterledger.domain.model.Budget
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
@@ -85,6 +86,41 @@ class BudgetRepository(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * 沿用以前的预算：把最近一个设置过预算的月份复制到 [month]（规则见 [BudgetCarryOver]），返回复制的条数。
+     * 在事务内重新取数：目标月份已有预算时不复制、不覆盖。
+     */
+    suspend fun carryOver(ledgerId: String, month: String): Result<Int> = try {
+        val copied = database.withTransaction {
+            val source = BudgetCarryOver.sourceFor(
+                all = budgetDao.getByLedger(ledgerId).map { it.toDomain() },
+                month = month,
+                activeCategoryIds = categoryRepository.getByLedger(ledgerId)
+                    .filter { !it.isArchived }.mapTo(HashSet()) { it.id },
+            )
+            val now = TimeUtils.now()
+            source?.budgets.orEmpty().onEach {
+                budgetDao.insert(
+                    BudgetEntity(
+                        id = UUID.randomUUID().toString(),
+                        ledgerId = ledgerId,
+                        month = month,
+                        categoryId = it.categoryId,
+                        amount = it.amount,
+                        currency = it.currency,
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+            }.size
+        }
+        Result.success(copied)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     suspend fun deleteBudget(ledgerId: String, month: String, categoryId: String?): Result<Unit> = try {

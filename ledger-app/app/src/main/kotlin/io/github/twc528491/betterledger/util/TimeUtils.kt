@@ -24,6 +24,10 @@ object TimeUtils {
     fun monthEndMs(yearMonth: YearMonth): Long =
         yearMonth.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
 
+    /** [epochMs] 当天 0 点毫秒。 */
+    fun dayStartMs(epochMs: Long): Long =
+        localDateOf(epochMs).atStartOfDay(zone).toInstant().toEpochMilli()
+
     fun localDateOf(epochMs: Long): LocalDate =
         Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
 

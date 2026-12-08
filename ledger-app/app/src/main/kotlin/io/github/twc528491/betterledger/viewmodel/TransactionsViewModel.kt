@@ -2,51 +2,58 @@ package io.github.twc528491.betterledger.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.twc528491.betterledger.data.local.dao.TransactionTagDao
 import io.github.twc528491.betterledger.data.repository.AccountRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
 import io.github.twc528491.betterledger.data.repository.MerchantRepository
 import io.github.twc528491.betterledger.data.repository.TagRepository
 import io.github.twc528491.betterledger.data.repository.TransactionRepository
+import io.github.twc528491.betterledger.domain.calc.TransactionFilter
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.Category
-import io.github.twc528491.betterledger.domain.model.Merchant
+import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.domain.model.Tag
 import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.domain.model.TransactionType
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import io.github.twc528491.betterledger.util.CurrentDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.YearMonth
 
 data class TransactionsUiState(
-    val ledgerName: String = "",
     val baseCurrency: String = "CNY",
     val selectedMonth: YearMonth = YearMonth.now(),
+    /** 用于“今天 / 昨天”与是否显示年份；跨天后随状态更新。 */
+    val today: LocalDate = LocalDate.now(),
+    /** 当前生效的筛选条件与搜索词；有搜索词时 [transactions] 覆盖全部月份。 */
+    val filter: TransactionFilter = TransactionFilter(),
     val transactions: List<Transaction> = emptyList(),
-    val filter: TransactionType? = null,
-    val query: String = "",
-    val accountId: String? = null,
-    val categoryId: String? = null,
-    val tagId: String? = null,
     val accounts: List<Account> = emptyList(),
     val categories: List<Category> = emptyList(),
     val tags: List<Tag> = emptyList(),
-    val merchants: List<Merchant> = emptyList(),
     val tagIdsOf: Map<String, List<String>> = emptyMap(),
     val merchantNameOf: Map<String, String> = emptyMap(),
+    /** 当前范围（所选月份，搜索时为全部月份）内账单用到的分类与账户，筛选面板据此优先显示。 */
+    val usedCategoryIds: Set<String> = emptySet(),
+    val usedAccountIds: Set<String> = emptySet(),
+    /** 列表中账单的合计：有筛选或搜索时只计符合条件的账单。 */
     val expenseTotal: Long = 0L,
     val incomeTotal: Long = 0L,
-    val hasActiveFilter: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -57,136 +64,110 @@ class TransactionsViewModel(
     private val categoryRepository: CategoryRepository,
     private val tagRepository: TagRepository,
     private val merchantRepository: MerchantRepository,
-    private val transactionTagDao: io.github.twc528491.betterledger.data.local.dao.TransactionTagDao,
+    private val transactionTagDao: TransactionTagDao,
 ) : ViewModel() {
 
-    private val month = MutableStateFlow(YearMonth.now())
-    private val filter = MutableStateFlow<TransactionType?>(null)
-    private val query = MutableStateFlow("")
-    private val accountId = MutableStateFlow<String?>(null)
-    private val categoryId = MutableStateFlow<String?>(null)
-    private val tagId = MutableStateFlow<String?>(null)
+    private val monthSelection = MonthSelection()
+    private val filter = MutableStateFlow(TransactionFilter())
 
-    val uiState: StateFlow<TransactionsUiState> = combine(
-        combine(ledgerRepository.currentLedger, month, filter) { l, ym, f -> Triple(l, ym, f) },
-        combine(query, accountId, categoryId, tagId) { q, a, c, t -> FilterParams(q, a, c, t) },
-    ) { t3, p4 -> FilterBundle(t3.first, t3.second, t3.third, p4.q, p4.acc, p4.cat, p4.tg) }
-        .flatMapLatest { bundle ->
-            val ledger = bundle.ledger
-            if (ledger == null) {
-                flowOf(TransactionsUiState(selectedMonth = bundle.ym))
-            } else {
+    /** 决定从数据库读取哪些账单；筛选条件变化只在内存中重新过滤，不重新查询。 */
+    private data class Scope(
+        val ledger: Ledger?,
+        val month: YearMonth,
+        val today: LocalDate,
+        val allMonths: Boolean,
+    )
+
+    private val scope = CurrentDate.observe().let { today ->
+        combine(
+            ledgerRepository.currentLedger,
+            monthSelection.observe(today),
+            today,
+            filter.map { it.isSearching }.distinctUntilChanged(),
+            ::Scope,
+        ).distinctUntilChanged()
+    }
+
+    val uiState: StateFlow<TransactionsUiState> = scope
+        .flatMapLatest { scope ->
+            val ledger = scope.ledger
+                ?: return@flatMapLatest flowOf(TransactionsUiState(selectedMonth = scope.month, today = scope.today))
+            combine(
                 combine(
-                    combine(
-                        transactionRepository.observeMonth(ledger.id, bundle.ym),
-                        // 账户全局共享：本账本可用（同币种，含已归档）的账户用于筛选与名称显示。
-                        accountRepository.observeByCurrency(ledger.baseCurrency),
-                        categoryRepository.observeByLedger(ledger.id),
-                    ) { txList, accounts, categories -> Triple(txList, accounts, categories) },
-                    combine(
-                        tagRepository.observeByLedger(ledger.id),
-                        merchantRepository.observeByLedger(ledger.id),
-                        transactionTagDao.observeByLedger(ledger.id),
-                    ) { tags, merchants, tagLinks -> Triple(tags, merchants, tagLinks) },
-                ) { t3a, t3b ->
-                    val txList = t3a.first
-                    val accounts = t3a.second
-                    val categories = t3a.third
-                    val tags = t3b.first
-                    val merchants = t3b.second
-                    val tagLinks = t3b.third
-                    val merchantNameOf = merchants.associate { it.id to it.name }
-                    val tagIdsOf = tagLinks.groupBy({ it.transactionId }, { it.tagId })
-                    val filtered = txList.filter { tx ->
-                        (bundle.f == null || tx.type == bundle.f) &&
-                            (bundle.acc == null || tx.accountId == bundle.acc || tx.targetAccountId == bundle.acc) &&
-                            (bundle.cat == null || tx.categoryId == bundle.cat) &&
-                            (bundle.tg == null || bundle.tg in (tagIdsOf[tx.id].orEmpty())) &&
-                            bundle.q.matches(tx, merchantNameOf)
+                    if (scope.allMonths) transactionRepository.observeByLedger(ledger.id)
+                    else transactionRepository.observeMonth(ledger.id, scope.month),
+                    // 账户全局共享：本账本可用（同币种，含已归档）的账户用于筛选与名称显示。
+                    accountRepository.observeByCurrency(ledger.baseCurrency),
+                    categoryRepository.observeByLedger(ledger.id),
+                ) { txList, accounts, categories -> Triple(txList, accounts, categories) },
+                combine(
+                    tagRepository.observeByLedger(ledger.id),
+                    merchantRepository.observeByLedger(ledger.id),
+                    transactionTagDao.observeByLedger(ledger.id),
+                ) { tags, merchants, tagLinks -> Triple(tags, merchants, tagLinks) },
+                // 搜索范围切换时 scope 会随后更新，跳过与当前范围不符的中间状态。
+                filter.filter { it.isSearching == scope.allMonths },
+            ) { (txList, accounts, categories), (tags, merchants, tagLinks), requested ->
+                val active = requested.retainExisting(
+                    categoryIds = categories.mapTo(HashSet()) { it.id },
+                    accountIds = accounts.mapTo(HashSet()) { it.id },
+                    tagIds = tags.mapTo(HashSet()) { it.id },
+                )
+                val lookup = TransactionFilter.Lookup(
+                    parentOf = categories.associate { it.id to it.parentId },
+                    categoryNames = categories.associate { it.id to it.name },
+                    merchantNames = merchants.associate { it.id to it.name },
+                    tagIdsOf = tagLinks.groupBy({ it.transactionId }, { it.tagId }),
+                )
+                val visible = if (active.isActive) txList.filter { active.matches(it, lookup) } else txList
+                var expense = 0L
+                var income = 0L
+                visible.forEach {
+                    when (it.type) {
+                        TransactionType.INCOME -> income += it.amount
+                        TransactionType.EXPENSE -> expense += it.amount
+                        TransactionType.TRANSFER -> Unit
                     }
-                    var expense = 0L
-                    var income = 0L
-                    txList.forEach {
-                        when (it.type) {
-                            TransactionType.INCOME -> income += it.amount
-                            TransactionType.EXPENSE -> expense += it.amount
-                            TransactionType.TRANSFER -> Unit
-                        }
-                    }
-                    TransactionsUiState(
-                        ledgerName = ledger.name,
-                        baseCurrency = ledger.baseCurrency,
-                        selectedMonth = bundle.ym,
-                        transactions = filtered,
-                        filter = bundle.f,
-                        query = bundle.q,
-                        accountId = bundle.acc,
-                        categoryId = bundle.cat,
-                        tagId = bundle.tg,
-                        accounts = accounts,
-                        categories = categories,
-                        tags = tags,
-                        merchants = merchants,
-                        tagIdsOf = tagIdsOf,
-                        merchantNameOf = merchantNameOf,
-                        expenseTotal = expense,
-                        incomeTotal = income,
-                        hasActiveFilter = bundle.f != null || bundle.q.isNotEmpty() || bundle.acc != null ||
-                            bundle.cat != null || bundle.tg != null,
-                    )
                 }
+                TransactionsUiState(
+                    baseCurrency = ledger.baseCurrency,
+                    selectedMonth = scope.month,
+                    today = scope.today,
+                    filter = active,
+                    transactions = visible,
+                    accounts = accounts,
+                    categories = categories,
+                    tags = tags,
+                    tagIdsOf = lookup.tagIdsOf,
+                    merchantNameOf = lookup.merchantNames,
+                    usedCategoryIds = txList.mapNotNullTo(HashSet()) { it.categoryId },
+                    usedAccountIds = txList.flatMapTo(HashSet()) { listOfNotNull(it.accountId, it.targetAccountId) },
+                    expenseTotal = expense,
+                    incomeTotal = income,
+                )
             }
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionsUiState())
 
-    private fun String.matches(tx: Transaction, merchantNameOf: Map<String, String>): Boolean {
-        if (isBlank()) return true
-        val needle = trim()
-        if (tx.note?.contains(needle, ignoreCase = true) == true) return true
-        val merchantName = tx.merchantId?.let { merchantNameOf[it] }
-        return merchantName?.contains(needle, ignoreCase = true) == true
-    }
+    fun previousMonth() = monthSelection.shift(-1)
 
-    fun previousMonth() {
-        month.value = month.value.minusMonths(1)
-    }
+    fun nextMonth() = monthSelection.shift(1)
 
-    fun nextMonth() {
-        month.value = month.value.plusMonths(1)
-    }
+    fun setMonth(ym: YearMonth) = monthSelection.select(ym)
 
-    fun setMonth(ym: YearMonth) {
-        month.value = ym
-    }
+    fun setQuery(query: String) = filter.update { it.copy(query = query) }
 
-    fun setFilter(type: TransactionType?) {
-        filter.value = type
-    }
+    fun setType(type: TransactionType?) = filter.update { it.withType(type, uiState.value.categories) }
 
-    fun setQuery(q: String) {
-        query.value = q
-    }
+    fun setCategory(id: String?) = filter.update { it.copy(categoryId = id) }
 
-    fun setAccountFilter(id: String?) {
-        accountId.value = id
-    }
+    fun setAccount(id: String?) = filter.update { it.copy(accountId = id) }
 
-    fun setCategoryFilter(id: String?) {
-        categoryId.value = id
-    }
+    fun setTag(id: String?) = filter.update { it.copy(tagId = id) }
 
-    fun setTagFilter(id: String?) {
-        tagId.value = id
-    }
-
-    fun clearFilters() {
-        filter.value = null
-        query.value = ""
-        accountId.value = null
-        categoryId.value = null
-        tagId.value = null
-    }
+    /** 清除筛选面板中的条件，保留搜索词。 */
+    fun clearConditions() = filter.update { it.withoutConditions() }
 
     /** 多选批量删除：单个事务内全部软删除进回收站，回调实际删除笔数。 */
     fun deleteAll(ids: List<String>, onDone: (Result<Int>) -> Unit = {}) {
@@ -199,21 +180,4 @@ class TransactionsViewModel(
         if (ids.isEmpty()) return
         viewModelScope.launch { onDone(transactionRepository.restoreAll(ids)) }
     }
-
-    private data class FilterParams(
-        val q: String,
-        val acc: String?,
-        val cat: String?,
-        val tg: String?,
-    )
-
-    private data class FilterBundle(
-        val ledger: io.github.twc528491.betterledger.domain.model.Ledger?,
-        val ym: YearMonth,
-        val f: TransactionType?,
-        val q: String,
-        val acc: String?,
-        val cat: String?,
-        val tg: String?,
-    )
 }
