@@ -55,9 +55,11 @@ app/
 │  │  ├─ dao/
 │  │  └─ database/
 │  ├─ repository/
-│  └─ backup/
+│  ├─ backup/
+│  └─ update/
 ├─ domain/
-│  └─ model/
+│  ├─ model/
+│  └─ update/
 ├─ navigation/
 ├─ worker/
 └─ util/
@@ -117,6 +119,7 @@ AccountMergeRepository（合并账户）
 CategoryRepository
 BudgetRepository
 BackupRepository
+UpdateRepository（可选应用内更新，默认关闭、仅访问 GitHub Releases）
 ```
 
 ViewModel 不直接依赖 DAO。
@@ -133,11 +136,12 @@ ViewModel 不直接依赖 DAO。
 安全锁设置
 自动备份设置
 最近使用账户
+应用内更新设置（自动检查开关默认关闭、上次检查时间、跳过版本）
 ```
 
 核心账本数据必须存入 Room。
 
-DataStore 内容（当前账本、主题、安全锁设置、自动备份设置、最近使用账户）属于 App 设置，不参与备份与恢复。
+DataStore 内容（当前账本、主题、安全锁设置、自动备份设置、最近使用账户、应用内更新设置）属于 App 设置，不参与备份与恢复。
 
 ---
 
@@ -182,7 +186,7 @@ V1：
 - 安全锁仅使用系统 BiometricPrompt（生物识别 / 设备凭据），不自行实现 PIN。
 - 默认关闭；开启后冷启动和较长时间离开 App 后要求验证，验证通过前不显示账目，最近任务不显示缩略图。
 - 暂不引入 SQLCipher 或额外数据库加密。
-- 默认无账号、无云端、无追踪。
+- 核心记账 100% 本地离线，无账号、无云端、无追踪；仅可选的应用内更新检查（`auto_update_check_enabled` 默认关闭，零静默联网）访问 GitHub Releases 官方源，不引入第三方镜像，且安装前校验包名、签名证书 SHA-256 指纹集合与 APK 文件 SHA-256 / 大小。
 
 后续如有需要，再单独设计数据库和备份加密。
 
@@ -199,7 +203,7 @@ V1：
 - 自动备份不得阻塞用户操作。
 - 统计图表使用 Compose Canvas 自绘（环形 / 柱状 / 折线 / 进度条），不引入图表库。
 - 优先使用矢量资源。
-- 无需求时不引入网络、广告、Analytics 等组件。
+- 不引入广告、Analytics 或重型网络库；应用内更新模块复用标准库 `HttpURLConnection` 访问 GitHub Releases，且默认关闭、绝不静默联网。
 - 定期检查安装包大小和启动性能。
 
 ---

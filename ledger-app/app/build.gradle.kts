@@ -7,10 +7,19 @@ plugins {
 }
 
 /*
- * 正式签名：从用户级 ~/.gradle/gradle.properties（或同名的 ORG_GRADLE_PROJECT_* 环境变量）读取，
- * 密钥文件与密码都不进仓库。四项都配置时 release 包用正式密钥签名；一项都没有时退回本机 debug 签名，
- * 这样的包只能全新安装，不能覆盖升级用正式密钥签名的版本。
+ * 正式签名：从用户级 ~/.gradle/gradle.properties（或 ORG_GRADLE_PROJECT_BETTER_LEDGER_* / BETTER_LEDGER_* 环境变量）读取，
+ * 密钥文件与密码都不进仓库。四项都配置时 release 包用正式密钥签名；
+ * - 本机环境：四项均未配置时退回本机 debug 签名（仅可全新安装，不能覆盖升级正式版）。
+ * - CI 环境（CI=true）：执行 Release 构建时若签名配置不完整或 keystore 文件不存在，直接失败，严禁回退 debug 签名。
  */
+val isCi = System.getenv("CI") == "true"
+val isReleaseBuildRequested = gradle.startParameter.taskNames.any { task ->
+    task.contains("Release", ignoreCase = true) ||
+        task.equals("build", ignoreCase = true) ||
+        task.endsWith(":build", ignoreCase = true) ||
+        task.equals("assemble", ignoreCase = true) ||
+        task.endsWith(":assemble", ignoreCase = true)
+}
 val releaseSigningKeys = listOf(
     "BETTER_LEDGER_STORE_FILE",
     "BETTER_LEDGER_STORE_PASSWORD",
@@ -19,6 +28,7 @@ val releaseSigningKeys = listOf(
 )
 val releaseSigningValues = releaseSigningKeys.associateWith { key ->
     providers.gradleProperty(key).orNull?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable(key).orNull?.takeIf { it.isNotBlank() }
 }
 val releaseSigning: Map<String, String>? = when (releaseSigningValues.values.count { it != null }) {
     0 -> null
@@ -29,11 +39,29 @@ val releaseSigning: Map<String, String>? = when (releaseSigningValues.values.cou
             "（见 README「正式签名」）",
     )
 }
-if (releaseSigning == null && gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
-    logger.warn(
-        "未配置正式签名（BETTER_LEDGER_*），release 包改用本机 debug 签名：" +
-            "只能全新安装，不能覆盖升级正式版。见 README「正式签名」。",
-    )
+val releaseStoreFile = releaseSigning?.getValue("BETTER_LEDGER_STORE_FILE")?.let { file(it) }
+if (isReleaseBuildRequested) {
+    if (isCi) {
+        if (releaseSigning == null) {
+            throw GradleException(
+                "CI 环境下执行 Release 构建必须配置完整的 BETTER_LEDGER_*（或 ORG_GRADLE_PROJECT_BETTER_LEDGER_*）签名参数，严禁回退 debug 签名。",
+            )
+        }
+        if (releaseStoreFile == null || !releaseStoreFile.isFile) {
+            throw GradleException(
+                "CI 环境下正式签名 keystore 文件不存在：${releaseStoreFile?.absolutePath ?: "<empty>"}",
+            )
+        }
+    } else if (releaseSigning == null) {
+        logger.warn(
+            "未配置正式签名（BETTER_LEDGER_*），release 包改用本机 debug 签名：" +
+                "只能全新安装，不能覆盖升级正式版。见 README「正式签名」。",
+        )
+    } else if (releaseStoreFile == null || !releaseStoreFile.isFile) {
+        throw GradleException(
+            "正式签名 keystore 文件不存在：${releaseStoreFile?.absolutePath ?: "<empty>"}",
+        )
+    }
 }
 
 android {
@@ -44,8 +72,8 @@ android {
         applicationId = "io.github.twc528491.betterledger"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.6.2"
+        versionCode = 18
+        versionName = "0.7.0-beta.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -73,8 +101,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // 有正式签名配置就用正式密钥；否则退回 debug 签名（见文件开头说明）。
-            signingConfig = signingConfigs.getByName(if (releaseSigning != null) "release" else "debug")
+            // 有正式签名配置就用正式密钥；CI 下绝不回退 debug 签名。
+            signingConfig = when {
+                releaseSigning != null -> signingConfigs.getByName("release")
+                isCi -> null
+                else -> signingConfigs.getByName("debug")
+            }
         }
     }
 

@@ -37,6 +37,9 @@ class SettingsRepository(private val context: Context) {
         val LAST_USED_ACCOUNT_ID = stringPreferencesKey("last_used_account_id")
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         val LAST_BACKUP_WARNING = stringPreferencesKey("last_backup_warning")
+        val AUTO_UPDATE_CHECK_ENABLED = booleanPreferencesKey("auto_update_check_enabled")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+        val IGNORED_UPDATE_VERSION_CODE = intPreferencesKey("ignored_update_version_code")
     }
 
     val currentLedgerId: Flow<String?> =
@@ -79,6 +82,18 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.LAST_BACKUP_WARNING]?.let { StoredMessages.describe(context, it) }
         }
 
+    /** 自动检查更新默认关闭（零静默联网）；仅在用户主动开启后才周期请求 GitHub Releases。 */
+    val autoUpdateCheckEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.AUTO_UPDATE_CHECK_ENABLED] ?: false }
+
+    /** 最近一次成功完成更新检查的时间戳（毫秒）；从未检查为 null。 */
+    val lastUpdateCheckAt: Flow<Long?> =
+        context.dataStore.data.map { it[Keys.LAST_UPDATE_CHECK_AT] }
+
+    /** 用户选择跳过的更新版本号（versionCode）；未跳过为 null。 */
+    val ignoredUpdateVersionCode: Flow<Int?> =
+        context.dataStore.data.map { it[Keys.IGNORED_UPDATE_VERSION_CODE] }
+
     suspend fun setCurrentLedgerId(id: String?) {
         context.dataStore.edit { if (id == null) it.remove(Keys.CURRENT_LEDGER_ID) else it[Keys.CURRENT_LEDGER_ID] = id }
     }
@@ -115,6 +130,24 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit {
             if (succeededAt != null) it[Keys.LAST_BACKUP_AT] = succeededAt
             if (warning == null) it.remove(Keys.LAST_BACKUP_WARNING) else it[Keys.LAST_BACKUP_WARNING] = warning
+        }
+    }
+
+    suspend fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_UPDATE_CHECK_ENABLED] = enabled }
+    }
+
+    suspend fun setLastUpdateCheckAt(timestampMillis: Long) {
+        context.dataStore.edit { it[Keys.LAST_UPDATE_CHECK_AT] = timestampMillis }
+    }
+
+    suspend fun setIgnoredUpdateVersionCode(versionCode: Int?) {
+        context.dataStore.edit {
+            if (versionCode == null) {
+                it.remove(Keys.IGNORED_UPDATE_VERSION_CODE)
+            } else {
+                it[Keys.IGNORED_UPDATE_VERSION_CODE] = versionCode
+            }
         }
     }
 }

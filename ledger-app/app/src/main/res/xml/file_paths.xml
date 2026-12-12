@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 仅向系统安装器临时暴露应用内更新缓存目录 -->
+    <cache-path
+        name="updates"
+        path="updates/" />
+</paths>

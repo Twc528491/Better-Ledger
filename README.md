@@ -1,8 +1,8 @@
 # Better Ledger
 
-一个完全离线的 Android 个人记账 App：数据只保存在本机，不需要账号、服务器或网络。
+一个核心记账完全离线的 Android 个人记账 App：账目数据只保存在本机，不需要账号、服务器或云端同步；仅可选的应用内更新检查（默认关闭）访问 GitHub Releases。
 
-An offline-first personal bookkeeping app for Android (Chinese / English).
+An offline-first personal bookkeeping app for Android (Chinese / English). Core bookkeeping is 100% offline; only optional in-app update checks (off by default) connect to GitHub Releases.
 
 ## 功能
 
@@ -13,6 +13,7 @@ An offline-first personal bookkeeping app for Android (Chinese / English).
 - 预算、定时扣款（本地按周期自动生成支出）
 - 备份：默认目录 `Documents/LedgerBackups` 每日自动备份并轮换，备份管理页；导出 CSV / JSON / SQLite，整库恢复
 - 归档数据可彻底删除；生物识别 / 设备凭据安全锁；深色模式；简体中文 / English
+- 应用内更新（可选，默认关闭）：仅在手动点击或主动开启自动检查后访问 GitHub Releases 官方源，校验包名、签名证书与 SHA-256 后唤起系统安装器覆盖升级；支持浏览器打开 Releases 页兜底
 
 ## 技术栈
 
@@ -46,7 +47,7 @@ BETTER_LEDGER_KEY_PASSWORD=…
 
 - 第一次发布前运行 `ledger-app/scripts/create-release-key.sh`（macOS / Linux）：它生成密钥并写好上面四行，已有密钥或配置时不会覆盖。之后务必备份密钥文件和密码，丢失后就无法再发布能覆盖升级的版本。
 - 换电脑时不要重新生成密钥：复制原来的密钥文件，再写入同样的四行。CI 中可改用同名环境变量 `ORG_GRADLE_PROJECT_BETTER_LEDGER_*`。
-- 未配置时 release 包退回本机 debug 签名（构建时会提示）。每台电脑的 debug 密钥都不同，这样的包只能全新安装，不能覆盖升级其他密钥签名的版本。
+- 未配置时，本机 release 包退回本机 debug 签名（构建时会提示）；在 CI 环境（`CI=true`）中执行 Release 构建时，若签名参数不完整或密钥文件不存在则直接报错中止，绝不回退 debug 签名。每台电脑的 debug 密钥都不同，debug 签名的包只能全新安装，不能覆盖升级正式密钥签名的版本。
 - Android 只允许同一密钥签名的新版本覆盖升级。从 debug 签名的旧版换到正式签名的版本时，需先在旧版把备份存到公共文件夹，卸载后安装新版，再“从文件恢复”。
 
 ## 文档

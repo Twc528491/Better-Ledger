@@ -309,4 +309,36 @@
     <string name="set_freq_weekly">Weekly</string>
     <string name="set_freq_monthly">Monthly</string>
     <string name="set_freq_yearly">Yearly</string>
+
+    <string name="set_update_check_title">Check for updates</string>
+    <string name="set_update_check_subtitle">Current version v%1$s · From GitHub Releases only</string>
+    <string name="set_update_auto_title">Auto check for updates</string>
+    <string name="set_update_auto_subtitle">Off by default; checks GitHub Releases at most once a day when enabled</string>
+    <string name="set_update_checking_title">Checking for updates</string>
+    <string name="set_update_checking_message">Connecting to GitHub Releases…</string>
+    <string name="set_update_up_to_date_title">Up to date</string>
+    <string name="set_update_up_to_date_message">Your current version (v%1$s) is already the latest available.</string>
+    <string name="set_update_available_title">Update available: v%1$s</string>
+    <string name="set_update_available_size">Package size: %1$s</string>
+    <string name="set_update_action_download">Update now</string>
+    <string name="set_update_action_skip">Skip this version</string>
+    <string name="set_update_action_later">Later</string>
+    <string name="set_update_downloading_title">Downloading v%1$s</string>
+    <string name="set_update_downloading_progress">Downloaded %1$s / %2$s (%3$d%%)</string>
+    <string name="set_update_downloading_indeterminate">Downloaded %1$s…</string>
+    <string name="set_update_verifying_title">Verifying package</string>
+    <string name="set_update_verifying_message">Checking signing certificate and SHA-256 integrity…</string>
+    <string name="set_update_ready_title">Update ready</string>
+    <string name="set_update_ready_message">v%1$s passed signature and integrity checks. Tap below to open the system installer.</string>
+    <string name="set_update_permission_title">Install permission needed</string>
+    <string name="set_update_permission_message">Allow this app to install unknown apps in system settings, then return here to install v%1$s.</string>
+    <string name="set_update_action_grant_permission">Open settings</string>
+    <string name="set_update_action_install">Install now</string>
+    <string name="set_update_error_title">Update failed</string>
+    <string name="set_update_error_check_network">Could not reach GitHub to check for updates. Check your connection or open the Releases page in your browser.</string>
+    <string name="set_update_error_download_network">Failed to download the update package. Access to GitHub may be unstable; you can open the Releases page in your browser.</string>
+    <string name="set_update_error_verification">Package verification failed (signature or SHA-256 mismatch). The downloaded file was removed.</string>
+    <string name="set_update_error_unsupported_sdk">Version v%1$s is available, but requires Android API %2$d or higher.</string>
+    <string name="set_update_error_install_launch">Could not launch the system installer. You can open the Releases page in your browser to install manually.</string>
+    <string name="set_update_open_releases">Open Releases in browser</string>
 </resources>

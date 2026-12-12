@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +74,7 @@ import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.common.transferAmountColor
 import io.github.twc528491.betterledger.ui.common.transferContainerColor
+import io.github.twc528491.betterledger.ui.settings.UpdateDialogs
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import androidx.compose.ui.platform.LocalConfiguration
@@ -97,7 +99,18 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
     val ledgers by container.ledgerRepository.ledgers.collectAsStateWithLifecycle(initialValue = emptyList())
+    val autoUpdateCheckEnabled by container.settings.autoUpdateCheckEnabled
+        .collectAsStateWithLifecycle(initialValue = false)
     var ledgerMenuOpen by remember { mutableStateOf(false) }
+
+    // 仅非 Debug 构建且用户主动开启自动检查更新时才周期性请求 GitHub Releases（默认关闭，零静默联网）。
+    if (container.updateRepository.isEnabled) {
+        LaunchedEffect(autoUpdateCheckEnabled) {
+            if (autoUpdateCheckEnabled) {
+                container.updateRepository.checkAutomaticallyIfDue()
+            }
+        }
+    }
     var deleteCandidate by remember { mutableStateOf<Transaction?>(null) }
     val hapticLight = rememberHapticLight()
     val hapticLongPress = rememberHapticLongPress()
@@ -269,6 +282,11 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
         transaction = deleteCandidate,
         onDismiss = { deleteCandidate = null },
         onDelete = { tx, onFinished -> vm.delete(tx.id) { onFinished() } },
+    )
+
+    UpdateDialogs(
+        updateRepository = container.updateRepository,
+        showManualFeedback = false,
     )
 }
 

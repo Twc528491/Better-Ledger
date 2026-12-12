@@ -14,6 +14,7 @@ import io.github.twc528491.betterledger.data.repository.PurgeRepository
 import io.github.twc528491.betterledger.data.repository.TagRepository
 import io.github.twc528491.betterledger.data.repository.TransactionRepository
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
+import io.github.twc528491.betterledger.data.update.UpdateRepository
 
 /**
  * 手动依赖容器（V1 不引入 Hilt / Dagger）。
@@ -49,6 +50,10 @@ class AppContainer(context: Context) {
     val backupRepository = BackupRepository(
         context = context.applicationContext,
         database = database,
+        settings = settings,
+    )
+    val updateRepository = UpdateRepository(
+        context = context.applicationContext,
         settings = settings,
     )
 }
