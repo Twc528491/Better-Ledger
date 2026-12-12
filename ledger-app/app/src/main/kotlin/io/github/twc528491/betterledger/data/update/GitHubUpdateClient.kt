@@ -47,6 +47,7 @@ class GitHubUpdateClient(
         expectedSizeBytes: Long,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ) = withContext(Dispatchers.IO) {
+        require(expectedSizeBytes > 0L) { "expectedSizeBytes must be positive" }
         val parent = destination.parentFile
         if (parent != null && !parent.exists()) {
             parent.mkdirs()
@@ -60,8 +61,13 @@ class GitHubUpdateClient(
             readTimeoutMs = DOWNLOAD_READ_TIMEOUT_MS,
         )
         try {
-            val contentLength = connection.contentLengthLong.takeIf { it > 0L } ?: expectedSizeBytes
-            val maxAllowedBytes = maxOf(expectedSizeBytes, contentLength) + 1024L
+            val remoteLength = connection.contentLengthLong
+            if (remoteLength > 0L && remoteLength != expectedSizeBytes) {
+                throw IOException(
+                    "Remote Content-Length ($remoteLength) does not match manifest size ($expectedSizeBytes)",
+                )
+            }
+            val maxAllowedBytes = expectedSizeBytes
             var downloaded = 0L
             var lastReportedBytes = -1L
 
@@ -74,25 +80,28 @@ class GitHubUpdateClient(
                         if (read == -1) break
                         downloaded += read
                         if (downloaded > maxAllowedBytes) {
-                            throw IOException("Downloaded APK exceeds expected size limit")
+                            throw IOException("Downloaded APK exceeds manifest expected size ($maxAllowedBytes)")
                         }
                         output.write(buffer, 0, read)
-                        if (downloaded - lastReportedBytes >= PROGRESS_STEP_BYTES || downloaded >= contentLength) {
+                        if (downloaded - lastReportedBytes >= PROGRESS_STEP_BYTES || downloaded >= expectedSizeBytes) {
                             lastReportedBytes = downloaded
-                            onProgress(downloaded, contentLength)
+                            onProgress(downloaded, expectedSizeBytes)
                         }
                     }
                     output.fd.sync()
                 }
             }
 
+            if (downloaded != expectedSizeBytes) {
+                throw IOException("Downloaded APK size ($downloaded) does not match manifest size ($expectedSizeBytes)")
+            }
             if (destination.exists() && !destination.delete()) {
                 throw IOException("Could not replace previous cached APK")
             }
             if (!partFile.renameTo(destination)) {
                 throw IOException("Could not finalize downloaded APK")
             }
-            onProgress(downloaded, contentLength)
+            onProgress(downloaded, expectedSizeBytes)
         } catch (t: Throwable) {
             partFile.delete()
             throw t

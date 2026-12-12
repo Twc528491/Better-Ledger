@@ -44,6 +44,8 @@ jobs:
       - name: Extract version metadata
         id: meta
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
           set -euo pipefail
           BUILD_FILE="ledger-app/app/build.gradle.kts"
@@ -59,7 +61,6 @@ jobs:
           if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
             TAG_NAME="${GITHUB_REF_NAME}"
           else
-            INPUT_TAG="${{ inputs.tag_name }}"
             TAG_NAME="${INPUT_TAG:-v${VERSION_NAME}}"
           fi
 
