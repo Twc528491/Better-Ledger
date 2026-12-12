@@ -72,13 +72,14 @@ class PurgeRepository(private val database: AppDatabase) {
     /** 引用该商家的交易数（含回收站）。 */
     suspend fun merchantUsage(merchantId: String): Int = dao.countTransactionsWithMerchant(merchantId)
 
-    /** 删除商家及其分类关联；引用它的交易（含回收站）改为“无商家”。 */
+    /** 删除商家及其分类关联与别名映射；引用它的交易（含回收站）改为“无商家”。 */
     suspend fun purgeMerchant(merchantId: String): Result<Unit> = purgeResult {
         database.withTransaction {
             val merchant = database.merchantDao().getById(merchantId) ?: throw UserFacingException(R.string.err_merchant_not_found)
             requireArchived(merchant.isArchived, R.string.err_purge_archived_merchant)
             dao.clearMerchantOnTransactions(merchantId, TimeUtils.now())
             dao.deleteMerchantLinks(merchantId)
+            dao.deleteMerchantAliases(merchantId)
             dao.deleteMerchant(merchantId)
         }
     }
@@ -163,6 +164,7 @@ class PurgeRepository(private val database: AppDatabase) {
                 dao.deleteRecurringForAccount(accountId)
                 dao.deleteTagLinksForAccount(accountId)
                 dao.deleteTransactionsForAccount(accountId)
+                dao.deleteChannelMappingsForAccount(accountId)
                 dao.deleteAccount(accountId)
             }
         }
@@ -186,11 +188,13 @@ class PurgeRepository(private val database: AppDatabase) {
                 if (database.ledgerDao().getAll().none { it.id != ledgerId && !it.isArchived }) {
                     throw UserFacingException(R.string.err_keep_one_ledger)
                 }
+                dao.deletePendingPaymentsForLedger(ledgerId)
                 dao.deleteOccurrencesForLedger(ledgerId)
                 dao.deleteRecurringForLedger(ledgerId)
                 dao.deleteTagLinksForLedger(ledgerId)
                 dao.deleteTransactionsForLedger(ledgerId)
                 dao.deleteBudgetsForLedger(ledgerId)
+                dao.deleteMerchantAliasesForLedger(ledgerId)
                 dao.deleteMerchantLinksForLedger(ledgerId)
                 dao.deleteMerchantsForLedger(ledgerId)
                 dao.deleteTagsForLedger(ledgerId)

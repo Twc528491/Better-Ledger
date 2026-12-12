@@ -5,6 +5,9 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
+import io.github.twc528491.betterledger.data.local.entity.ChannelAccountMappingEntity
+import io.github.twc528491.betterledger.data.local.entity.MerchantAliasEntity
+import io.github.twc528491.betterledger.data.local.entity.PendingPaymentEntity
 import io.github.twc528491.betterledger.data.repository.AccountRepository
 import io.github.twc528491.betterledger.data.repository.BudgetRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
@@ -150,6 +153,9 @@ class PurgeRepositoryTest {
         val cash = sharedCash()
         val food = expenseCategory(ledgerId)
         val merchant = merchantRepo.addMerchant(ledgerId, "超市", setOf(food)).getOrThrow()
+        db.merchantAliasDao().insert(
+            MerchantAliasEntity("ma1", ledgerId, "supermarket", "超市(总店)", merchant.id, 3, 10L, 1L, 10L),
+        )
         val txId = addExpense(ledgerId, cash, food, merchantId = merchant.id)
         val deletedTx = addExpense(ledgerId, cash, food, merchantId = merchant.id)
         txRepo.softDelete(deletedTx).getOrThrow()
@@ -160,6 +166,7 @@ class PurgeRepositoryTest {
 
         assertNull(db.merchantDao().getById(merchant.id))
         assertTrue(db.merchantCategoryDao().getByMerchant(merchant.id).isEmpty())
+        assertTrue(db.merchantAliasDao().getByMerchant(merchant.id).isEmpty())
         assertNull(db.transactionDao().getById(txId)!!.merchantId)
         assertNull(db.transactionDao().getById(deletedTx)!!.merchantId)
     }
@@ -254,6 +261,8 @@ class PurgeRepositoryTest {
         val food = expenseCategory(ledgerId)
         val other = ledgerRepo.createLedger("旅行")
         val card = accountRepo.addAccount("旧卡", AccountType.BANK, "CNY", 0, 0).getOrThrow()
+        db.channelAccountMappingDao().upsert(ChannelAccountMappingEntity("bank_card_1234", "CNY", card.id, 10L))
+        db.channelAccountMappingDao().upsert(ChannelAccountMappingEntity("wechat_pay", "CNY", cash, 10L))
         val tag = tagRepo.addTag(ledgerId, "旧卡消费").getOrThrow()
         addExpense(ledgerId, card.id, food, tagIds = listOf(tag.id))
         val cashExpense = addExpense(ledgerId, cash, food)
@@ -298,6 +307,8 @@ class PurgeRepositoryTest {
         assertNull(db.recurringChargeDao().getById(charge.id))
         assertTrue(db.recurringChargeDao().getAllOccurrences().isEmpty())
         assertTrue(db.transactionTagDao().getAll().isEmpty())
+        assertTrue(db.channelAccountMappingDao().getByAccount(card.id).isEmpty())
+        assertEquals(cash, db.channelAccountMappingDao().get("wechat_pay", "CNY")?.accountId)
     }
 
     @Test
@@ -305,6 +316,20 @@ class PurgeRepositoryTest {
         val keepId = seededLedgerId()
         val keepFood = expenseCategory(keepId)
         val keepTx = addExpense(keepId, sharedCash(), keepFood)
+        val keepMerchant = merchantRepo.addMerchant(keepId, "保留商家", setOf(keepFood)).getOrThrow()
+        db.merchantAliasDao().insert(
+            MerchantAliasEntity("ma-keep", keepId, "keep-merchant", "保留商家", keepMerchant.id, 1, 10L, 1L, 10L),
+        )
+        db.pendingPaymentDao().insert(
+            PendingPaymentEntity(
+                id = "pp-keep", ledgerId = keepId, channelKey = "wechat_pay", rawMerchant = "保留商家",
+                predictedType = TransactionType.EXPENSE, amount = 500, currency = "CNY",
+                predictedAccountId = sharedCash(), predictedTargetAccountId = null, predictedCategoryId = keepFood,
+                predictedMerchantId = keepMerchant.id, confidenceLevel = "HIGH", flags = "",
+                dedupFingerprint = "fp-keep", mergedSourceSummary = null, status = "PENDING",
+                occurredAt = 10L, createdAt = 10L, updatedAt = 10L,
+            ),
+        )
         val old = ledgerRepo.createLedger("旧账本")
         // 已有 CNY 账户，新账本不再自建现金账户，直接使用共享账户
         assertEquals(1, db.accountDao().getAll().size)
@@ -313,6 +338,19 @@ class PurgeRepositoryTest {
         val oldFood = expenseCategory(old.id)
         val oldTag = tagRepo.addTag(old.id, "旧标签").getOrThrow()
         val oldMerchant = merchantRepo.addMerchant(old.id, "旧商家", setOf(oldFood)).getOrThrow()
+        db.merchantAliasDao().insert(
+            MerchantAliasEntity("ma-old", old.id, "old-merchant", "旧商家", oldMerchant.id, 1, 10L, 1L, 10L),
+        )
+        db.pendingPaymentDao().insert(
+            PendingPaymentEntity(
+                id = "pp-old", ledgerId = old.id, channelKey = "alipay", rawMerchant = "旧商家",
+                predictedType = TransactionType.EXPENSE, amount = 800, currency = "CNY",
+                predictedAccountId = oldCash, predictedTargetAccountId = null, predictedCategoryId = oldFood,
+                predictedMerchantId = oldMerchant.id, confidenceLevel = "HIGH", flags = "",
+                dedupFingerprint = "fp-old", mergedSourceSummary = null, status = "PENDING",
+                occurredAt = 10L, createdAt = 10L, updatedAt = 10L,
+            ),
+        )
         addExpense(old.id, oldCash, oldFood, merchantId = oldMerchant.id, tagIds = listOf(oldTag.id))
         budgetRepo.setBudget(old.id, TimeUtils.currentMonthKey(), null, 100000, "CNY").getOrThrow()
         val charge = recurringRepo.save(
@@ -349,8 +387,10 @@ class PurgeRepositoryTest {
         assertTrue(db.categoryDao().getAll().none { it.ledgerId == old.id })
         assertTrue(db.transactionDao().getAll().none { it.ledgerId == old.id })
         assertTrue(db.tagDao().getAll().isEmpty())
-        assertTrue(db.merchantDao().getAll().isEmpty())
-        assertTrue(db.merchantCategoryDao().getAll().isEmpty())
+        assertEquals(listOf(keepMerchant.id), db.merchantDao().getAll().map { it.id })
+        assertTrue(db.merchantCategoryDao().getAll().none { it.merchantId == oldMerchant.id })
+        assertEquals(listOf("ma-keep"), db.merchantAliasDao().getAll().map { it.id })
+        assertEquals(listOf("pp-keep"), db.pendingPaymentDao().getAll().map { it.id })
         assertTrue(db.budgetDao().getAll().isEmpty())
         assertTrue(db.recurringChargeDao().getAllCharges().isEmpty())
         assertTrue(db.recurringChargeDao().getAllOccurrences().isEmpty())

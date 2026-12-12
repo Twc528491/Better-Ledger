@@ -44,6 +44,9 @@ interface PurgeDao {
     @Query("DELETE FROM merchant_category WHERE merchantId = :merchantId")
     suspend fun deleteMerchantLinks(merchantId: String)
 
+    @Query("DELETE FROM merchant_alias WHERE merchantId = :merchantId")
+    suspend fun deleteMerchantAliases(merchantId: String)
+
     @Query("DELETE FROM merchant WHERE id = :id")
     suspend fun deleteMerchant(id: String): Int
 
@@ -113,6 +116,9 @@ interface PurgeDao {
     @Query("DELETE FROM `transaction` WHERE accountId = :accountId OR targetAccountId = :accountId")
     suspend fun deleteTransactionsForAccount(accountId: String)
 
+    @Query("DELETE FROM channel_account_mapping WHERE accountId = :accountId")
+    suspend fun deleteChannelMappingsForAccount(accountId: String)
+
     @Query("DELETE FROM account WHERE id = :id")
     suspend fun deleteAccount(id: String): Int
 
@@ -132,6 +138,9 @@ interface PurgeDao {
             "(SELECT COUNT(*) FROM recurring_charge WHERE ledgerId = :ledgerId) AS recurringCharges"
     )
     suspend fun ledgerCounts(ledgerId: String): LedgerPurgeCounts
+
+    @Query("DELETE FROM pending_payment WHERE ledgerId = :ledgerId")
+    suspend fun deletePendingPaymentsForLedger(ledgerId: String)
 
     @Query(
         "DELETE FROM recurring_occurrence " +
@@ -155,6 +164,13 @@ interface PurgeDao {
 
     @Query("DELETE FROM budget WHERE ledgerId = :ledgerId")
     suspend fun deleteBudgetsForLedger(ledgerId: String)
+
+    @Query(
+        "DELETE FROM merchant_alias " +
+            "WHERE ledgerId = :ledgerId " +
+            "OR merchantId IN (SELECT id FROM merchant WHERE ledgerId = :ledgerId)"
+    )
+    suspend fun deleteMerchantAliasesForLedger(ledgerId: String)
 
     @Query(
         "DELETE FROM merchant_category " +

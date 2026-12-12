@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.backup.BackupRepository
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
+import io.github.twc528491.betterledger.data.local.entity.ChannelAccountMappingEntity
 import io.github.twc528491.betterledger.data.repository.AccountMergeRepository
 import io.github.twc528491.betterledger.data.repository.AccountRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
@@ -205,6 +206,8 @@ class SharedAccountsTest {
     fun mergeMovesEverythingDeletesSelfTransfersAndKeepsTotalBalance() = runTest {
         val f = fixture()
         val card = accountRepo.addAccount("卡", AccountType.BANK, "CNY", 3_000, 500).getOrThrow()
+        db.channelAccountMappingDao().upsert(ChannelAccountMappingEntity("bank_card_6666", "CNY", card.id, 100L))
+        db.channelAccountMappingDao().upsert(ChannelAccountMappingEntity("wechat_pay", "CNY", f.cash, 200L))
         val tag = tagRepo.addTag(f.travel, "互转").getOrThrow()
         expense(f.main, card.id, 100)
         val recycled = expense(f.travel, card.id, 200)
@@ -253,6 +256,10 @@ class SharedAccountsTest {
         assertEquals(plan.mergedInitialTime, merged.initialBalanceTime)
         assertEquals(before, balanceOf(f.cash))
         assertEquals(f.cash, settings.lastUsedAccountId.first())
+        // 源账户的渠道默认映射迁移到目标账户，目标原有其他渠道映射保留
+        assertEquals(f.cash, db.channelAccountMappingDao().get("bank_card_6666", "CNY")?.accountId)
+        assertEquals(f.cash, db.channelAccountMappingDao().get("wechat_pay", "CNY")?.accountId)
+        assertTrue(db.channelAccountMappingDao().getByAccount(card.id).isEmpty())
     }
 
     @Test

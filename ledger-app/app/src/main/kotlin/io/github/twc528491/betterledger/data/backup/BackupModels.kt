@@ -3,7 +3,9 @@ package io.github.twc528491.betterledger.data.backup
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
 import io.github.twc528491.betterledger.data.local.entity.BudgetEntity
 import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
+import io.github.twc528491.betterledger.data.local.entity.ChannelAccountMappingEntity
 import io.github.twc528491.betterledger.data.local.entity.LedgerEntity
+import io.github.twc528491.betterledger.data.local.entity.MerchantAliasEntity
 import io.github.twc528491.betterledger.data.local.entity.MerchantEntity
 import io.github.twc528491.betterledger.data.local.entity.MerchantCategoryEntity
 import io.github.twc528491.betterledger.data.local.entity.TagEntity
@@ -18,7 +20,7 @@ import kotlinx.serialization.Serializable
 
 /** 备份格式常量。格式版本用于兼容性判断（ARCHITECTURE.md 第 8 节）。 */
 object BackupConstants {
-    const val FORMAT_VERSION = 5
+    const val FORMAT_VERSION = 6
     const val FILE_PREFIX = "ledger-backup-"
     const val MIME_JSON = "application/json"
     const val MIME_CSV = "text/csv"
@@ -52,6 +54,9 @@ data class BackupData(
     /** Missing in v1 backups; default-empty keeps those files readable. */
     val recurringCharges: List<RecurringChargeDto> = emptyList(),
     val recurringOccurrences: List<RecurringOccurrenceDto> = emptyList(),
+    /** v6 新增：商家别名映射与支付渠道默认账户映射；v1–v5 备份缺省为空列表。 */
+    val merchantAliases: List<MerchantAliasDto> = emptyList(),
+    val channelAccountMappings: List<ChannelAccountMappingDto> = emptyList(),
 )
 
 @Serializable
@@ -184,6 +189,27 @@ data class RecurringOccurrenceDto(
     val transactionId: String,
 )
 
+@Serializable
+data class MerchantAliasDto(
+    val id: String,
+    val ledgerId: String,
+    val patternKey: String,
+    val rawSample: String,
+    val merchantId: String,
+    val hitCount: Int,
+    val lastUsedAt: Long,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Serializable
+data class ChannelAccountMappingDto(
+    val channelKey: String,
+    val currency: String,
+    val accountId: String,
+    val updatedAt: Long,
+)
+
 // ---------- Entity ↔ DTO 映射 ----------
 
 fun LedgerEntity.toDto() = LedgerDto(id, name, baseCurrency, createdAt, updatedAt, isArchived)
@@ -203,6 +229,10 @@ fun RecurringChargeEntity.toDto() = RecurringChargeDto(
     zoneId, nextOccurrenceIndex, nextDueAt, isPaused, lastError, updatedAt,
 )
 fun RecurringOccurrenceEntity.toDto() = RecurringOccurrenceDto(ruleId, dueAt, transactionId)
+fun MerchantAliasEntity.toDto() = MerchantAliasDto(
+    id, ledgerId, patternKey, rawSample, merchantId, hitCount, lastUsedAt, createdAt, updatedAt,
+)
+fun ChannelAccountMappingEntity.toDto() = ChannelAccountMappingDto(channelKey, currency, accountId, updatedAt)
 
 fun LedgerDto.toEntity() = LedgerEntity(id, name, baseCurrency, createdAt, updatedAt, isArchived)
 fun AccountDto.toEntity() = AccountEntity(
@@ -231,6 +261,10 @@ fun RecurringChargeDto.toEntity() = RecurringChargeEntity(
     zoneId, nextOccurrenceIndex, nextDueAt, isPaused, lastError, updatedAt,
 )
 fun RecurringOccurrenceDto.toEntity() = RecurringOccurrenceEntity(ruleId, dueAt, transactionId)
+fun MerchantAliasDto.toEntity() = MerchantAliasEntity(
+    id, ledgerId, patternKey, rawSample, merchantId, hitCount, lastUsedAt, createdAt, updatedAt,
+)
+fun ChannelAccountMappingDto.toEntity() = ChannelAccountMappingEntity(channelKey, currency, accountId, updatedAt)
 
 /** Reconstruct libraries from old backups without assigning every old merchant to every category. */
 internal fun deriveLegacyMerchantCategories(data: BackupData): List<MerchantCategoryDto> {

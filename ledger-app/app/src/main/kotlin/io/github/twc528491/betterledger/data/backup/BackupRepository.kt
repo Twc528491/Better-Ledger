@@ -77,6 +77,8 @@ class BackupRepository(
                 budgets = database.budgetDao().getAll().map { it.toDto() },
                 recurringCharges = database.recurringChargeDao().getAllCharges().map { it.toDto() },
                 recurringOccurrences = database.recurringChargeDao().getAllOccurrences().map { it.toDto() },
+                merchantAliases = database.merchantAliasDao().getAll().map { it.toDto() },
+                channelAccountMappings = database.channelAccountMappingDao().getAll().map { it.toDto() },
             )
         }
         val file = BackupFile(
@@ -178,15 +180,21 @@ class BackupRepository(
             } else {
                 backup.data.accounts
             }
+            validateMerchantAliases(backup.data)
+            validateChannelAccountMappings(backup.data, accounts)
             RecurringDatabaseGate.mutex.withLock {
                 backupBeforeRestoreOrThrow()
                 database.withTransaction {
+                    // 清空临时待确认队列与所有表（先子表后父表）
+                    database.pendingPaymentDao().deleteAll()
                     database.recurringChargeDao().deleteAllOccurrences()
                     database.recurringChargeDao().deleteAllCharges()
                     database.transactionTagDao().deleteAll()
                     database.transactionDao().deleteAll()
                     database.budgetDao().deleteAll()
+                    database.merchantAliasDao().deleteAll()
                     database.merchantCategoryDao().deleteAll()
+                    database.channelAccountMappingDao().deleteAll()
                     database.merchantDao().deleteAll()
                     database.tagDao().deleteAll()
                     database.categoryDao().deleteAll()
@@ -202,6 +210,10 @@ class BackupRepository(
                     }
                     backup.data.merchants.forEach { database.merchantDao().insert(it.toEntity()) }
                     merchantCategories.forEach { database.merchantCategoryDao().insert(it.toEntity()) }
+                    backup.data.merchantAliases.forEach { database.merchantAliasDao().insert(it.toEntity()) }
+                    backup.data.channelAccountMappings.forEach {
+                        database.channelAccountMappingDao().insert(it.toEntity())
+                    }
                     backup.data.tags.forEach { database.tagDao().insert(it.toEntity()) }
                     backup.data.transactions.forEach { database.transactionDao().insert(it.toEntity()) }
                     backup.data.transactionTags.forEach { database.transactionTagDao().insertAll(listOf(it.toEntity())) }
@@ -459,7 +471,11 @@ class BackupRepository(
             if (version >= 5 && "ledgerId" in columnsOf(sqlite, "account")) {
                 throw UserFacingException(R.string.err_sqlite_v5_mismatch)
             }
-            // v1–v4 备份替换后由 Room 在下次打开时按显式 Migration 升级到当前版本
+            // v6：新增 merchant_alias、channel_account_mapping 与 pending_payment 表。
+            if (version >= 6 && !tables.containsAll(setOf("merchant_alias", "channel_account_mapping", "pending_payment"))) {
+                throw UserFacingException(R.string.err_sqlite_missing_tables)
+            }
+            // v1–v5 备份替换后由 Room 在下次打开时按显式 Migration 升级到当前版本
             // （4→5 时同样处理跨账本同名账户）。
         } finally {
             sqlite.close()
@@ -551,6 +567,47 @@ class BackupRepository(
                 category.type !in setOf("EXPENSE", "INCOME")
             ) {
                 throw UserFacingException(R.string.err_backup_merchant_link_root)
+            }
+        }
+    }
+
+    private fun validateMerchantAliases(data: BackupData) {
+        val ledgers = data.ledgers.associateBy { it.id }
+        val merchants = data.merchants.associateBy { it.id }
+        val ids = mutableSetOf<String>()
+        val keys = mutableSetOf<Pair<String, String>>()
+        data.merchantAliases.forEach { alias ->
+            if (alias.id.isBlank() || alias.patternKey.isBlank()) {
+                throw UserFacingException(R.string.err_name_empty)
+            }
+            if (!ids.add(alias.id) || !keys.add(alias.ledgerId to alias.patternKey)) {
+                throw UserFacingException(R.string.err_backup_merchant_link_dup)
+            }
+            if (alias.ledgerId !in ledgers) {
+                throw UserFacingException(R.string.err_ledger_not_found)
+            }
+            val merchant = merchants[alias.merchantId]
+                ?: throw UserFacingException(R.string.err_merchant_not_found)
+            if (merchant.ledgerId != alias.ledgerId) {
+                throw UserFacingException(R.string.err_merchant_not_in_ledger)
+            }
+        }
+    }
+
+    private fun validateChannelAccountMappings(data: BackupData, accounts: List<AccountDto>) {
+        val accountMap = accounts.associateBy { it.id }
+        val keys = mutableSetOf<Pair<String, String>>()
+        data.channelAccountMappings.forEach { mapping ->
+            if (mapping.channelKey.isBlank()) {
+                throw UserFacingException(R.string.err_name_empty)
+            }
+            if (!keys.add(mapping.channelKey to mapping.currency)) {
+                throw UserFacingException(R.string.err_backup_merchant_link_dup)
+            }
+            val account = accountMap[mapping.accountId]
+                ?: throw UserFacingException(R.string.err_account_not_found)
+            if (account.currency != mapping.currency) {
+                throw UserFacingException(R.string.err_account_currency_mismatch)
             }
         }
     }

@@ -145,3 +145,90 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         }
     }
 }
+
+/**
+ * v6：新增支付感应与预测规则表。
+ * - `merchant_alias`：按账本隔离的商户别名映射（`ledgerId` RESTRICT，`merchantId` CASCADE）；
+ * - `channel_account_mapping`：全局支付渠道/卡尾号到账户的默认映射（`accountId` CASCADE）；
+ * - `pending_payment`：临时待确认支付队列（刻意无数据库外键，仅存逻辑 ID，使用前实时校验）。
+ */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS `merchant_alias` (
+                `id` TEXT NOT NULL,
+                `ledgerId` TEXT NOT NULL,
+                `patternKey` TEXT NOT NULL,
+                `rawSample` TEXT NOT NULL,
+                `merchantId` TEXT NOT NULL,
+                `hitCount` INTEGER NOT NULL,
+                `lastUsedAt` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`ledgerId`) REFERENCES `ledger`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`merchantId`) REFERENCES `merchant`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_merchant_alias_ledgerId_patternKey` " +
+                "ON `merchant_alias` (`ledgerId`, `patternKey`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_merchant_alias_merchantId` " +
+                "ON `merchant_alias` (`merchantId`)",
+        )
+
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS `channel_account_mapping` (
+                `channelKey` TEXT NOT NULL,
+                `currency` TEXT NOT NULL,
+                `accountId` TEXT NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`channelKey`, `currency`),
+                FOREIGN KEY(`accountId`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_channel_account_mapping_accountId` " +
+                "ON `channel_account_mapping` (`accountId`)",
+        )
+
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS `pending_payment` (
+                `id` TEXT NOT NULL,
+                `ledgerId` TEXT NOT NULL,
+                `channelKey` TEXT NOT NULL,
+                `rawMerchant` TEXT,
+                `predictedType` TEXT NOT NULL,
+                `amount` INTEGER NOT NULL,
+                `currency` TEXT NOT NULL,
+                `predictedAccountId` TEXT,
+                `predictedTargetAccountId` TEXT,
+                `predictedCategoryId` TEXT,
+                `predictedMerchantId` TEXT,
+                `confidenceLevel` TEXT NOT NULL,
+                `flags` TEXT NOT NULL,
+                `dedupFingerprint` TEXT NOT NULL,
+                `mergedSourceSummary` TEXT,
+                `status` TEXT NOT NULL,
+                `occurredAt` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )""".trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_pending_payment_status_occurredAt` " +
+                "ON `pending_payment` (`status`, `occurredAt`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_pending_payment_ledgerId_status` " +
+                "ON `pending_payment` (`ledgerId`, `status`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_pending_payment_dedupFingerprint` " +
+                "ON `pending_payment` (`dedupFingerprint`)",
+        )
+    }
+}

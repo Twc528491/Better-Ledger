@@ -2,7 +2,9 @@ package io.github.twc528491.betterledger.data.backup
 
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
 import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
+import io.github.twc528491.betterledger.data.local.entity.ChannelAccountMappingEntity
 import io.github.twc528491.betterledger.data.local.entity.LedgerEntity
+import io.github.twc528491.betterledger.data.local.entity.MerchantAliasEntity
 import io.github.twc528491.betterledger.data.local.entity.MerchantCategoryEntity
 import io.github.twc528491.betterledger.data.local.entity.MerchantEntity
 import io.github.twc528491.betterledger.data.local.entity.RecurringChargeEntity
@@ -196,7 +198,7 @@ class BackupJsonTest {
         val encoded = json.encodeToString(BackupFile.serializer(), backup)
         val decoded = json.decodeFromString(BackupFile.serializer(), encoded)
 
-        assertEquals(5, BackupConstants.FORMAT_VERSION)
+        assertEquals(BackupConstants.FORMAT_VERSION, decoded.backupFormatVersion)
         assertFalse(encoded.contains("ledgerId"))
         assertNull(decoded.data.accounts.single().ledgerId)
         assertEquals(account, decoded.data.accounts.single().toEntity())
@@ -233,5 +235,73 @@ class BackupJsonTest {
             AccountEntity("a2", "现金（旅行）", AccountType.CASH, "CNY", 500L, 2L, 2L, 2L, false),
             shared.getValue("a2").toEntity(),
         )
+    }
+
+    @Test
+    fun versionFiveBackupDecodesUnderStrictJsonWithEmptyV6Rules() {
+        val strictJson = Json { ignoreUnknownKeys = false; encodeDefaults = true }
+        val versionFive = """
+            {"backupFormatVersion":5,"exportedAt":1700000000000,"appVersion":"0.6.2","data":{
+              "ledgers":[
+                {"id":"l1","name":"个人账本","baseCurrency":"CNY","createdAt":1,"updatedAt":1,"isArchived":false}
+              ],
+              "accounts":[
+                {"id":"a1","name":"微信零钱","type":"WECHAT","currency":"CNY","initialBalance":1000,
+                 "initialBalanceTime":1,"createdAt":1,"updatedAt":1,"isArchived":false}
+              ],
+              "merchants":[
+                {"id":"m1","ledgerId":"l1","name":"瑞幸咖啡","createdAt":1,"isArchived":false}
+              ]
+            }}
+        """.trimIndent()
+
+        val decoded = strictJson.decodeFromString(BackupFile.serializer(), versionFive)
+
+        assertEquals(5, decoded.backupFormatVersion)
+        assertEquals(1, decoded.data.ledgers.size)
+        assertEquals(1, decoded.data.accounts.size)
+        assertEquals(1, decoded.data.merchants.size)
+        assertTrue(decoded.data.merchantAliases.isEmpty())
+        assertTrue(decoded.data.channelAccountMappings.isEmpty())
+    }
+
+    @Test
+    fun versionSixRoundTripsMerchantAliasesAndChannelAccountMappings() {
+        val strictJson = Json { prettyPrint = true; ignoreUnknownKeys = false; encodeDefaults = true }
+        val alias = MerchantAliasEntity(
+            id = "ma1",
+            ledgerId = "l1",
+            patternKey = "luckin coffee",
+            rawSample = "瑞幸咖啡(中关村店)",
+            merchantId = "m1",
+            hitCount = 4,
+            lastUsedAt = 2000L,
+            createdAt = 1000L,
+            updatedAt = 2000L,
+        )
+        val mapping = ChannelAccountMappingEntity(
+            channelKey = "wechat_pay",
+            currency = "CNY",
+            accountId = "a1",
+            updatedAt = 2500L,
+        )
+        val backup = BackupFile(
+            exportedAt = 3000L,
+            appVersion = "0.7.0-beta.2",
+            data = BackupData(
+                merchantAliases = listOf(alias.toDto()),
+                channelAccountMappings = listOf(mapping.toDto()),
+            ),
+        )
+
+        val encoded = strictJson.encodeToString(BackupFile.serializer(), backup)
+        val decoded = strictJson.decodeFromString(BackupFile.serializer(), encoded)
+
+        assertEquals(6, BackupConstants.FORMAT_VERSION)
+        assertEquals(6, decoded.backupFormatVersion)
+        assertFalse(encoded.contains("pendingPayment"))
+        assertFalse(encoded.contains("pending_payment"))
+        assertEquals(listOf(alias), decoded.data.merchantAliases.map { it.toEntity() })
+        assertEquals(listOf(mapping), decoded.data.channelAccountMappings.map { it.toEntity() })
     }
 }

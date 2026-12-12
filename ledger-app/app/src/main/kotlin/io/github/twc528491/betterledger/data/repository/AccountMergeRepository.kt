@@ -65,10 +65,11 @@ class AccountMergeRepository(
                     txDao.deleteRecurringOccurrencesOf(chunk)
                     dao.deleteTransactions(chunk)
                 }
-                // 2. 其余交易与定时扣款改挂到目标账户。
+                // 2. 其余交易、定时扣款与支付渠道默认映射改挂到目标账户。
                 dao.moveSourceAccount(sourceId, targetId, now)
                 dao.moveTargetAccount(sourceId, targetId, now)
                 dao.moveRecurring(sourceId, targetId, now)
+                dao.moveChannelMappings(sourceId, targetId, now)
                 // 3. 目标账户吸收源账户的初始余额，初始时间取较早者；删除源账户。
                 database.accountDao().update(
                     target!!.copy(

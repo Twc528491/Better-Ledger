@@ -8,6 +8,7 @@ import io.github.twc528491.betterledger.data.local.database.MIGRATION_1_2
 import io.github.twc528491.betterledger.data.local.database.MIGRATION_2_3
 import io.github.twc528491.betterledger.data.local.database.MIGRATION_3_4
 import io.github.twc528491.betterledger.data.local.database.MIGRATION_4_5
+import io.github.twc528491.betterledger.data.local.database.MIGRATION_5_6
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -278,6 +279,160 @@ class MigrationTest {
         migrated.query("SELECT name FROM account WHERE id = 'cash'").use { cursor ->
             org.junit.Assert.assertTrue(cursor.moveToFirst())
             org.junit.Assert.assertEquals("现金", cursor.getString(0)) // 无冲突时不改名
+        }
+        migrated.close()
+    }
+
+    @Test
+    fun migrateVersion5ToVersion6PreservesDataAndCreatesV6TablesIndexesAndForeignKeys() {
+        val name = "migration-v5-to-v6"
+        val oldDb = helper.createDatabase(name, 5)
+        oldDb.execSQL("INSERT INTO ledger VALUES ('l1', '日常账本', 'CNY', 1, 1, 0)")
+        oldDb.execSQL(
+            "INSERT INTO account (id, name, type, currency, initialBalance, initialBalanceTime, " +
+                "createdAt, updatedAt, isArchived) VALUES ('a1', '微信零钱', 'WECHAT', 'CNY', 1000, 1, 1, 1, 0)",
+        )
+        oldDb.execSQL("INSERT INTO category VALUES ('c1', 'l1', '餐饮', 'EXPENSE', NULL, 0, 0, NULL)")
+        oldDb.execSQL("INSERT INTO merchant VALUES ('m1', 'l1', '瑞幸咖啡', 1, 0)")
+        oldDb.execSQL(
+            "INSERT INTO `transaction` (id, ledgerId, type, amount, currency, accountId, targetAccountId, " +
+                "categoryId, merchantId, note, transactionTime, createdAt, updatedAt, isDeleted) " +
+                "VALUES ('t1', 'l1', 'EXPENSE', 1590, 'CNY', 'a1', NULL, 'c1', 'm1', '拿铁', 100, 100, 100, 0)",
+        )
+        oldDb.close()
+
+        val migrated = helper.runMigrationsAndValidate(name, 6, true, MIGRATION_5_6)
+
+        // 旧数据完整保留
+        migrated.query("SELECT name FROM ledger WHERE id = 'l1'").use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals("日常账本", cursor.getString(0))
+        }
+        migrated.query("SELECT amount, merchantId FROM `transaction` WHERE id = 't1'").use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals(1590L, cursor.getLong(0))
+            org.junit.Assert.assertEquals("m1", cursor.getString(1))
+        }
+
+        // 3 张新表存在
+        migrated.query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' " +
+                "AND name IN ('merchant_alias', 'channel_account_mapping', 'pending_payment')",
+        ).use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals(3, cursor.getInt(0))
+        }
+
+        // 6 个新索引存在
+        migrated.query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN (" +
+                "'index_merchant_alias_ledgerId_patternKey', 'index_merchant_alias_merchantId', " +
+                "'index_channel_account_mapping_accountId', 'index_pending_payment_status_occurredAt', " +
+                "'index_pending_payment_ledgerId_status', 'index_pending_payment_dedupFingerprint')",
+        ).use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals(6, cursor.getInt(0))
+        }
+
+        // pending_payment 刻意无外键
+        migrated.query("PRAGMA foreign_key_list(`pending_payment`)").use { cursor ->
+            org.junit.Assert.assertFalse(cursor.moveToFirst())
+        }
+
+        migrated.execSQL("PRAGMA foreign_keys = ON")
+
+        // pending_payment 可存逻辑 ID（即使对应实体已不存在也不触发外键失败）
+        migrated.execSQL(
+            "INSERT INTO pending_payment VALUES ('p1', 'missing-ledger', 'wechat_pay', '瑞幸', 'EXPENSE', " +
+                "1590, 'CNY', 'missing-acc', NULL, 'missing-cat', 'missing-m', 'HIGH', '', 'fp1', NULL, " +
+                "'PENDING', 200, 200, 200)",
+        )
+
+        // merchant_alias 唯一索引与外键行为（ledger RESTRICT、merchant CASCADE）
+        migrated.execSQL(
+            "INSERT INTO merchant_alias VALUES ('ma1', 'l1', 'luckin coffee', '瑞幸咖啡(中关村店)', " +
+                "'m1', 1, 100, 100, 100)",
+        )
+        val dupAliasFailed = runCatching {
+            migrated.execSQL(
+                "INSERT INTO merchant_alias VALUES ('ma2', 'l1', 'luckin coffee', '瑞幸咖啡(望京店)', " +
+                    "'m1', 1, 101, 101, 101)",
+            )
+        }.isFailure
+        org.junit.Assert.assertTrue(dupAliasFailed)
+
+        val deleteLedgerBlocked = runCatching {
+            migrated.execSQL("DELETE FROM ledger WHERE id = 'l1'")
+        }.isFailure
+        org.junit.Assert.assertTrue(deleteLedgerBlocked)
+
+        // 删除商家级联清理 merchant_alias
+        migrated.execSQL("UPDATE `transaction` SET merchantId = NULL WHERE id = 't1'")
+        migrated.execSQL("DELETE FROM merchant WHERE id = 'm1'")
+        migrated.query("SELECT COUNT(*) FROM merchant_alias").use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals(0, cursor.getInt(0))
+        }
+
+        // channel_account_mapping 复合主键与 account CASCADE
+        migrated.execSQL("INSERT INTO channel_account_mapping VALUES ('wechat_pay', 'CNY', 'a1', 100)")
+        val dupChannelFailed = runCatching {
+            migrated.execSQL("INSERT INTO channel_account_mapping VALUES ('wechat_pay', 'CNY', 'a1', 200)")
+        }.isFailure
+        org.junit.Assert.assertTrue(dupChannelFailed)
+
+        migrated.execSQL("DELETE FROM `transaction` WHERE id = 't1'")
+        migrated.execSQL("DELETE FROM account WHERE id = 'a1'")
+        migrated.query("SELECT COUNT(*) FROM channel_account_mapping").use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals(0, cursor.getInt(0))
+        }
+
+        migrated.query("PRAGMA foreign_key_check").use { cursor ->
+            org.junit.Assert.assertFalse(cursor.moveToFirst())
+        }
+        migrated.close()
+    }
+
+    @Test
+    fun migrateVersion1ThroughVersion6PreservesLegacyData() {
+        val name = "migration-v1-to-v6"
+        val oldDb = helper.createDatabase(name, 1)
+        oldDb.execSQL("INSERT INTO ledger VALUES ('legacy', 'old', 'CNY', 1, 1, 0)")
+        oldDb.execSQL(
+            "INSERT INTO account (id, ledgerId, name, type, currency, initialBalance, initialBalanceTime, " +
+                "createdAt, updatedAt, isArchived) VALUES ('cash', 'legacy', '现金', 'CASH', 'CNY', 500, 1, 1, 1, 0)",
+        )
+        oldDb.execSQL("INSERT INTO merchant VALUES ('m1', 'legacy', '便利店', 1, 0)")
+        oldDb.close()
+
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            6,
+            true,
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+        )
+        migrated.query("SELECT name, initialBalance FROM account WHERE id = 'cash'").use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals("现金", cursor.getString(0))
+            org.junit.Assert.assertEquals(500L, cursor.getLong(1))
+        }
+        migrated.query("SELECT name FROM merchant WHERE id = 'm1'").use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals("便利店", cursor.getString(0))
+        }
+        migrated.execSQL("PRAGMA foreign_keys = ON")
+        migrated.execSQL(
+            "INSERT INTO merchant_alias VALUES ('ma1', 'legacy', 'convenience store', '便利店-门店1', " +
+                "'m1', 2, 10, 10, 10)",
+        )
+        migrated.execSQL("INSERT INTO channel_account_mapping VALUES ('wechat_pay', 'CNY', 'cash', 10)")
+        migrated.query("PRAGMA foreign_key_check").use { cursor ->
+            org.junit.Assert.assertFalse(cursor.moveToFirst())
         }
         migrated.close()
     }
