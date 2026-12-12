@@ -475,6 +475,47 @@ class CategoryPredictorTest {
     }
 
     @Test
+    fun `兼容含空格与连字符的 merchant_alias patternKey（与阶段3_1规范化口径对齐）`() {
+        val luckin = Merchant("m-luckin", "ledger-cny", "瑞幸咖啡", 1L, false)
+        val sevenEleven = Merchant("m-711", "ledger-cny", "7-11便利店", 2L, false)
+
+        val input = PredictionInput(
+            currentLedgerId = ledgerCny.id,
+            ledgers = listOf(ledgerCny),
+            categories = baseCategories,
+            merchants = listOf(luckin, sevenEleven),
+            // 模拟阶段 3.1 PendingPaymentRepository.normalizePatternKey 保留单空格与连字符的存储形态
+            merchantAliases = listOf(
+                MerchantAliasSnapshot(ledgerCny.id, "luckin coffee", luckin.id, hitCount = 3, lastUsedAt = 300L),
+                MerchantAliasSnapshot(ledgerCny.id, "7-eleven", sevenEleven.id, hitCount = 2, lastUsedAt = 200L),
+            ),
+            merchantCategoryLinks = listOf(
+                MerchantCategoryLinkSnapshot(luckin.id, catFood.id),
+                MerchantCategoryLinkSnapshot(sevenEleven.id, catShopping.id),
+            ),
+            recentTransactions = listOf(
+                tx("t-l1", catFoodCoffee.id, merchantId = luckin.id, time = 100L),
+                tx("t-l2", catFoodCoffee.id, merchantId = luckin.id, time = 200L),
+            ),
+            accounts = baseAccounts,
+        )
+
+        val resLuckin = CategoryPredictor.predict(event(rawMerchant = "Luckin Coffee (Jing'an Store)"), input)
+        assertEquals(luckin.id, resLuckin.predictedMerchantId)
+        assertEquals(catFood.id, resLuckin.primaryCategoryId)
+        assertEquals(catFoodCoffee.id, resLuckin.resolvedCategoryId)
+        assertEquals(2, resLuckin.resolvedLevel)
+        assertEquals(PredictionReason.MERCHANT_HISTORY_SECONDARY_CONFIRMED, resLuckin.reason)
+
+        val res711 = CategoryPredictor.predict(event(rawMerchant = "7-Eleven NO.082"), input)
+        assertEquals(sevenEleven.id, res711.predictedMerchantId)
+        assertEquals(catShopping.id, res711.primaryCategoryId)
+        assertEquals(catShopping.id, res711.resolvedCategoryId)
+        assertEquals(1, res711.resolvedLevel)
+        assertEquals(PredictionReason.MERCHANT_LINK_PRIMARY_ONLY, res711.reason)
+    }
+
+    @Test
     fun `已归档商家不参与匹配且同账本商家链接优先于跨账本数据`() {
         val archivedMerchant = Merchant("m-old", "ledger-cny", "星巴克", 1L, isArchived = true)
         val input = PredictionInput(

@@ -422,18 +422,24 @@ object CategoryPredictor {
         if (activeMerchants.isEmpty()) return null
         val activeById = activeMerchants.associateBy { it.id }
 
-        val eventPatternKey = event.patternKey?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        val rawEventPatternKey = event.patternKey?.let { MerchantNameNormalizer.nameKey(it) }?.takeIf { it.isNotEmpty() }
+        val eventPatternKey = event.patternKey?.let { MerchantNameNormalizer.patternKey(it) }
+            ?: rawEventPatternKey
             ?: event.cleanedMerchant?.let { MerchantNameNormalizer.patternKey(it) }
             ?: event.rawMerchant?.let { MerchantNameNormalizer.patternKey(it) }
         val eventNameKey = (event.cleanedMerchant ?: event.rawMerchant)?.let { MerchantNameNormalizer.nameKey(it) }
 
         // 1. 优先通过 merchant_alias (ledgerId + patternKey) 命中未归档商家
-        if (eventPatternKey != null) {
+        //    同时兼容保留空格/连字符的 patternKey（如阶段 3.1 PendingPaymentRepository.normalizePatternKey）
+        if (eventPatternKey != null || eventNameKey != null) {
             val matchedAlias = input.merchantAliases
-                .filter {
-                    it.ledgerId == targetLedgerId &&
-                        it.patternKey.trim().lowercase(Locale.ROOT) == eventPatternKey &&
-                        it.merchantId in activeById
+                .filter { alias ->
+                    if (alias.ledgerId != targetLedgerId || alias.merchantId !in activeById) return@filter false
+                    val rawAliasKey = MerchantNameNormalizer.nameKey(alias.patternKey)
+                    val canonicalAliasKey = MerchantNameNormalizer.patternKey(alias.patternKey) ?: rawAliasKey
+                    (eventPatternKey != null && (canonicalAliasKey == eventPatternKey || rawAliasKey == eventPatternKey)) ||
+                        (rawEventPatternKey != null && rawAliasKey == rawEventPatternKey) ||
+                        (eventNameKey != null && rawAliasKey == eventNameKey)
                 }
                 .sortedWith(
                     compareByDescending<MerchantAliasSnapshot> { it.hitCount }

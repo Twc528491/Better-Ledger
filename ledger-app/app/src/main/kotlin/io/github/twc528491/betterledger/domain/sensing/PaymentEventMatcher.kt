@@ -67,6 +67,7 @@ data class RecentPaymentCandidate(
     val dedupFingerprint: String,
     val sourceDisplayName: String? = null,
     val bankName: String? = null,
+    val flags: Set<PaymentEventFlag> = emptySet(),
 ) {
     companion object {
         /**
@@ -83,7 +84,11 @@ data class RecentPaymentCandidate(
             }
         }
 
-        fun fromEvent(id: String, event: ParsedPaymentEvent): RecentPaymentCandidate = RecentPaymentCandidate(
+        fun fromEvent(
+            id: String,
+            event: ParsedPaymentEvent,
+            flags: Set<PaymentEventFlag> = emptySet(),
+        ): RecentPaymentCandidate = RecentPaymentCandidate(
             id = id,
             sourceCategory = event.sourceCategory,
             channelKey = event.channelKey,
@@ -101,6 +106,7 @@ data class RecentPaymentCandidate(
             dedupFingerprint = event.dedupFingerprint,
             sourceDisplayName = event.sourceDisplayName,
             bankName = event.bankName,
+            flags = flags,
         )
     }
 }
@@ -211,6 +217,8 @@ class PaymentEventMatcher(
         event: ParsedPaymentEvent,
         candidate: RecentPaymentCandidate,
     ): Boolean {
+        // 已完成跨源合并的记录不再参与二次跨源合并，防止短时连买第二笔同价交易被错误吞并
+        if (PaymentEventFlag.CROSS_SOURCE_MERGED in candidate.flags) return false
         if (abs(event.occurredAt - candidate.occurredAt) > crossSourceMergeWindowMs) return false
         if (event.amount != candidate.amount) return false
         if (!event.currency.equals(candidate.currency, ignoreCase = true)) return false

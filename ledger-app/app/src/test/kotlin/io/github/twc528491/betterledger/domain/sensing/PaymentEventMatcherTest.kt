@@ -285,6 +285,47 @@ class PaymentEventMatcherTest {
         assertEquals(PaymentMatchAction.CREATE_NEW, matcher.evaluate(bankTooLate, listOf(candidate)).action)
     }
 
+    @Test
+    fun `已完成跨源合并的记录不再参与二次跨源合并，30秒内第二笔同价消费标为 SUSPECTED_DUPLICATE 不吞单`() {
+        // 第一笔星巴克已完成微信+工行短信跨源合并，持久化后 channelKey 为 bank_card_8888 且带 CROSS_SOURCE_MERGED 标记
+        val mergedCandidate = RecentPaymentCandidate(
+            id = "pending-merged-cup1",
+            sourceCategory = RecentPaymentCandidate.inferSourceCategory("bank_card_8888"),
+            channelKey = "bank_card_8888",
+            type = TransactionType.EXPENSE,
+            amount = 3250L,
+            currency = "CNY",
+            rawMerchant = "美团-星巴克（静安寺店）",
+            cleanedMerchant = "星巴克",
+            patternKey = "星巴克",
+            cardLast4 = "8888",
+            isRefund = false,
+            occurredAt = baseTime,
+            notificationKey = "0|com.tencent.mm|801|wx|1000",
+            postTime = baseTime,
+            dedupFingerprint = "fp-cup1",
+            sourceDisplayName = "工商银行",
+            bankName = "工商银行",
+            flags = setOf(PaymentEventFlag.CROSS_SOURCE_MERGED),
+        )
+
+        // 30 秒后连买第二杯同价星巴克（微信支付到达）
+        val secondCupWeChat = event(
+            sourceCategory = NotificationSourceCategory.WECHAT,
+            channelKey = ParsedPaymentEvent.CHANNEL_WECHAT_PAY,
+            amount = 3250L,
+            rawMerchant = "星巴克(静安寺店)",
+            occurredAt = baseTime + 30_000L,
+            notificationKey = "0|com.tencent.mm|802|wx|1000",
+        )
+
+        val decision = matcher.evaluate(secondCupWeChat, listOf(mergedCandidate))
+        assertEquals(PaymentMatchAction.CREATE_SUSPECTED_DUPLICATE, decision.action)
+        assertEquals("pending-merged-cup1", decision.matchedCandidateId)
+        assertEquals(setOf(PaymentEventFlag.SUSPECTED_DUPLICATE), decision.flags)
+        assertNull(decision.mergeSuggestion)
+    }
+
     // ---------- 4. 退款标记保留与编码 ----------
 
     @Test
