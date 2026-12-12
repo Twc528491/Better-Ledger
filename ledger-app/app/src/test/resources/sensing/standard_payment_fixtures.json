@@ -1,0 +1,354 @@
+[
+  {
+    "id": "wechat_expense_starbucks",
+    "description": "微信支付标准付款通知（含平台前缀与门店括号）",
+    "signal": {
+      "packageName": "com.tencent.mm",
+      "channelId": "message_channel",
+      "title": "微信支付",
+      "text": "已支付¥32.50，收款方：美团-星巴克（静安寺店）",
+      "postTime": 1734000000000,
+      "notificationKey": "0|com.tencent.mm|101|wxpay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "EXPENSE",
+      "amount": 3250,
+      "currency": "CNY",
+      "channelKey": "wechat_pay",
+      "cleanedMerchant": "星巴克",
+      "patternKey": "星巴克",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "wechat_expense_with_discount",
+    "description": "微信支付凭证含立减金，应取主付款金额而非立减金",
+    "signal": {
+      "packageName": "com.tencent.mm",
+      "title": "微信支付",
+      "text": "微信支付凭证：付款金额￥128.00（已用立减金¥2.00），收款方全家便利店(人民广场店)",
+      "postTime": 1734000010000,
+      "notificationKey": "0|com.tencent.mm|102|wxpay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "EXPENSE",
+      "amount": 12800,
+      "currency": "CNY",
+      "channelKey": "wechat_pay",
+      "cleanedMerchant": "全家便利店",
+      "patternKey": "全家便利店",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "wechat_income_receipt",
+    "description": "微信收款助手二维码收款",
+    "signal": {
+      "packageName": "com.tencent.mm",
+      "title": "微信收款助手",
+      "text": "二维码收款到账12.50元",
+      "postTime": 1734000020000,
+      "notificationKey": "0|com.tencent.mm|103|wxpay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "INCOME",
+      "amount": 1250,
+      "currency": "CNY",
+      "channelKey": "wechat_pay",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "wechat_transfer_withdraw",
+    "description": "微信零钱提现到尾号1234银行卡",
+    "signal": {
+      "packageName": "com.tencent.mm",
+      "title": "微信支付",
+      "text": "零钱提现到账 RMB 500.00，已提现至招商银行(1234)",
+      "postTime": 1734000030000,
+      "notificationKey": "0|com.tencent.mm|104|wxpay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "TRANSFER",
+      "amount": 50000,
+      "currency": "CNY",
+      "channelKey": "wechat_pay",
+      "targetChannelKey": "bank_card_1234",
+      "cardLast4": "1234",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "wechat_transfer_lqt_in",
+    "description": "微信零钱通转入",
+    "signal": {
+      "packageName": "com.tencent.mm",
+      "title": "微信支付",
+      "text": "零钱通转入成功，金额¥1,000.00",
+      "postTime": 1734000035000,
+      "notificationKey": "0|com.tencent.mm|105|wxpay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "TRANSFER",
+      "amount": 100000,
+      "currency": "CNY",
+      "channelKey": "wechat_pay",
+      "targetChannelKey": "wechat_lqt",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "wechat_refund_usd",
+    "description": "微信外币退款原路退回",
+    "signal": {
+      "packageName": "com.tencent.mm",
+      "title": "服务通知",
+      "bigText": "退款通知：您商户：Apple Store 的订单已原路退回 USD 9.99",
+      "postTime": 1734000040000,
+      "notificationKey": "0|com.tencent.mm|106|wxpay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "INCOME",
+      "amount": 999,
+      "currency": "USD",
+      "channelKey": "wechat_pay",
+      "isRefund": true
+    }
+  },
+  {
+    "id": "alipay_expense_luckin",
+    "description": "支付宝向瑞幸咖啡付款",
+    "signal": {
+      "packageName": "com.eg.android.AlipayGphone",
+      "title": "支付宝付款成功",
+      "text": "您已向瑞幸咖啡(徐家汇店)付款29.90元，当前余额1020.10元",
+      "postTime": 1734000050000,
+      "notificationKey": "0|com.eg.android.AlipayGphone|201|pay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "EXPENSE",
+      "amount": 2990,
+      "currency": "CNY",
+      "channelKey": "alipay",
+      "cleanedMerchant": "瑞幸咖啡",
+      "patternKey": "瑞幸咖啡",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "alipay_transfer_yuebao_in",
+    "description": "支付宝余额宝转入",
+    "signal": {
+      "packageName": "com.eg.android.AlipayGphone",
+      "title": "支付宝交易提醒",
+      "text": "余额宝转入成功，转入金额2,500.00元",
+      "postTime": 1734000060000,
+      "notificationKey": "0|com.eg.android.AlipayGphone|202|pay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "TRANSFER",
+      "amount": 250000,
+      "currency": "CNY",
+      "channelKey": "alipay",
+      "targetChannelKey": "alipay_yuebao",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "alipay_refund",
+    "description": "支付宝退款到账",
+    "signal": {
+      "packageName": "com.eg.android.AlipayGphone",
+      "title": "支付宝退款通知",
+      "text": "退款成功：商户：淘宝旗舰店 已退款58.80元至您的账户",
+      "postTime": 1734000070000,
+      "notificationKey": "0|com.eg.android.AlipayGphone|203|pay|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "INCOME",
+      "amount": 5880,
+      "currency": "CNY",
+      "channelKey": "alipay",
+      "isRefund": true
+    }
+  },
+  {
+    "id": "unionpay_expense",
+    "description": "云闪付消费提醒含卡尾号",
+    "signal": {
+      "packageName": "com.unionpay",
+      "title": "云闪付动账提醒",
+      "text": "尾号5678消费CNY 45.00，商户：盒马鲜生(大宁店)",
+      "postTime": 1734000080000,
+      "notificationKey": "0|com.unionpay|301|up|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "EXPENSE",
+      "amount": 4500,
+      "currency": "CNY",
+      "channelKey": "unionpay",
+      "cardLast4": "5678",
+      "cleanedMerchant": "盒马鲜生",
+      "patternKey": "盒马鲜生",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "cmb_sms_expense",
+    "description": "招商银行动账短信支出（带余额需排除余额）",
+    "signal": {
+      "packageName": "com.android.mms",
+      "title": "95555",
+      "text": "【招商银行】您尾号1234储蓄卡于12月12日消费人民币68.00元，商户：全家便利店，可用余额3200.50元。",
+      "postTime": 1734000090000,
+      "notificationKey": "0|com.android.mms|401|sms|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "EXPENSE",
+      "amount": 6800,
+      "currency": "CNY",
+      "channelKey": "bank_card_1234",
+      "cardLast4": "1234",
+      "cleanedMerchant": "全家便利店",
+      "patternKey": "全家便利店",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "icbc_sms_expense_wechat_proxy",
+    "description": "工商银行动账短信通过微信支付扣款（括号内为支付渠道泛称，不应污染商户名）",
+    "signal": {
+      "packageName": "com.google.android.apps.messaging",
+      "title": "95588",
+      "text": "您尾号8888银行卡12日支出(微信支付)32.50元，余额1000.00元【工商银行】",
+      "postTime": 1734000095000,
+      "notificationKey": "0|com.google.android.apps.messaging|402|sms|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "EXPENSE",
+      "amount": 3250,
+      "currency": "CNY",
+      "channelKey": "bank_card_8888",
+      "cardLast4": "8888",
+      "cleanedMerchant": null,
+      "isRefund": false
+    }
+  },
+  {
+    "id": "ccb_sms_credit_card_repay",
+    "description": "建设银行信用卡双卡还款短信",
+    "signal": {
+      "packageName": "com.miui.mms",
+      "title": "95533",
+      "text": "【中国建设银行】您尾号1234储蓄卡向尾号5678信用卡还款3,000.00元，当前余额12000.00元。",
+      "postTime": 1734000100000,
+      "notificationKey": "0|com.miui.mms|403|sms|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "TRANSFER",
+      "amount": 300000,
+      "currency": "CNY",
+      "channelKey": "bank_card_1234",
+      "targetChannelKey": "bank_card_5678",
+      "cardLast4": "1234",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "cmb_sms_salary_income",
+    "description": "招商银行代发工资入账短信",
+    "signal": {
+      "packageName": "com.android.mms",
+      "title": "95555",
+      "text": "【招商银行】您尾号1234储蓄卡收到代发工资入账18,500.00元，可用余额35000.00元。",
+      "postTime": 1734000110000,
+      "notificationKey": "0|com.android.mms|404|sms|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "INCOME",
+      "amount": 1850000,
+      "currency": "CNY",
+      "channelKey": "bank_card_1234",
+      "cardLast4": "1234",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "bank_app_foreign_hkd",
+    "description": "招商银行 App 港币消费通知",
+    "signal": {
+      "packageName": "cmb.pb",
+      "title": "动账通知",
+      "text": "您尾号8899信用卡消费HK$48.50，商户：Starbucks #0421",
+      "postTime": 1734000120000,
+      "notificationKey": "0|cmb.pb|501|bank|1000"
+    },
+    "expected": {
+      "parsed": true,
+      "type": "EXPENSE",
+      "amount": 4850,
+      "currency": "HKD",
+      "channelKey": "bank_card_8899",
+      "cardLast4": "8899",
+      "cleanedMerchant": "Starbucks",
+      "patternKey": "starbucks",
+      "isRefund": false
+    }
+  },
+  {
+    "id": "spoofed_wechat_chat_rejected",
+    "description": "伪装成微信支付的好友/群聊天必须被拦截",
+    "signal": {
+      "packageName": "com.tencent.mm",
+      "title": "微信支付",
+      "text": "[2条]张三: 刚付款¥28.50，今晚AA",
+      "postTime": 1734000130000,
+      "notificationKey": "0|com.tencent.mm|901|chat|1000"
+    },
+    "expected": {
+      "parsed": false
+    }
+  },
+  {
+    "id": "sms_otp_rejected",
+    "description": "带金额与支付字样的银行短信验证码必须被拦截",
+    "signal": {
+      "packageName": "com.android.mms",
+      "title": "95555",
+      "text": "【招商银行】验证码884210，您正在进行金额¥199.00的快捷支付，请勿泄露。",
+      "postTime": 1734000140000,
+      "notificationKey": "0|com.android.mms|902|otp|1000"
+    },
+    "expected": {
+      "parsed": false
+    }
+  },
+  {
+    "id": "non_transaction_bill_notice_rejected",
+    "description": "月账单生成与还款提醒等非动账通知必须被拦截",
+    "signal": {
+      "packageName": "com.tencent.mm",
+      "title": "微信支付",
+      "text": "您的11月账单已生成，消费总计¥3200.00",
+      "postTime": 1734000150000,
+      "notificationKey": "0|com.tencent.mm|903|notice|1000"
+    },
+    "expected": {
+      "parsed": false
+    }
+  }
+]
