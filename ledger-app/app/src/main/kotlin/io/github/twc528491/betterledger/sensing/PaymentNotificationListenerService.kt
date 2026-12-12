@@ -1,0 +1,203 @@
+package io.github.twc528491.betterledger.sensing
+
+import android.app.Notification
+import android.content.Context
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import io.github.twc528491.betterledger.domain.sensing.NotificationSourceCategory
+import io.github.twc528491.betterledger.domain.sensing.NotificationWhitelist
+import io.github.twc528491.betterledger.domain.sensing.PrefilterDecision
+import io.github.twc528491.betterledger.domain.sensing.PrefilterRejectionReason
+import io.github.twc528491.betterledger.domain.sensing.RawPaymentSignal
+import io.github.twc528491.betterledger.domain.sensing.SamplePrefilter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * 通知信号处理结果（不包含任何原始通知内容，可安全用于状态展示、单测与调试反馈）。
+ */
+data class SignalProcessResult(
+    val decision: PrefilterDecision,
+    val samplingModeEnabled: Boolean,
+    val recordedSampleId: String? = null,
+)
+
+/**
+ * 支付通知核心处理管线（纯逻辑，供 [PaymentNotificationListenerService]、Debug 注入与 JVM 单测复用）。
+ *
+ * 隐私与安全红线：
+ * 1. 入口第一时间校验 [NotificationWhitelist]，非白名单包名立即丢弃；
+ * 2. 采样模式默认关闭；正式模式下绝不落盘原始通知文本、绝不打印包含通知内容的日志；
+ * 3. 开启采样模式时经 [SamplePrefilter] 动账三重预过滤后才写入 [SampleCollector]。
+ */
+class PaymentNotificationPipeline(
+    private val isSamplingModeEnabled: () -> Boolean,
+    private val sampleCollector: SampleCollector,
+    private val prefilter: SamplePrefilter = SamplePrefilter,
+    private val onFormalSignal: ((RawPaymentSignal, NotificationSourceCategory) -> Unit)? = null,
+) {
+    fun processSignal(signal: RawPaymentSignal): SignalProcessResult {
+        if (!NotificationWhitelist.isWhitelisted(signal.packageName)) {
+            return SignalProcessResult(
+                decision = PrefilterDecision(
+                    accepted = false,
+                    category = null,
+                    rejectionReason = PrefilterRejectionReason.NOT_WHITELISTED,
+                ),
+                samplingModeEnabled = isSamplingModeEnabled(),
+            )
+        }
+
+        val samplingEnabled = isSamplingModeEnabled()
+        val decision = prefilter.evaluate(signal)
+        if (!decision.accepted || decision.category == null) {
+            return SignalProcessResult(
+                decision = decision,
+                samplingModeEnabled = samplingEnabled,
+            )
+        }
+
+        if (!samplingEnabled) {
+            // 正式模式：严禁落盘原始通知文本，严禁输出原始通知日志。
+            // 阶段 3 将在此通过 onFormalSignal 接入实时解析与预测引擎。
+            onFormalSignal?.invoke(signal, decision.category)
+            return SignalProcessResult(
+                decision = decision,
+                samplingModeEnabled = false,
+                recordedSampleId = null,
+            )
+        }
+
+        val recorded = sampleCollector.record(signal, decision.category)
+        return SignalProcessResult(
+            decision = decision,
+            samplingModeEnabled = true,
+            recordedSampleId = recorded.id,
+        )
+    }
+}
+
+/**
+ * 系统通知监听服务：仅负责在白名单入口快速筛选支付/银行/短信通知，提取 [RawPaymentSignal]
+ * 后交由后台线程执行 [processSignal]。
+ *
+ * 注意：禁止在此类中输出包含通知标题、正文或 key 的任何日志。
+ */
+class PaymentNotificationListenerService : NotificationListenerService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        val statusBarNotification = sbn ?: return
+
+        // 入口第一时间校验白名单包名，非白名单立即丢弃（不读取 extras）。
+        val packageName = statusBarNotification.packageName
+        if (!NotificationWhitelist.isWhitelisted(packageName)) return
+
+        // 跳过常驻通知（如音乐播放、后台运行提示等）。
+        if (statusBarNotification.isOngoing) return
+
+        val signal = extractSignal(statusBarNotification)
+        serviceScope.launch {
+            processSignal(signal)
+        }
+    }
+
+    /**
+     * 核心信号处理入口，复用共享管线，供系统回调、Debug 注入与测试统一调用。
+     */
+    fun processSignal(signal: RawPaymentSignal): SignalProcessResult =
+        processSignal(applicationContext, signal)
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private val runtimeLock = Any()
+
+        @Volatile
+        private var configuredCollector: SampleCollector? = null
+
+        @Volatile
+        private var fallbackCollector: SampleCollector? = null
+
+        @Volatile
+        private var samplingModeProvider: () -> Boolean = { false }
+
+        @Volatile
+        private var formalSignalHandler: ((RawPaymentSignal, NotificationSourceCategory) -> Unit)? = null
+
+        /**
+         * 由阶段 2B `AppContainer` 在应用启动时注入 [SampleCollector] 与采样开关读取器（默认关闭）。
+         */
+        fun configure(
+            sampleCollector: SampleCollector,
+            isSamplingModeEnabled: () -> Boolean,
+            onFormalSignal: ((RawPaymentSignal, NotificationSourceCategory) -> Unit)? = null,
+        ) = synchronized(runtimeLock) {
+            configuredCollector = sampleCollector
+            samplingModeProvider = isSamplingModeEnabled
+            formalSignalHandler = onFormalSignal
+        }
+
+        /**
+         * 仅用于更新采样模式开关读取器（供测试或设置联动使用）。
+         */
+        fun setSamplingModeProvider(provider: () -> Boolean) = synchronized(runtimeLock) {
+            samplingModeProvider = provider
+        }
+
+        /**
+         * 获取当前生效的 [SampleCollector] 实例（若未通过 [configure] 注入，则使用私有目录默认实例）。
+         */
+        fun getSampleCollector(context: Context): SampleCollector {
+            configuredCollector?.let { return it }
+            return synchronized(runtimeLock) {
+                configuredCollector ?: fallbackCollector ?: SampleCollector.fromContext(context).also {
+                    fallbackCollector = it
+                }
+            }
+        }
+
+        /**
+         * 统一信号处理入口：供服务回调与 `src/debug` 调试注入复用同一白名单 + 预过滤 + 采集管线。
+         */
+        fun processSignal(context: Context, signal: RawPaymentSignal): SignalProcessResult {
+            val collector = getSampleCollector(context)
+            val pipeline = PaymentNotificationPipeline(
+                isSamplingModeEnabled = samplingModeProvider,
+                sampleCollector = collector,
+                onFormalSignal = formalSignalHandler,
+            )
+            return pipeline.processSignal(signal)
+        }
+
+        internal fun resetRuntimeForTests() = synchronized(runtimeLock) {
+            configuredCollector = null
+            fallbackCollector = null
+            samplingModeProvider = { false }
+            formalSignalHandler = null
+        }
+
+        internal fun extractSignal(sbn: StatusBarNotification): RawPaymentSignal {
+            val notification = sbn.notification
+            val extras = notification?.extras
+            return RawPaymentSignal(
+                packageName = sbn.packageName.orEmpty(),
+                channelId = notification?.channelId,
+                title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+                text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+                bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+                subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+                postTime = sbn.postTime,
+                notificationKey = sbn.key,
+                sourceTag = sbn.tag,
+            )
+        }
+    }
+}
