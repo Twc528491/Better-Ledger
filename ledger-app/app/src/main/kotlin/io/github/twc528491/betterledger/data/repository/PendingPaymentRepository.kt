@@ -70,7 +70,9 @@ data class PendingPaymentValidation(
      * 账本与币种有效、无疑似重复与退款标记、无需提前账户起始时间确认、且账户与必填分类/转入账户齐全。
      */
     val canAutoConfirm: Boolean
-        get() = ledgerAvailable &&
+        get() = payment.status == PendingPaymentStatus.PENDING &&
+            payment.amount > 0L &&
+            ledgerAvailable &&
             currencyMatchesLedger &&
             !requiresEarlyTimeConfirmation &&
             !payment.isSuspectedDuplicate &&
@@ -318,9 +320,10 @@ class PendingPaymentRepository(private val database: AppDatabase) {
         val categoryCleared = payment.predictedCategoryId != null &&
             resolvedCategoryId != payment.predictedCategoryId
 
-        // 5. 校验商家：需同账本且未归档，否则置空。
+        // 5. 校验商家：转账不设商家；收支需同账本且未归档，否则置空。
         val resolvedMerchantId = if (
             resolvedLedger != null &&
+            payment.predictedType != TransactionType.TRANSFER &&
             !payment.predictedMerchantId.isNullOrBlank()
         ) {
             val merchant = merchantDao.getById(payment.predictedMerchantId)

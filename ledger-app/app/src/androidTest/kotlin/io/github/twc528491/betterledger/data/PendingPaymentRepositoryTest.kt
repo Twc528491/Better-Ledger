@@ -190,7 +190,10 @@ class PendingPaymentRepositoryTest {
         assertFalse(result.requiresEarlyTimeConfirmation)
         assertFalse(result.canAutoConfirm)
 
-        // 转账：目标账户与源账户相同时应置空
+        // 转账：目标账户与源账户相同时应置空，且转账不保留分类与商家
+        val secondFood = db.categoryDao().getByLedgerAndType(secondLedger.id, CategoryType.EXPENSE)
+            .first { it.parentId == null }
+        val activeMerchant = merchantRepo.addMerchant(secondLedger.id, "有效商家", setOf(secondFood.id)).getOrThrow()
         val transfer = pendingRepo.add(
             PendingPaymentDraft(
                 id = "p-transfer",
@@ -201,6 +204,8 @@ class PendingPaymentRepositoryTest {
                 currency = "CNY",
                 predictedAccountId = wechat.id,
                 predictedTargetAccountId = wechat.id,
+                predictedCategoryId = secondFood.id,
+                predictedMerchantId = activeMerchant.id,
                 dedupFingerprint = "fp-tr",
                 occurredAt = 500L, // 早于 wechat.initialBalanceTime (1000L)
             ),
@@ -210,6 +215,10 @@ class PendingPaymentRepositoryTest {
         val transferValidation = pendingRepo.validate(transfer)
         assertTrue(transferValidation.targetAccountCleared)
         assertNull(transferValidation.payment.predictedTargetAccountId)
+        assertTrue(transferValidation.categoryCleared)
+        assertNull(transferValidation.payment.predictedCategoryId)
+        assertTrue(transferValidation.merchantCleared)
+        assertNull(transferValidation.payment.predictedMerchantId)
         assertTrue(transferValidation.requiresEarlyTimeConfirmation)
         assertFalse(transferValidation.canAutoConfirm)
     }

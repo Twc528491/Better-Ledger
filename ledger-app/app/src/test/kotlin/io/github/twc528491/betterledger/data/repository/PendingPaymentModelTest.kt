@@ -77,6 +77,10 @@ class PendingPaymentModelTest {
         )
 
         assertTrue(validation().canAutoConfirm)
+        assertFalse(validation(payment = baseExpense.copy(status = PendingPaymentStatus.CONFIRMED)).canAutoConfirm)
+        assertFalse(validation(payment = baseExpense.copy(status = PendingPaymentStatus.DISMISSED)).canAutoConfirm)
+        assertFalse(validation(payment = baseExpense.copy(amount = 0L)).canAutoConfirm)
+        assertFalse(validation(payment = baseExpense.copy(amount = -100L)).canAutoConfirm)
         assertFalse(validation(ledgerAvailable = false).canAutoConfirm)
         assertFalse(validation(currencyMatchesLedger = false).canAutoConfirm)
         assertFalse(validation(requiresEarlyTimeConfirmation = true).canAutoConfirm)
