@@ -69,6 +69,13 @@ class SampleCollectorTest {
         // 重新从磁盘加载同样不包含已过期样本
         val reloaded = SampleCollector(storageDir = dir, clock = { now })
         assertEquals(listOf("s-2"), reloaded.listSamples().map { it.id })
+
+        // 再推进 1 天使 s-2 过期后直接调用 exportSanitizedJson，确认裁剪结果同步落盘
+        now += dayMs
+        val exportedAfterExpiry = reloaded.exportSanitizedJson(listOf("s-2"))
+        val parsedEmpty = json.decodeFromString<SanitizedSampleExport>(exportedAfterExpiry)
+        assertEquals(0, parsedEmpty.sampleCount)
+        assertTrue(File(dir, SampleCollector.STORE_FILE_NAME).readText().contains("\"samples\":[]"))
     }
 
     @Test

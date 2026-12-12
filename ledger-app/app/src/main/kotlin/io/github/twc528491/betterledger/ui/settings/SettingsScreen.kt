@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Update
@@ -148,6 +149,16 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
                         showChevron = true,
                         onClick = {
                             navController.navigate(Routes.RECURRING_CHARGES)
+                        },
+                    )
+                    LedgerListRow(
+                        title = stringResource(R.string.set_auto_bookkeeping_title),
+                        subtitle = stringResource(R.string.set_auto_bookkeeping_subtitle),
+                        leading = { LedgerIconTile(Icons.Outlined.NotificationsActive) },
+                        showChevron = true,
+                        onClick = {
+                            hapticNavigation()
+                            navController.navigate(Routes.AUTO_BOOKKEEPING)
                         },
                     )
                 }

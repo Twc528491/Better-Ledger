@@ -102,7 +102,8 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
         val signal = extractSignal(statusBarNotification)
         serviceScope.launch {
-            processSignal(signal)
+            // 兜底捕获 I/O（如磁盘满）等异常，避免监听服务崩溃，且绝不输出原始通知日志。
+            runCatching { processSignal(signal) }
         }
     }
 

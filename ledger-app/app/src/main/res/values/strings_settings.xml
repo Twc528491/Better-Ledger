@@ -340,4 +340,64 @@
     <string name="set_update_error_unsupported_sdk">发现新版本 v%1$s，但需要 Android API %2$d 或更高系统版本。</string>
     <string name="set_update_error_install_launch">无法唤起系统安装器，可在浏览器中打开 Releases 页手动下载安装。</string>
     <string name="set_update_open_releases">在浏览器中打开 Releases 页</string>
+
+    <!-- 自动记账与支付感应 -->
+    <string name="set_auto_bookkeeping_service_label">Better Ledger 支付通知感应</string>
+    <string name="set_auto_bookkeeping_title">自动记账与支付感应</string>
+    <string name="set_auto_bookkeeping_subtitle">通知监听权限引导、动账采样与脱敏样本导出</string>
+    <string name="set_auto_bookkeeping_restricted_title">Android 13+ 侧载安装权限引导</string>
+    <string name="set_auto_bookkeeping_restricted_steps">非应用商店安装时，系统默认会锁定「通知使用权」。请按以下步骤解除限制：\n系统设置 → 应用信息 → 右上角菜单（⋮）→ 允许受限制的设置 → 再开启通知使用权</string>
+    <string name="set_auto_bookkeeping_restricted_note">若通知使用权列表里该应用为灰显不可勾选，请先点击下方按钮前往应用信息页开启「允许受限制的设置」。</string>
+    <string name="set_auto_bookkeeping_open_app_info">打开应用信息页</string>
+    <string name="set_auto_bookkeeping_group_permissions">权限检测与引导</string>
+    <string name="set_auto_bookkeeping_perm_listener_title">通知使用权</string>
+    <string name="set_auto_bookkeeping_perm_listener_subtitle">仅读取白名单支付、银行与短信动账通知，非白名单立即丢弃</string>
+    <string name="set_auto_bookkeeping_perm_post_title">通知发送权</string>
+    <string name="set_auto_bookkeeping_perm_post_subtitle">用于后续发送带锁屏隐私遮罩的快速记账提醒</string>
+    <string name="set_auto_bookkeeping_perm_battery_title">电池后台无限制</string>
+    <string name="set_auto_bookkeeping_perm_battery_subtitle">降低后台被系统休眠的概率，保持通知监听稳定运行</string>
+    <string name="set_auto_bookkeeping_status_granted">已开启</string>
+    <string name="set_auto_bookkeeping_status_missing">未开启</string>
+    <string name="set_auto_bookkeeping_status_battery_ok">已无限制</string>
+    <string name="set_auto_bookkeeping_status_battery_limited">受系统优化</string>
+    <string name="set_auto_bookkeeping_group_sampling">采样模式与样本</string>
+    <string name="set_auto_bookkeeping_sampling_title">本机通知采样模式</string>
+    <string name="set_auto_bookkeeping_sampling_subtitle">默认关闭；开启后仅保留经动账三重预过滤的脱敏样本（拦截聊天与验证码），自动保留 7 天或最多 200 条</string>
+    <string name="set_auto_bookkeeping_samples_entry_title">采样样本管理</string>
+    <string name="set_auto_bookkeeping_samples_entry_subtitle">查看、删除或勾选导出脱敏 JSON 样本</string>
+    <string name="set_auto_bookkeeping_samples_count">%1$d 条</string>
+    <string name="set_auto_bookkeeping_privacy_note">隐私承诺：100% 本地离线处理，原始通知绝不上传网络；关闭采样（正式模式）时绝不落盘原始通知文本，也不输出任何通知日志。</string>
+    <string name="set_auto_bookkeeping_open_settings_failed">无法直接打开该系统设置页，请手动前往系统设置查看。</string>
+
+    <!-- 采样样本管理 -->
+    <string name="set_samples_title">采样样本管理</string>
+    <string name="set_samples_policy_banner">自动保留最近 7 天或最多 200 条（当前 %1$d / 200 条）。所有样本均已默认脱敏：掩码手机号、人名与长订单号，银行卡仅保留后 4 位。</string>
+    <string name="set_samples_empty_title">暂无已采集样本</string>
+    <string name="set_samples_empty_subtitle">开启「本机通知采样模式」并授予通知使用权后，通过动账预过滤的通知样本会显示在这里。</string>
+    <string name="set_samples_select_all">全选</string>
+    <string name="set_samples_deselect_all">取消全选</string>
+    <string name="set_samples_clear_all">一键清空</string>
+    <string name="set_samples_clear_confirm_title">清空全部样本？</string>
+    <string name="set_samples_clear_confirm_message">将立即永久删除本机保存的全部 %1$d 条通知样本，操作不可撤销。</string>
+    <string name="set_samples_cleared">已清空全部通知样本。</string>
+    <string name="set_samples_deleted">已删除该条样本。</string>
+    <string name="set_samples_delete_item">删除样本</string>
+    <string name="set_samples_selected_count">已选 %1$d 条</string>
+    <string name="set_samples_preview_export">预览并导出脱敏 JSON</string>
+    <string name="set_samples_preview_title">脱敏 JSON 预览（%1$d 条）</string>
+    <string name="set_samples_preview_note">以下内容已完成默认脱敏，不包含通知内部 Key。请确认无敏感信息后再保存或分享。</string>
+    <string name="set_samples_action_save">保存文件</string>
+    <string name="set_samples_action_share">系统分享</string>
+    <string name="set_samples_action_copy">复制</string>
+    <string name="set_samples_saved_done">脱敏样本 JSON 已保存。</string>
+    <string name="set_samples_saved_failed">保存失败，请检查存储位置权限。</string>
+    <string name="set_samples_copied">已复制脱敏 JSON 到剪贴板。</string>
+    <string name="set_samples_share_subject">Better Ledger 脱敏通知样本</string>
+    <string name="set_samples_share_failed">未找到可用的分享应用。</string>
+    <string name="set_samples_category_wechat">微信</string>
+    <string name="set_samples_category_alipay">支付宝</string>
+    <string name="set_samples_category_unionpay">云闪付</string>
+    <string name="set_samples_category_bank">银行</string>
+    <string name="set_samples_category_sms">短信</string>
+    <string name="set_samples_no_title">（无标题）</string>
 </resources>

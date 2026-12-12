@@ -187,7 +187,11 @@ class SampleCollector(
         appVersion: String = "",
     ): String = synchronized(lock) {
         val now = clock()
-        val activeSamples = pruneList(loadFromDiskLocked(), now)
+        val loaded = loadFromDiskLocked()
+        val activeSamples = pruneList(loaded, now)
+        if (activeSamples.size != loaded.size) {
+            persistToDiskLocked(activeSamples)
+        }
         _samples.value = activeSamples
 
         val idSet = selectedIds.toSet()

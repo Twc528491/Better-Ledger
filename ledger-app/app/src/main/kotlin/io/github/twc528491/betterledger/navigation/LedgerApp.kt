@@ -52,12 +52,14 @@ import io.github.twc528491.betterledger.ui.common.cardColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberHapticStrong
 import io.github.twc528491.betterledger.ui.home.HomeScreen
+import io.github.twc528491.betterledger.ui.settings.AutoBookkeepingScreen
 import io.github.twc528491.betterledger.ui.settings.BackupsScreen
 import io.github.twc528491.betterledger.ui.settings.BookkeepingSettingsScreen
 import io.github.twc528491.betterledger.ui.settings.CategoriesScreen
 import io.github.twc528491.betterledger.ui.settings.BudgetsScreen
 import io.github.twc528491.betterledger.ui.settings.DataScreen
 import io.github.twc528491.betterledger.ui.settings.MerchantsScreen
+import io.github.twc528491.betterledger.ui.settings.NotificationSamplesScreen
 import io.github.twc528491.betterledger.ui.settings.SettingsScreen
 import io.github.twc528491.betterledger.ui.settings.RecurringChargesScreen
 import io.github.twc528491.betterledger.ui.settings.TagsScreen
@@ -82,6 +84,8 @@ object Routes {
     const val MERCHANTS = "merchants"
     const val TAGS = "tags"
     const val RECURRING_CHARGES = "recurring_charges"
+    const val AUTO_BOOKKEEPING = "auto_bookkeeping"
+    const val NOTIFICATION_SAMPLES = "notification_samples"
     const val ACCOUNT_DETAIL = "account/{accountId}"
 
     fun add(txId: String? = null) = if (txId == null) "add?txId=" else "add?txId=$txId"
@@ -204,6 +208,8 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.ACCOUNTS) { AccountsScreen(container, navController) }
             composable(Routes.SETTINGS) { SettingsScreen(container, navController) }
             composable(Routes.RECURRING_CHARGES) { RecurringChargesScreen(container, navController) }
+            composable(Routes.AUTO_BOOKKEEPING) { AutoBookkeepingScreen(container, navController) }
+            composable(Routes.NOTIFICATION_SAMPLES) { NotificationSamplesScreen(container, navController) }
             composable(Routes.BOOKKEEPING_SETTINGS) { BookkeepingSettingsScreen(container, navController) }
             composable(Routes.ADD) { entry ->
                 val txId = entry.arguments?.getString("txId")?.ifEmpty { null }

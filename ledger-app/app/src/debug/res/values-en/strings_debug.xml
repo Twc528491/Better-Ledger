@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debug_sensing_group_title">Debug injection (debug builds only)</string>
+    <string name="debug_sensing_hint">Injects simulated notification signals with realistic package names through the full whitelist, triple prefilter, and sanitizer pipeline.</string>
+    <string name="debug_sensing_sampling_off_warning">Formal mode (sampling off): accepted signals are evaluated without saving to disk. Enable sampling above to inspect captured samples.</string>
+    <string name="debug_sensing_run_all">Run all 9 debug presets</string>
+    <string name="debug_sensing_open_samples">Open captured samples</string>
+    <string name="debug_sensing_preset_wechat_real">WeChat · Real payment</string>
+    <string name="debug_sensing_preset_wechat_spoof_friend">WeChat · Spoofed friend chat</string>
+    <string name="debug_sensing_preset_wechat_spoof_group">WeChat · Spoofed group chat</string>
+    <string name="debug_sensing_preset_sms_otp">SMS · OTP with amount</string>
+    <string name="debug_sensing_preset_bank_sms">SMS · Bank transaction</string>
+    <string name="debug_sensing_preset_bank_app">Bank app · Transaction alert</string>
+    <string name="debug_sensing_preset_alipay_real">Alipay · Real payment</string>
+    <string name="debug_sensing_preset_unionpay_real">UnionPay · Real payment</string>
+    <string name="debug_sensing_preset_non_whitelisted">Non-whitelisted app · Spoofed payment</string>
+    <string name="debug_sensing_result_recorded">Accepted &amp; saved sanitized (%1$s)</string>
+    <string name="debug_sensing_result_accepted_formal">Accepted (formal mode, not saved · %1$s)</string>
+    <string name="debug_sensing_result_rejected">Blocked (%1$s)</string>
+    <string name="debug_sensing_suite_summary">Suite complete: %1$d accepted, %2$d blocked, %3$d saved</string>
+</resources>

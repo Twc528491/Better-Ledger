@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debug_sensing_group_title">调试注入（仅 Debug 构建可见）</string>
+    <string name="debug_sensing_hint">直接投递带模拟包名的伪造通知信号，走完整白名单、动账三重预过滤与脱敏采集管线。</string>
+    <string name="debug_sensing_sampling_off_warning">当前处于正式模式（采样关闭）：合法动账仅验证预过滤结果，不会落盘。开启上方采样开关后可验证样本落盘与导出。</string>
+    <string name="debug_sensing_run_all">一键运行全部 9 项预置注入</string>
+    <string name="debug_sensing_open_samples">查看已采样本</string>
+    <string name="debug_sensing_preset_wechat_real">微信 · 真实支付</string>
+    <string name="debug_sensing_preset_wechat_spoof_friend">微信 · 好友改名「微信支付」聊天</string>
+    <string name="debug_sensing_preset_wechat_spoof_group">微信 · 群名「微信支付」成员聊天</string>
+    <string name="debug_sensing_preset_sms_otp">短信 · 含金额验证码</string>
+    <string name="debug_sensing_preset_bank_sms">短信 · 银行动账通知</string>
+    <string name="debug_sensing_preset_bank_app">银行 App · 动账通知</string>
+    <string name="debug_sensing_preset_alipay_real">支付宝 · 付款成功</string>
+    <string name="debug_sensing_preset_unionpay_real">云闪付 · 消费动账</string>
+    <string name="debug_sensing_preset_non_whitelisted">非白名单 App · 伪装微信支付</string>
+    <string name="debug_sensing_result_recorded">通过并已脱敏落盘（%1$s）</string>
+    <string name="debug_sensing_result_accepted_formal">通过预过滤（正式模式零落盘 · %1$s）</string>
+    <string name="debug_sensing_result_rejected">已拦截（%1$s）</string>
+    <string name="debug_sensing_suite_summary">全套注入完成：通过 %1$d 项，拦截 %2$d 项，落盘 %3$d 条</string>
+</resources>

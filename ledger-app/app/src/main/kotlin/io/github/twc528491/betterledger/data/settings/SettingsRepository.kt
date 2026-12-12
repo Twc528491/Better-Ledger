@@ -40,6 +40,8 @@ class SettingsRepository(private val context: Context) {
         val AUTO_UPDATE_CHECK_ENABLED = booleanPreferencesKey("auto_update_check_enabled")
         val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
         val IGNORED_UPDATE_VERSION_CODE = intPreferencesKey("ignored_update_version_code")
+        val AUTO_BOOKKEEPING_ENABLED = booleanPreferencesKey("auto_bookkeeping_enabled")
+        val NOTIFICATION_SAMPLING_ENABLED = booleanPreferencesKey("notification_sampling_enabled")
     }
 
     val currentLedgerId: Flow<String?> =
@@ -93,6 +95,14 @@ class SettingsRepository(private val context: Context) {
     /** 用户选择跳过的更新版本号（versionCode）；未跳过为 null。 */
     val ignoredUpdateVersionCode: Flow<Int?> =
         context.dataStore.data.map { it[Keys.IGNORED_UPDATE_VERSION_CODE] }
+
+    /** 自动记账支付感应开关（默认关闭，阶段 3 接管实时解析通知）。 */
+    val autoBookkeepingEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.AUTO_BOOKKEEPING_ENABLED] ?: false }
+
+    /** 本机通知采样模式开关（默认关闭；正式模式下绝不落盘原始通知文本）。 */
+    val notificationSamplingEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.NOTIFICATION_SAMPLING_ENABLED] ?: false }
 
     suspend fun setCurrentLedgerId(id: String?) {
         context.dataStore.edit { if (id == null) it.remove(Keys.CURRENT_LEDGER_ID) else it[Keys.CURRENT_LEDGER_ID] = id }
@@ -149,5 +159,13 @@ class SettingsRepository(private val context: Context) {
                 it[Keys.IGNORED_UPDATE_VERSION_CODE] = versionCode
             }
         }
+    }
+
+    suspend fun setAutoBookkeepingEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_BOOKKEEPING_ENABLED] = enabled }
+    }
+
+    suspend fun setNotificationSamplingEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NOTIFICATION_SAMPLING_ENABLED] = enabled }
     }
 }

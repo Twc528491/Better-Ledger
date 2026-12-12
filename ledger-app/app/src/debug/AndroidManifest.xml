@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- 仅 Debug 包注册：支持模拟器通过 adb broadcast 触发伪造通知信号管线验收 -->
+        <receiver
+            android:name=".sensing.DebugNotificationBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.twc528491.betterledger.debug.INJECT_NOTIFICATION_SIGNAL" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

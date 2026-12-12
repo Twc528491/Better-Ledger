@@ -15,6 +15,8 @@ import io.github.twc528491.betterledger.data.repository.TagRepository
 import io.github.twc528491.betterledger.data.repository.TransactionRepository
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.data.update.UpdateRepository
+import io.github.twc528491.betterledger.sensing.SampleCollector
+import io.github.twc528491.betterledger.sensing.SensingCoordinator
 
 /**
  * 手动依赖容器（V1 不引入 Hilt / Dagger）。
@@ -55,5 +57,11 @@ class AppContainer(context: Context) {
     val updateRepository = UpdateRepository(
         context = context.applicationContext,
         settings = settings,
+    )
+    val sampleCollector: SampleCollector = SampleCollector.fromContext(context.applicationContext)
+    val sensingCoordinator: SensingCoordinator = SensingCoordinator(
+        context = context.applicationContext,
+        settings = settings,
+        sampleCollector = sampleCollector,
     )
 }
