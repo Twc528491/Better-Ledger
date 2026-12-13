@@ -119,6 +119,8 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
         )
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val pendingPaymentCount by container.sensingCoordinator.pendingPaymentCount
+        .collectAsStateWithLifecycle(initialValue = 0)
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // 输入框内容由界面持有：列表在后台线程过滤后才更新，直接回显会丢字或打断输入法组词。
     var searchText by rememberSaveable { mutableStateOf("") }
@@ -221,6 +223,16 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (pendingPaymentCount > 0 && !selection.active) {
+                PendingPaymentsBanner(
+                    pendingCount = pendingPaymentCount,
+                    onClick = {
+                        hapticNavigation()
+                        navController.navigate(Routes.PENDING_PAYMENTS)
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
             if (searchOpen) {
                 OutlinedTextField(
                     value = searchText,

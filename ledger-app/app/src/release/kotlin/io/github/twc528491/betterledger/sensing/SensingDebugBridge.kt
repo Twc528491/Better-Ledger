@@ -10,7 +10,9 @@ object SensingDebugBridge {
 
     @Composable
     fun DebugInjectionSection(
+        autoBookkeepingEnabled: Boolean,
         samplingEnabled: Boolean,
         onOpenSamples: () -> Unit,
+        onOpenPending: () -> Unit,
     ) = Unit
 }

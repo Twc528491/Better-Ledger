@@ -11,8 +11,8 @@
 | 应用名 | Better Ledger | 中英文界面统一使用英文名，不做翻译；debug 包显示为“Better Ledger Debug” |
 | minSdk / targetSdk / compileSdk | 26 / 36 / 36 | minSdk 26 为直接使用 java.time；文档未规定 minSdk |
 | 数据库文件名 | `ledger.db`，应用私有存储 | |
-| Room 数据版本 | 5 | 显式迁移 `1→2` 增加订阅规则与执行标记，`2→3` 增加商家分类关联，`3→4` 为分类增加可空 `iconKey`（既有分类为 NULL，保持按名称自动图标），`4→5` 账户改为全局共享：按 SQLite 官方步骤重建 `account` 表去掉 `ledgerId` 列及其外键 / 索引（建表语句与导出的 `5.json` 一致；迁移期间外键约束未开启，结束前 `foreign_key_check` 确认定时扣款对账户的引用完整），并把不同账本中的同名账户（忽略首尾空白与大小写）改为 `名称（账本名）`（再冲突时括号内加序号，顺序确定，规则与恢复旧版 JSON 共用 `SharedAccountNames`）；不使用破坏式重建 |
-| 当前版本 | `0.6.2`（beta，versionCode 17） | 各版本变更见 [CHANGELOG](../CHANGELOG.md) |
+| Room 数据版本 | 6 | 显式迁移 `1→2` 增加订阅规则与执行标记，`2→3` 增加商家分类关联，`3→4` 为分类增加可空 `iconKey`（既有分类为 NULL，保持按名称自动图标），`4→5` 账户改为全局共享，`5→6` 增加自动记账持久化规则表 `merchant_alias`、`channel_account_mapping` 与无外键临时待办队列 `pending_payment`（导出的 `6.json` 纳入 `MigrationTest` 的 `5→6` 与 `1→6` 覆盖）；不使用破坏式重建 |
+| 当前版本 | `0.7.0-beta.2`（beta，versionCode 19） | 各版本变更见 [CHANGELOG](../CHANGELOG.md) |
 | 应用图标 | 纯矢量自适应图标：`drawable/ic_launcher_background`（对角渐变 + 径向柔光）、`ic_launcher_foreground`（账本卡片 + 金币，整体包围盒居中、四边留白一致且位于 66dp 安全区内，关键图形位于 66dp 安全区内）、`ic_launcher_monochrome`（Android 13 主题图标）；不再使用 PNG 或纯色背景 |
 | 视觉主题 | 品牌色深青绿 `#17695A`（深色 `#7FD3BD`），背景中性暖灰 `#F6F6F3` / `#111312`，卡片为白色 / `#1A1D1C`；显式定义全部 surfaceContainer 层级以避免 Material 基线色的淡紫偏色；不使用 Android 12+ 壁纸动态取色，保证各设备观感一致。标题 SemiBold，金额统一等宽数字（`tnum`）。窗口背景色与 Compose 背景一致，避免冷启动闪色 |
 | 可选配色 | 设置 → 配色：青松（默认，即上述原色板）/ 海蓝 / 暮紫 / 玫瑰 / 陶土 / 石墨，与深色模式独立组合，存 DataStore `color_palette`（枚举名，未知值回退青松），属 App 设置不参与备份 | 每套只替换品牌色族（primary / secondary / tertiary 及容器色）与概览主卡片底色（浅色为 primary + 白字，深色为压暗品牌色）；中性表面以青松暖灰为基准按配色色相旋转、明度不变，背景只带极淡同色调、白卡片保持纯白；支出 / 收入 / 转账、预算警示与分类色为语义色，所有配色一致。对比度由 `PaletteContrastTest` 校验：白字 / onPrimary 在 primary 上、primary 在背景与卡片上、主卡片内容色与收入 / 结余 / 负数浅色在主卡片上均 ≥ 4.5（青松浅色主卡片保留原值约 4.4）。冷启动先读取深色模式与配色再绘制界面（期间只显示窗口背景），避免先画默认配色再跳变。选择对话框点选即时生效，便于对比 |
@@ -51,7 +51,9 @@
 | 备份位置 | `BackupStore` 抽象：默认目录在 Android 10+ 为 `Documents/LedgerBackups/`（MediaStore 写入，无需权限，卸载后保留；重装后旧文件不再归本应用所有，不出现在列表中，可经“从文件恢复”导入），Android 8–9 为应用专属外部目录（卸载即删除）。可改用 SAF 自定义文件夹（持久授权），或恢复默认。自定义文件夹授权丢失或不可写时自动与手动备份都回退到默认目录并记录警告（红字提示），不静默清除用户设置。自动备份默认开启（启动时补排每日任务，用户关闭过则不再开启；还没有任何账单时不写空备份），无需先选目录。轮换（7 日 + 4 周 + 12 月）只处理严格命名的 `ledger-backup-*.json`，不动恢复前备份与其他文件。恢复前备份优先写入当前位置，不可用时写入 `filesDir/pre-restore-backups` |
 | 备份管理 | 数据管理 → 备份管理：位置（默认 / 自定义）与更改、自动备份开关、立即备份（上次时间）、备份文件列表（时间 / 类型 / 大小，可恢复、另存为、删除）及应用内部的恢复前备份分组 |
 | 应用语言 | 设置 → 语言：跟随系统 / 简体中文 / English。Android 13+ 由系统 `LocaleManager` 保存（`generateLocaleConfig`，系统“应用语言”中也可切换），8–12 存 SharedPreferences 并在 Application / Activity `attachBaseContext` 套用。中文为默认资源（`values/`），英文在 `values-en/`，字符串按区域拆分为 `strings_common / core / main / settings`。数据层错误用 `UserFacingException`（资源 ID），ViewModel 用 `UiText`，由 UI 按当前语言解析；日期用 `DateLabels`。用户数据（分类、账户等名称）不翻译；新建账本的预置分类与默认名称按创建时语言生成，种子 ID 仍由中文规范名派生以保持稳定；英文分类名也能匹配图标 |
-| 备份兼容 | JSON 格式版本 5（账户不再写出 `ledgerId`），可读取旧版 1–4（缺省 `iconKey` 视为自动图标；旧账户的 `ledgerId` 只用于按与迁移 4→5 相同的规则把跨账本同名账户改为 `名称（账本名）`，恢复后均为全局账户；定时扣款只校验账户币种与账本一致）；包含订阅数据及商家分类关联，恢复时校验引用和版本；图标 key 仅用于显示，非法值不阻断恢复，回退为“自动”。SQLite 备份接受数据库版本 1–5，v4+ 另校验分类 `iconKey` 列，v5 另校验 `account` 表无 `ledgerId` 列；旧版本文件替换后由 Room 显式 Migration 升级 |
+| 备份兼容 | JSON 格式版本 6（新增 `merchantAliases`、`channelAccountMappings` 默认空集合；`pending_payment` 不纳入长期备份且恢复整库前先清空），可兼容读取旧版 1–5；SQLite 备份接受数据库版本 1–6，v6 校验新增表结构；旧版本文件替换后由 Room 显式 Migration 升级 |
+| 实时支付感应与弹窗记账 | 仅使用白名单 `NotificationListenerService`（不做无障碍服务、不做无用户点击的后台强弹 Activity）。正式模式零原始通知文本落盘、零日志输出；采样模式（默认关闭）经动账三重预过滤拦截聊天与验证码，自动 7 天 / 200 条过期并默认脱敏导出。识别动账后经 `PaymentParser` → `PaymentEventMatcher`（同通知静默防重、短时疑似重复不吞单、第三方支付与银行短信跨源合并提示、转账/退款识别）→ `CategoryPredictor`（一级优先、高置信度二级自动落定，复用 `Merchant + merchant_category` 单一事实源）→ 发出 `VISIBILITY_PRIVATE` + 脱敏 `publicVersion` 通知。通知快捷动作配置 `setAuthenticationRequired(true)` + API < 31 锁屏拦截 + `goAsync()` 保活写库，遇到需人工确认场景一律降级保留 `PENDING` 并更新通知引导打开 `QuickAddActivity`（透明独立任务栈、不进最近任务、不拉起 `MainActivity`、锁屏禁弹、安全锁开启时隐藏已有商家列表与自动补全） |
+| 应用内更新 | 仅应用内更新模块访问 GitHub Releases（`/releases?per_page=10` 过滤 draft 按 `versionCode` 判新），默认关闭自动检查（零静默联网），Debug 包完全禁用；安装前校验包名、签名证书指纹（API 28+ `GET_SIGNING_CERTIFICATES` / API 26–27 `GET_SIGNATURES`）与 SHA-256，网络失败提供浏览器打开 Releases 页兜底 |
 | 系统窗口留白 | 根 Scaffold 不重复处理系统栏；各页顶栏处理状态栏，tab 底栏处理手势区，非 tab 页由自身 Scaffold 处理底部安全区；导航内容消费已应用的 inset |
 
 ## 构建与工具链

@@ -344,7 +344,12 @@
     <!-- 自动记账与支付感应 -->
     <string name="set_auto_bookkeeping_service_label">Better Ledger 支付通知感应</string>
     <string name="set_auto_bookkeeping_title">自动记账与支付感应</string>
-    <string name="set_auto_bookkeeping_subtitle">通知监听权限引导、动账采样与脱敏样本导出</string>
+    <string name="set_auto_bookkeeping_subtitle">实时支付感应、待确认收件箱、权限引导与脱敏采样</string>
+    <string name="set_auto_bookkeeping_group_realtime">实时自动记账</string>
+    <string name="set_auto_bookkeeping_enable_title">开启实时支付感应记账</string>
+    <string name="set_auto_bookkeeping_enable_subtitle">默认关闭；开启后自动识别白名单支付/银行通知、预测分类并发送锁屏隐私提醒（零原始通知落盘）</string>
+    <string name="set_auto_bookkeeping_pending_entry_title">待确认账单收件箱</string>
+    <string name="set_auto_bookkeeping_pending_entry_subtitle">查看未处理的支付识别记录、疑似重复与跨源合并提示</string>
     <string name="set_auto_bookkeeping_restricted_title">Android 13+ 侧载安装权限引导</string>
     <string name="set_auto_bookkeeping_restricted_steps">非应用商店安装时，系统默认会锁定「通知使用权」。请按以下步骤解除限制：\n系统设置 → 应用信息 → 右上角菜单（⋮）→ 允许受限制的设置 → 再开启通知使用权</string>
     <string name="set_auto_bookkeeping_restricted_note">若通知使用权列表里该应用为灰显不可勾选，请先点击下方按钮前往应用信息页开启「允许受限制的设置」。</string>

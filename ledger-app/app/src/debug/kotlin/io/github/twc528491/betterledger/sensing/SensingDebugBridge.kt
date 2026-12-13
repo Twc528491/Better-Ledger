@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -22,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.sensing.DebugNotificationInjector.DebugPreset
+import io.github.twc528491.betterledger.sensing.DebugNotificationInjector.DebugScenario
 import io.github.twc528491.betterledger.ui.common.LedgerCard
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
@@ -35,8 +38,10 @@ object SensingDebugBridge {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun DebugInjectionSection(
+        autoBookkeepingEnabled: Boolean,
         samplingEnabled: Boolean,
         onOpenSamples: () -> Unit,
+        onOpenPending: () -> Unit,
     ) {
         val context = LocalContext.current
         val hapticLight = rememberHapticLight()
@@ -72,39 +77,83 @@ object SensingDebugBridge {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!samplingEnabled) {
+                if (!samplingEnabled && !autoBookkeepingEnabled) {
                     Text(
-                        text = stringResource(R.string.debug_sensing_sampling_off_warning),
+                        text = stringResource(R.string.debug_sensing_both_off_warning),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.tertiary,
                     )
+                } else if (!samplingEnabled) {
+                    Text(
+                        text = stringResource(R.string.debug_sensing_sampling_off_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                // 阶段 3 实时闭环场景一键投递
+                Text(
+                    text = stringResource(R.string.debug_sensing_scenarios_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                ) {
+                    DebugScenario.entries.forEach { scenario ->
+                        val label = stringResource(scenarioLabelRes(scenario))
+                        FilledTonalButton(
+                            onClick = {
+                                hapticLight()
+                                val results = DebugNotificationInjector.injectScenario(context, scenario)
+                                val accepted = results.count { it.decision.accepted }
+                                lastResultMessage = context.getString(
+                                    R.string.debug_sensing_scenario_dispatched,
+                                    label,
+                                    accepted,
+                                    results.size,
+                                )
+                            },
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
                 ) {
-                    Button(
-                        onClick = {
-                            hapticLight()
-                            val results = DebugNotificationInjector.injectStandardVerificationSuite(context)
-                            val accepted = results.count { it.second.decision.accepted }
-                            val rejected = results.size - accepted
-                            val recorded = results.count { it.second.recordedSampleId != null }
-                            lastResultMessage = context.getString(
-                                R.string.debug_sensing_suite_summary,
-                                accepted,
-                                rejected,
-                                recorded,
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.debug_sensing_run_all))
+                    TextButton(onClick = onOpenPending) {
+                        Text(stringResource(R.string.debug_sensing_open_pending))
                     }
                     TextButton(onClick = onOpenSamples) {
                         Text(stringResource(R.string.debug_sensing_open_samples))
                     }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // 阶段 2 预过滤与脱敏采样套件
+                Button(
+                    onClick = {
+                        hapticLight()
+                        val results = DebugNotificationInjector.injectStandardVerificationSuite(context)
+                        val accepted = results.count { it.second.decision.accepted }
+                        val rejected = results.size - accepted
+                        val recorded = results.count { it.second.recordedSampleId != null }
+                        lastResultMessage = context.getString(
+                            R.string.debug_sensing_suite_summary,
+                            accepted,
+                            rejected,
+                            recorded,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.debug_sensing_run_all))
                 }
 
                 FlowRow(
@@ -136,6 +185,15 @@ object SensingDebugBridge {
                 }
             }
         }
+    }
+
+    private fun scenarioLabelRes(scenario: DebugScenario): Int = when (scenario) {
+        DebugScenario.REGULAR_EXPENSE -> R.string.debug_sensing_scenario_regular
+        DebugScenario.SUSPECTED_DUPLICATE_PAIR -> R.string.debug_sensing_scenario_duplicate_pair
+        DebugScenario.CROSS_SOURCE_MERGE_PAIR -> R.string.debug_sensing_scenario_cross_source_pair
+        DebugScenario.WITHDRAWAL_TRANSFER -> R.string.debug_sensing_scenario_transfer
+        DebugScenario.REFUND -> R.string.debug_sensing_scenario_refund
+        DebugScenario.EARLY_TIME_EXPENSE -> R.string.debug_sensing_scenario_early_time
     }
 
     private fun presetLabelRes(preset: DebugPreset): Int = when (preset) {

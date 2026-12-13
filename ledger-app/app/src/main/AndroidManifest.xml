@@ -27,6 +27,20 @@
             </intent-filter>
         </activity>
 
+        <!-- 独立透明记账小窗：不进最近任务、独立任务栈，绝不拉起或切入 MainActivity -->
+        <activity
+            android:name=".ui.quickadd.QuickAddActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:theme="@style/Theme.Ledger.QuickAdd"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".sensing.NotificationActionReceiver"
+            android:exported="false" />
+
         <service
             android:name=".sensing.PaymentNotificationListenerService"
             android:exported="true"

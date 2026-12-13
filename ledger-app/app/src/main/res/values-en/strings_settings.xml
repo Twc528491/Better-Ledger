@@ -344,7 +344,12 @@
 
     <string name="set_auto_bookkeeping_service_label">Better Ledger payment notification sensing</string>
     <string name="set_auto_bookkeeping_title">Auto-bookkeeping &amp; sensing</string>
-    <string name="set_auto_bookkeeping_subtitle">Notification access guide, local sampling, and sanitized export</string>
+    <string name="set_auto_bookkeeping_subtitle">Live payment sensing, pending inbox, permission guide, and sampling</string>
+    <string name="set_auto_bookkeeping_group_realtime">Live auto-bookkeeping</string>
+    <string name="set_auto_bookkeeping_enable_title">Enable live payment sensing</string>
+    <string name="set_auto_bookkeeping_enable_subtitle">Off by default; detects whitelisted payment/bank alerts, predicts categories, and posts lock-screen-private reminders (zero raw text stored)</string>
+    <string name="set_auto_bookkeeping_pending_entry_title">Pending bills inbox</string>
+    <string name="set_auto_bookkeeping_pending_entry_subtitle">Review detected payments, suspected duplicates, and cross-source merge suggestions</string>
     <string name="set_auto_bookkeeping_restricted_title">Android 13+ sideloaded app permission guide</string>
     <string name="set_auto_bookkeeping_restricted_steps">Apps installed outside an app store have Notification access locked by default. Unlock it first:\nSystem Settings → App info → Top-right menu (⋮) → Allow restricted settings → Then enable Notification access</string>
     <string name="set_auto_bookkeeping_restricted_note">If this app is greyed out in Notification access, tap below to open App info and allow restricted settings first.</string>

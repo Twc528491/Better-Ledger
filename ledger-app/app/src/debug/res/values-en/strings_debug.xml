@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="debug_sensing_group_title">Debug injection (debug builds only)</string>
-    <string name="debug_sensing_hint">Injects simulated notification signals with realistic package names through the full whitelist, triple prefilter, and sanitizer pipeline.</string>
-    <string name="debug_sensing_sampling_off_warning">Formal mode (sampling off): accepted signals are evaluated without saving to disk. Enable sampling above to inspect captured samples.</string>
+    <string name="debug_sensing_hint">Injects simulated notification signals with realistic package names through the full whitelist, triple prefilter, real-time parser/predictor/notification or sanitizer pipeline.</string>
+    <string name="debug_sensing_both_off_warning">Both auto-bookkeeping and sampling are off: accepted signals only run through prefiltering. Enable auto-bookkeeping above to test live notifications and QuickAdd, or enable sampling to capture samples.</string>
+    <string name="debug_sensing_sampling_off_warning">Live formal mode (sampling off, auto-bookkeeping on): accepted signals run through parsing, matching, prediction, and private notifications with zero raw text saved.</string>
+    <string name="debug_sensing_scenarios_title">Stage 3 end-to-end scenarios (one-tap inject)</string>
+    <string name="debug_sensing_scenario_regular">Regular expense · WeChat Starbucks</string>
+    <string name="debug_sensing_scenario_duplicate_pair">Suspected duplicate · 2× Luckin</string>
+    <string name="debug_sensing_scenario_cross_source_pair">Cross-source merge · WeChat + CMB SMS</string>
+    <string name="debug_sensing_scenario_transfer">Withdrawal transfer · WeChat to card</string>
+    <string name="debug_sensing_scenario_refund">Refund alert · Alipay refund</string>
+    <string name="debug_sensing_scenario_early_time">Early-time expense · 30 days ago</string>
+    <string name="debug_sensing_scenario_dispatched">Injected "%1$s": %2$d / %3$d passed prefilter</string>
+    <string name="debug_sensing_open_pending">Open pending inbox</string>
     <string name="debug_sensing_run_all">Run all 9 debug presets</string>
     <string name="debug_sensing_open_samples">Open captured samples</string>
     <string name="debug_sensing_preset_wechat_real">WeChat · Real payment</string>

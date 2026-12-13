@@ -169,6 +169,64 @@ isArchived
 
 允许同名，UI 应避免误重复创建。
 
+### MerchantAlias（v0.7 / 数据库 v6）
+
+持久化规则表，按账本隔离，将支付通知中含平台前缀或门店后缀的规范化商户键映射到已有 `Merchant`（不另建平行分类记忆表，维持 `Merchant + merchant_category` 单一事实源）：
+
+```text
+id
+ledgerId
+patternKey        -- 规范化键，同账本唯一
+rawSample
+merchantId        -- 外键 -> merchant(id) CASCADE
+hitCount
+lastUsedAt
+createdAt
+updatedAt
+```
+
+### ChannelAccountMapping（v0.7 / 数据库 v6）
+
+持久化规则表，全局跨账本共享，按 `(channelKey, currency)` 维护支付渠道 / 银行卡尾号到全局账户的默认映射：
+
+```text
+channelKey
+currency          -- 联合主键 (channelKey, currency)
+accountId         -- 外键 -> account(id) CASCADE
+updatedAt
+```
+
+### PendingPayment（v0.7 / 数据库 v6）
+
+支付感应识别后的临时待确认收件箱队列，**刻意不建数据库外键**（仅存逻辑 ID，不纳入长期 JSON 备份；恢复整库前先清空）：
+
+```text
+id
+ledgerId
+channelKey
+rawMerchant?
+predictedType     -- EXPENSE | INCOME | TRANSFER
+amount            -- 正整数最小货币单位
+currency
+predictedAccountId?
+predictedTargetAccountId?
+predictedCategoryId?
+predictedMerchantId?
+confidenceLevel
+flags             -- 逗号分隔：SUSPECTED_DUPLICATE / CROSS_SOURCE_MERGED / REFUND
+dedupFingerprint
+mergedSourceSummary?
+status            -- PENDING | CONFIRMED | DISMISSED
+occurredAt
+createdAt
+updatedAt
+```
+
+规则：
+- 打开记账小窗或执行通知快捷确认前，由 `PendingPaymentRepository.validate()` 在事务内实时校验账本、账户、分类与商家有效性（失效/归档自动回退或置空）。
+- 仅 `PENDING` 且无任何需人工确认条件（无疑似重复/跨源合并/退款标记、不早于账户 `initialBalanceTime`、无失效回退、必填字段齐全）时允许后台快捷确认。
+- 已确认（`CONFIRMED`）或已忽略（`DISMISSED`）记录保留 7 天后自动清理，`PENDING` 永不被自动清理。
+
 ---
 
 ### Tag

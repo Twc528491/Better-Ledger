@@ -1,5 +1,11 @@
 package io.github.twc528491.betterledger.sensing
 
+import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.domain.sensing.PaymentEventFlag
+import io.github.twc528491.betterledger.domain.sensing.PaymentEventMatcher
+import io.github.twc528491.betterledger.domain.sensing.PaymentMatchAction
+import io.github.twc528491.betterledger.domain.sensing.PaymentParser
+import io.github.twc528491.betterledger.domain.sensing.RecentPaymentCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -58,5 +64,67 @@ class DebugNotificationInjectorTest {
         assertTrue(exported.contains("星巴克"))
         assertTrue(exported.contains("瑞幸咖啡"))
         assertTrue(exported.contains("全家便利店"))
+    }
+
+    @Test
+    fun `阶段 3 调试场景可稳定解析并触发预期匹配动作`() {
+        val now = 1_750_000_000_000L
+        val parser = PaymentParser.Default
+        val matcher = PaymentEventMatcher()
+
+        // 1. 常规消费
+        val regularEvents = DebugNotificationInjector
+            .buildScenarioSignals(DebugNotificationInjector.DebugScenario.REGULAR_EXPENSE, now)
+            .mapNotNull { parser.parseOrNull(it) }
+        assertEquals(1, regularEvents.size)
+        assertEquals(TransactionType.EXPENSE, regularEvents.first().type)
+        assertEquals(3250L, regularEvents.first().amount)
+        assertEquals("星巴克", regularEvents.first().cleanedMerchant)
+
+        // 2. 疑似重复对
+        val dupEvents = DebugNotificationInjector
+            .buildScenarioSignals(DebugNotificationInjector.DebugScenario.SUSPECTED_DUPLICATE_PAIR, now)
+            .mapNotNull { parser.parseOrNull(it) }
+        assertEquals(2, dupEvents.size)
+        val firstCandidate = RecentPaymentCandidate.fromEvent("p1", dupEvents[0])
+        val dupDecision = matcher.evaluate(dupEvents[1], listOf(firstCandidate))
+        assertEquals(PaymentMatchAction.CREATE_SUSPECTED_DUPLICATE, dupDecision.action)
+        assertTrue(PaymentEventFlag.SUSPECTED_DUPLICATE in dupDecision.flags)
+
+        // 3. 微信 + 银行短信跨源合并对
+        val crossEvents = DebugNotificationInjector
+            .buildScenarioSignals(DebugNotificationInjector.DebugScenario.CROSS_SOURCE_MERGE_PAIR, now)
+            .mapNotNull { parser.parseOrNull(it) }
+        assertEquals(2, crossEvents.size)
+        val wxCandidate = RecentPaymentCandidate.fromEvent("p-wx", crossEvents[0])
+        val crossDecision = matcher.evaluate(crossEvents[1], listOf(wxCandidate))
+        assertEquals(PaymentMatchAction.MERGE_CROSS_SOURCE, crossDecision.action)
+        assertTrue(PaymentEventFlag.CROSS_SOURCE_MERGED in crossDecision.flags)
+        assertEquals("1234", crossDecision.mergeSuggestion?.mergedCardLast4)
+        assertEquals("全家便利店", crossDecision.mergeSuggestion?.mergedCleanedMerchant)
+
+        // 4. 提现转账
+        val transferEvents = DebugNotificationInjector
+            .buildScenarioSignals(DebugNotificationInjector.DebugScenario.WITHDRAWAL_TRANSFER, now)
+            .mapNotNull { parser.parseOrNull(it) }
+        assertEquals(1, transferEvents.size)
+        assertEquals(TransactionType.TRANSFER, transferEvents.first().type)
+        assertEquals(50000L, transferEvents.first().amount)
+
+        // 5. 退款提醒
+        val refundEvents = DebugNotificationInjector
+            .buildScenarioSignals(DebugNotificationInjector.DebugScenario.REFUND, now)
+            .mapNotNull { parser.parseOrNull(it) }
+        assertEquals(1, refundEvents.size)
+        assertTrue(refundEvents.first().isRefund)
+        assertEquals(2990L, refundEvents.first().amount)
+
+        // 6. 早于账户起始时间的历史消费（30 天前）
+        val earlyEvents = DebugNotificationInjector
+            .buildScenarioSignals(DebugNotificationInjector.DebugScenario.EARLY_TIME_EXPENSE, now)
+            .mapNotNull { parser.parseOrNull(it) }
+        assertEquals(1, earlyEvents.size)
+        assertTrue(earlyEvents.first().occurredAt < now - 25L * 24L * 60L * 60L * 1000L)
+        assertEquals(5200L, earlyEvents.first().amount)
     }
 }

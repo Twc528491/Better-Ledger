@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="debug_sensing_group_title">调试注入（仅 Debug 构建可见）</string>
-    <string name="debug_sensing_hint">直接投递带模拟包名的伪造通知信号，走完整白名单、动账三重预过滤与脱敏采集管线。</string>
-    <string name="debug_sensing_sampling_off_warning">当前处于正式模式（采样关闭）：合法动账仅验证预过滤结果，不会落盘。开启上方采样开关后可验证样本落盘与导出。</string>
+    <string name="debug_sensing_hint">直接投递带模拟包名的伪造通知信号，走完整白名单、动账三重预过滤与实时解析/预测/通知或脱敏采样管线。</string>
+    <string name="debug_sensing_both_off_warning">当前自动记账与采样开关均关闭：合法动账仅验证预过滤结果。开启「自动记账」可验证实时通知与小窗闭环，开启「采样模式」可验证样本落盘。</string>
+    <string name="debug_sensing_sampling_off_warning">当前处于实时正式模式（采样关闭、自动记账已开启）：合法动账将直接进入解析、匹配、分类预测并发送锁屏隐私通知（零原始通知落盘）。</string>
+    <string name="debug_sensing_scenarios_title">阶段 3 实时闭环测试场景（一键投递）</string>
+    <string name="debug_sensing_scenario_regular">常规消费 · 微信星巴克</string>
+    <string name="debug_sensing_scenario_duplicate_pair">疑似重复 · 连发 2 笔瑞幸</string>
+    <string name="debug_sensing_scenario_cross_source_pair">跨源合并对 · 微信 + 招行短信</string>
+    <string name="debug_sensing_scenario_transfer">提现转账 · 零钱到银行卡</string>
+    <string name="debug_sensing_scenario_refund">退款提醒 · 支付宝退款</string>
+    <string name="debug_sensing_scenario_early_time">早于账户起始时间 · 30天前消费</string>
+    <string name="debug_sensing_scenario_dispatched">已投递「%1$s」：%2$d / %3$d 条通过预过滤</string>
+    <string name="debug_sensing_open_pending">打开待确认收件箱</string>
     <string name="debug_sensing_run_all">一键运行全部 9 项预置注入</string>
     <string name="debug_sensing_open_samples">查看已采样本</string>
     <string name="debug_sensing_preset_wechat_real">微信 · 真实支付</string>

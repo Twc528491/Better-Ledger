@@ -10,11 +10,16 @@ import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
 import io.github.twc528491.betterledger.data.repository.RecurringChargeRepository
 import io.github.twc528491.betterledger.data.repository.MerchantRepository
+import io.github.twc528491.betterledger.data.repository.PendingPaymentRepository
 import io.github.twc528491.betterledger.data.repository.PurgeRepository
 import io.github.twc528491.betterledger.data.repository.TagRepository
 import io.github.twc528491.betterledger.data.repository.TransactionRepository
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.data.update.UpdateRepository
+import io.github.twc528491.betterledger.domain.prediction.CategoryPredictor
+import io.github.twc528491.betterledger.domain.sensing.PaymentEventMatcher
+import io.github.twc528491.betterledger.domain.sensing.PaymentParser
+import io.github.twc528491.betterledger.sensing.PaymentNotificationPresenter
 import io.github.twc528491.betterledger.sensing.SampleCollector
 import io.github.twc528491.betterledger.sensing.SensingCoordinator
 
@@ -58,10 +63,27 @@ class AppContainer(context: Context) {
         context = context.applicationContext,
         settings = settings,
     )
+    val pendingPaymentRepository = PendingPaymentRepository(database)
+    val paymentParser: PaymentParser = PaymentParser.Default
+    val paymentEventMatcher: PaymentEventMatcher = PaymentEventMatcher()
+    val categoryPredictor: CategoryPredictor = CategoryPredictor
+    val paymentNotificationPresenter: PaymentNotificationPresenter =
+        PaymentNotificationPresenter(context.applicationContext)
     val sampleCollector: SampleCollector = SampleCollector.fromContext(context.applicationContext)
     val sensingCoordinator: SensingCoordinator = SensingCoordinator(
         context = context.applicationContext,
         settings = settings,
         sampleCollector = sampleCollector,
+        database = database,
+        ledgerRepository = ledgerRepository,
+        accountRepository = accountRepository,
+        categoryRepository = categoryRepository,
+        merchantRepository = merchantRepository,
+        transactionRepository = transactionRepository,
+        pendingPaymentRepository = pendingPaymentRepository,
+        paymentParser = paymentParser,
+        paymentEventMatcher = paymentEventMatcher,
+        categoryPredictor = categoryPredictor,
+        paymentNotificationPresenter = paymentNotificationPresenter,
     )
 }

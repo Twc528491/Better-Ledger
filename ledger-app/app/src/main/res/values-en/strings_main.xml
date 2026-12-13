@@ -315,4 +315,76 @@
     <string name="chart_monthly_average">Avg %1$s</string>
     <string name="chart_span_months">%1$d mo</string>
 
+    <string name="sensing_channel_wechat_pay">WeChat Pay</string>
+    <string name="sensing_channel_wechat_lqt">WeChat LQT</string>
+    <string name="sensing_channel_alipay">Alipay</string>
+    <string name="sensing_channel_alipay_yuebao">Yu\'e Bao</string>
+    <string name="sensing_channel_unionpay">UnionPay</string>
+    <string name="sensing_channel_credit_card">Credit card</string>
+    <string name="sensing_channel_bank_sms">Bank SMS</string>
+    <string name="sensing_channel_bank_app">Bank alert</string>
+    <string name="sensing_channel_bank_card_last4">Card ending %1$s</string>
+    <string name="sensing_channel_other">Payment channel</string>
+
+    <string name="notif_payment_channel_name">Auto-bookkeeping alerts</string>
+    <string name="notif_payment_channel_desc">Shows lock-screen-private quick-add reminders when a payment notification is detected</string>
+    <string name="notif_payment_public_title">Better Ledger</string>
+    <string name="notif_payment_public_text">New bill detected. Unlock to view</string>
+    <string name="notif_payment_action_quick_confirm">Quick record</string>
+    <string name="notif_payment_action_open_quick_add">Open quick add</string>
+    <string name="notif_payment_action_dismiss">Dismiss</string>
+    <string name="notif_payment_flag_duplicate">Possible duplicate</string>
+    <string name="notif_payment_flag_merged">Cross-source merged</string>
+    <string name="notif_payment_flag_refund">Refund</string>
+    <string name="notif_payment_needs_review_text">Needs review. Tap to confirm in Quick Add</string>
+    <string name="notif_payment_tap_to_edit">Tap to open Quick Add</string>
+
+    <string name="quick_add_title">Quick Add</string>
+    <string name="quick_add_source_channel">Source: %1$s</string>
+    <string name="quick_add_already_handled">This pending bill has already been handled.</string>
+    <string name="quick_add_not_found">Pending bill not found.</string>
+    <string name="quick_add_banner_duplicate">A similar payment with the same amount was detected recently. Please check before confirming.</string>
+    <string name="quick_add_banner_merged">Merged cues from payment app and bank alert. Please review before confirming.</string>
+    <string name="quick_add_banner_merged_with_summary">Cross-source merge: %1$s</string>
+    <string name="quick_add_banner_refund">Detected as a refund. Please verify the transaction type and category before saving.</string>
+    <string name="quick_add_pick_existing_merchant">Pick existing</string>
+    <string name="quick_add_merchant_placeholder">Optional, edit or keep detected merchant</string>
+    <string name="quick_add_blind_mode_merchant_hint">App lock is enabled: existing merchant list and autocomplete are hidden for privacy and will be linked silently on save.</string>
+    <string name="quick_add_action_dismiss">Dismiss</string>
+    <string name="quick_add_action_confirm">Confirm &amp; Save</string>
+
+    <string name="pending_title">Pending Bills</string>
+    <plurals name="pending_banner_title">
+        <item quantity="one">%1$d pending bill to review</item>
+        <item quantity="other">%1$d pending bills to review</item>
+    </plurals>
+    <string name="pending_banner_subtitle">Tap to confirm detected payments, duplicates, or cross-source merges</string>
+    <string name="pending_action_cleanup">Clean up processed records older than 7 days</string>
+    <string name="pending_action_dismiss_all">Dismiss all</string>
+    <string name="pending_action_dismiss_selected">Dismiss selected</string>
+    <string name="pending_action_dismiss">Dismiss</string>
+    <string name="pending_action_confirm">Confirm</string>
+    <string name="pending_action_confirm_merge">Review merge</string>
+    <plurals name="pending_cleanup_done">
+        <item quantity="one">Cleaned up %1$d expired processed record</item>
+        <item quantity="other">Cleaned up %1$d expired processed records</item>
+    </plurals>
+    <string name="pending_cleanup_none">No processed records older than 7 days to clean up</string>
+    <string name="pending_empty_title">No pending bills</string>
+    <string name="pending_empty_subtitle">When live payment sensing is enabled, detected payments, transfers, refunds, or duplicates waiting for review appear here.</string>
+    <string name="pending_open_settings">Open auto-bookkeeping settings</string>
+    <string name="pending_hint">Tap a card to open Quick Add; long-press to batch dismiss</string>
+    <string name="pending_hint_selecting">Tap cards to toggle selection and dismiss in batch</string>
+    <string name="pending_dismissed_one">Pending bill dismissed</string>
+    <plurals name="pending_dismiss_batch_title">
+        <item quantity="one">Dismiss %1$d pending bill?</item>
+        <item quantity="other">Dismiss %1$d pending bills?</item>
+    </plurals>
+    <string name="pending_dismiss_batch_message">Dismissed records will not be recorded and will be cleaned up automatically after 7 days.</string>
+    <plurals name="pending_dismissed_batch">
+        <item quantity="one">Dismissed %1$d pending bill</item>
+        <item quantity="other">Dismissed %1$d pending bills</item>
+    </plurals>
+    <string name="pending_category_unassigned">Category needed</string>
+
 </resources>

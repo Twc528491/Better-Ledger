@@ -10,13 +10,48 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import io.github.twc528491.betterledger.data.local.database.AppDatabase
+import io.github.twc528491.betterledger.data.repository.AccountRepository
+import io.github.twc528491.betterledger.data.repository.CategoryRepository
+import io.github.twc528491.betterledger.data.repository.LedgerRepository
+import io.github.twc528491.betterledger.data.repository.MerchantRepository
+import io.github.twc528491.betterledger.data.repository.PendingPaymentDraft
+import io.github.twc528491.betterledger.data.repository.PendingPaymentRepository
+import io.github.twc528491.betterledger.data.repository.TransactionDraft
+import io.github.twc528491.betterledger.data.repository.TransactionRepository
+import io.github.twc528491.betterledger.data.repository.toDomain
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
+import io.github.twc528491.betterledger.domain.model.PendingPayment
+import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
+import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.domain.prediction.CategoryPrediction
+import io.github.twc528491.betterledger.domain.prediction.CategoryPredictor
+import io.github.twc528491.betterledger.domain.prediction.ChannelAccountMappingSnapshot
+import io.github.twc528491.betterledger.domain.prediction.MerchantAliasSnapshot
+import io.github.twc528491.betterledger.domain.prediction.MerchantCategoryLinkSnapshot
+import io.github.twc528491.betterledger.domain.prediction.PredictionInput
+import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
+import io.github.twc528491.betterledger.domain.sensing.NotificationSourceCategory
+import io.github.twc528491.betterledger.domain.sensing.ParseIgnoreReason
+import io.github.twc528491.betterledger.domain.sensing.ParsedPaymentEvent
+import io.github.twc528491.betterledger.domain.sensing.PaymentEventFlag
+import io.github.twc528491.betterledger.domain.sensing.PaymentEventMatcher
+import io.github.twc528491.betterledger.domain.sensing.PaymentMatchAction
+import io.github.twc528491.betterledger.domain.sensing.PaymentParseResult
+import io.github.twc528491.betterledger.domain.sensing.PaymentParser
+import io.github.twc528491.betterledger.domain.sensing.RawPaymentSignal
+import io.github.twc528491.betterledger.domain.sensing.RecentPaymentCandidate
+import io.github.twc528491.betterledger.ui.transaction.CategorySelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -30,38 +65,119 @@ data class SensingPermissionStatus(
 )
 
 /**
+ * 正式模式下单条支付通知的处理结果（零原始通知内容，可安全用于状态反馈与测试断言）。
+ */
+sealed interface FormalSignalOutcome {
+    data object AutoBookkeepingDisabled : FormalSignalOutcome
+    data class ParseIgnored(val reason: ParseIgnoreReason) : FormalSignalOutcome
+    data object IgnoredSameNotification : FormalSignalOutcome
+    data class Created(val paymentId: String, val flags: Set<String>) : FormalSignalOutcome
+    data class CrossSourceMerged(val paymentId: String) : FormalSignalOutcome
+}
+
+/**
+ * 通知快捷操作（「直接按预测记账」）执行结果。
+ */
+sealed interface QuickConfirmResult {
+    data class Confirmed(val transactionId: String) : QuickConfirmResult
+    data object RequiresManualReview : QuickConfirmResult
+    data object AlreadyHandled : QuickConfirmResult
+}
+
+/**
+ * 内存中短暂保留的通知元信息（仅含非正文元数据，用于同通知重复回调防重与跨源合并补全；
+ * 绝不持久化、绝不保存原始通知文本）。
+ */
+private data class RecentSignalMeta(
+    val sourceCategory: NotificationSourceCategory,
+    val cardLast4: String?,
+    val bankName: String?,
+    val sourceDisplayName: String?,
+    val cleanedMerchant: String?,
+    val patternKey: String?,
+    val notificationKey: String?,
+    val postTime: Long,
+    val recordedAt: Long,
+)
+
+private data class SeenNotificationSignature(
+    val notificationKey: String,
+    val postTime: Long,
+    val dedupFingerprint: String,
+)
+
+/**
  * 通知监听协调器：
- * - 将 [SettingsRepository] 中的采样模式开关（默认关闭）与 [SampleCollector] 统一绑定到
+ * - 将 [SettingsRepository] 中的自动记账开关与采样模式开关（默认均关闭）统一绑定到
  *   [PaymentNotificationListenerService]；
- * - 统一封装通知使用权、通知发送权、电池优化状态检测与系统设置页跳转 Intent。
+ * - 正式模式下执行 `PaymentParser → PaymentEventMatcher → pending_payment → CategoryPredictor → PaymentNotificationPresenter`
+ *   闭环（零原始通知文本落盘、零包含原始通知的 Log）；
+ * - 统一承载通知快捷操作（「直接按预测记账」/「忽略」）与记账后记忆回写（`merchant_alias`、`channel_account_mapping`）；
+ * - 封装通知使用权、通知发送权、电池优化状态检测与系统设置页跳转 Intent。
  */
 class SensingCoordinator(
     private val context: Context,
     private val settings: SettingsRepository,
     val sampleCollector: SampleCollector,
+    private val database: AppDatabase,
+    private val ledgerRepository: LedgerRepository,
+    private val accountRepository: AccountRepository,
+    private val categoryRepository: CategoryRepository,
+    private val merchantRepository: MerchantRepository,
+    private val transactionRepository: TransactionRepository,
+    private val pendingPaymentRepository: PendingPaymentRepository,
+    private val paymentParser: PaymentParser,
+    private val paymentEventMatcher: PaymentEventMatcher,
+    private val categoryPredictor: CategoryPredictor,
+    val paymentNotificationPresenter: PaymentNotificationPresenter,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val samplingEnabledCache = AtomicBoolean(false)
+    private val autoBookkeepingEnabledCache = AtomicBoolean(false)
+    private val signalMutex = Mutex()
+    private val actionMutex = Mutex()
+
+    private val recentMetaByPaymentId = ConcurrentHashMap<String, RecentSignalMeta>()
+    private val seenSignatures = ConcurrentHashMap<SeenNotificationSignature, Long>()
 
     val autoBookkeepingEnabled: Flow<Boolean> = settings.autoBookkeepingEnabled
     val notificationSamplingEnabled: Flow<Boolean> = settings.notificationSamplingEnabled
     val samples: StateFlow<List<CapturedNotificationSample>> = sampleCollector.samples
+    val pendingPayments: Flow<List<PendingPayment>> = pendingPaymentRepository.observePending()
+    val pendingPaymentCount: Flow<Int> = pendingPaymentRepository.observePendingCount()
 
     init {
         PaymentNotificationListenerService.configure(
             sampleCollector = sampleCollector,
             isSamplingModeEnabled = { samplingEnabledCache.get() },
+            onFormalSignal = { signal, _ ->
+                scope.launch {
+                    runCatching { processFormalSignal(signal) }
+                }
+            },
         )
         scope.launch {
             settings.notificationSamplingEnabled.collect { enabled ->
                 samplingEnabledCache.set(enabled)
             }
         }
+        scope.launch {
+            settings.autoBookkeepingEnabled.collect { enabled ->
+                autoBookkeepingEnabledCache.set(enabled)
+            }
+        }
+        scope.launch {
+            runCatching { pendingPaymentRepository.cleanupExpiredProcessed() }
+        }
     }
 
     suspend fun setAutoBookkeepingEnabled(enabled: Boolean) {
+        autoBookkeepingEnabledCache.set(enabled)
         settings.setAutoBookkeepingEnabled(enabled)
+        if (enabled) {
+            paymentNotificationPresenter.ensureChannel()
+        }
     }
 
     suspend fun setNotificationSamplingEnabled(enabled: Boolean) {
@@ -70,6 +186,439 @@ class SensingCoordinator(
     }
 
     fun checkPermissionStatus(): SensingPermissionStatus = SensingPermissions.check(appContext)
+
+    /**
+     * 正式模式实时支付感应闭环：
+     * `PaymentParser → PaymentEventMatcher → pending_payment → CategoryPredictor → PaymentNotificationPresenter`。
+     *
+     * 隐私红线：零原始通知文本落盘、零包含原始通知的 Log。
+     */
+    suspend fun processFormalSignal(signal: RawPaymentSignal): FormalSignalOutcome =
+        signalMutex.withLock {
+            if (!settings.autoBookkeepingEnabled.first()) {
+                return@withLock FormalSignalOutcome.AutoBookkeepingDisabled
+            }
+
+            val parsed = when (val result = paymentParser.parse(signal)) {
+                is PaymentParseResult.Parsed -> result.event
+                is PaymentParseResult.Ignored -> return@withLock FormalSignalOutcome.ParseIgnored(result.reason)
+            }
+
+            val nowMs = System.currentTimeMillis()
+            pruneInMemoryState(nowMs)
+
+            // 同通知重复回调二次防重（覆盖合并后两条原始通知再次回调的场景）。
+            val notifKey = parsed.notificationKey?.takeIf { it.isNotBlank() }
+            if (notifKey != null) {
+                val signature = SeenNotificationSignature(notifKey, parsed.postTime, parsed.dedupFingerprint)
+                if (seenSignatures.containsKey(signature)) {
+                    return@withLock FormalSignalOutcome.IgnoredSameNotification
+                }
+            }
+
+            ledgerRepository.ensureDefaultLedger()
+
+            val recentWindowStart = parsed.occurredAt - PaymentEventMatcher.DEFAULT_CROSS_SOURCE_MERGE_WINDOW_MS
+            val recentRecords = pendingPaymentRepository.getRecentSince(recentWindowStart)
+            val recentCandidates = recentRecords.map { record ->
+                val meta = recentMetaByPaymentId[record.id]
+                val cleaned = meta?.cleanedMerchant ?: record.rawMerchant?.let { MerchantNameNormalizer.clean(it) }
+                val patternKey = meta?.patternKey ?: record.rawMerchant?.let { MerchantNameNormalizer.patternKey(it) }
+                RecentPaymentCandidate(
+                    id = record.id,
+                    sourceCategory = meta?.sourceCategory ?: RecentPaymentCandidate.inferSourceCategory(record.channelKey),
+                    channelKey = record.channelKey,
+                    type = record.predictedType,
+                    amount = record.amount,
+                    currency = record.currency,
+                    rawMerchant = record.rawMerchant,
+                    cleanedMerchant = cleaned,
+                    patternKey = patternKey,
+                    cardLast4 = meta?.cardLast4 ?: extractCardLast4FromChannel(record.channelKey),
+                    isRefund = record.isRefund,
+                    occurredAt = record.occurredAt,
+                    notificationKey = meta?.notificationKey,
+                    postTime = meta?.postTime,
+                    dedupFingerprint = record.dedupFingerprint,
+                    sourceDisplayName = meta?.sourceDisplayName,
+                    bankName = meta?.bankName,
+                    flags = record.flags.mapNotNull { name ->
+                        PaymentEventFlag.entries.firstOrNull { it.name == name }
+                    }.toSet(),
+                )
+            }
+
+            val decision = paymentEventMatcher.evaluate(parsed, recentCandidates)
+            if (decision.action == PaymentMatchAction.IGNORE_SAME_NOTIFICATION) {
+                return@withLock FormalSignalOutcome.IgnoredSameNotification
+            }
+
+            if (notifKey != null) {
+                seenSignatures[SeenNotificationSignature(notifKey, parsed.postTime, parsed.dedupFingerprint)] = nowMs
+            }
+
+            if (decision.action == PaymentMatchAction.MERGE_CROSS_SOURCE) {
+                val suggestion = decision.mergeSuggestion
+                val existing = decision.matchedCandidateId?.let { pendingPaymentRepository.getById(it) }
+                if (suggestion != null && existing != null && existing.status == PendingPaymentStatus.PENDING) {
+                    val mergedEvent = parsed.copy(
+                        channelKey = suggestion.preferredChannelKey,
+                        rawMerchant = suggestion.mergedRawMerchant,
+                        cleanedMerchant = suggestion.mergedCleanedMerchant,
+                        patternKey = suggestion.mergedPatternKey,
+                        cardLast4 = suggestion.mergedCardLast4,
+                    )
+                    val prediction = predictForEvent(mergedEvent, overrideLedgerId = existing.ledgerId)
+                    val updated = existing.copy(
+                        ledgerId = prediction.targetLedgerId,
+                        channelKey = suggestion.preferredChannelKey,
+                        rawMerchant = suggestion.mergedRawMerchant ?: existing.rawMerchant,
+                        predictedAccountId = prediction.predictedAccountId ?: existing.predictedAccountId,
+                        predictedTargetAccountId = prediction.predictedTargetAccountId
+                            ?: existing.predictedTargetAccountId,
+                        predictedCategoryId = prediction.resolvedCategoryId ?: existing.predictedCategoryId,
+                        predictedMerchantId = prediction.predictedMerchantId ?: existing.predictedMerchantId,
+                        confidenceLevel = prediction.confidenceLevel.name,
+                        flags = existing.flags + decision.flags.map { it.name },
+                        mergedSourceSummary = suggestion.summary,
+                    )
+                    val saved = pendingPaymentRepository.update(updated).getOrNull() ?: updated
+                    recentMetaByPaymentId[saved.id] = RecentSignalMeta(
+                        sourceCategory = parsed.sourceCategory,
+                        cardLast4 = suggestion.mergedCardLast4,
+                        bankName = parsed.bankName,
+                        sourceDisplayName = parsed.sourceDisplayName,
+                        cleanedMerchant = suggestion.mergedCleanedMerchant,
+                        patternKey = suggestion.mergedPatternKey,
+                        notificationKey = parsed.notificationKey,
+                        postTime = parsed.postTime,
+                        recordedAt = nowMs,
+                    )
+                    val categoryName = resolveCategoryDisplayName(saved.ledgerId, saved.predictedCategoryId)
+                    paymentNotificationPresenter.showPendingPayment(saved, categoryName)
+                    return@withLock FormalSignalOutcome.CrossSourceMerged(saved.id)
+                }
+            }
+
+            val prediction = predictForEvent(parsed)
+            val flagNames = decision.flags.map { it.name }.toSet()
+            val draft = PendingPaymentDraft(
+                ledgerId = prediction.targetLedgerId,
+                channelKey = parsed.channelKey,
+                rawMerchant = parsed.rawMerchant ?: parsed.cleanedMerchant,
+                predictedType = parsed.type,
+                amount = parsed.amount,
+                currency = parsed.currency,
+                predictedAccountId = prediction.predictedAccountId,
+                predictedTargetAccountId = prediction.predictedTargetAccountId,
+                predictedCategoryId = prediction.resolvedCategoryId,
+                predictedMerchantId = prediction.predictedMerchantId,
+                confidenceLevel = prediction.confidenceLevel.name,
+                flags = flagNames,
+                dedupFingerprint = parsed.dedupFingerprint,
+                mergedSourceSummary = decision.mergeSuggestion?.summary,
+                occurredAt = parsed.occurredAt,
+            )
+            val created = pendingPaymentRepository.add(draft).getOrThrow()
+            recentMetaByPaymentId[created.id] = RecentSignalMeta(
+                sourceCategory = parsed.sourceCategory,
+                cardLast4 = parsed.cardLast4,
+                bankName = parsed.bankName,
+                sourceDisplayName = parsed.sourceDisplayName,
+                cleanedMerchant = parsed.cleanedMerchant,
+                patternKey = parsed.patternKey,
+                notificationKey = parsed.notificationKey,
+                postTime = parsed.postTime,
+                recordedAt = nowMs,
+            )
+            val categoryName = resolveCategoryDisplayName(created.ledgerId, created.predictedCategoryId)
+            paymentNotificationPresenter.showPendingPayment(created, categoryName)
+            FormalSignalOutcome.Created(created.id, created.flags)
+        }
+
+    /**
+     * 为指定支付事件执行「一级分类优先、高置信度二级落定」预测，供实时感应与小窗切换账本复用。
+     */
+    suspend fun predictForEvent(
+        event: ParsedPaymentEvent,
+        overrideLedgerId: String? = null,
+    ): CategoryPrediction {
+        val ledgers = database.ledgerDao().getAll().map { it.toDomain() }
+        val activeLedgers = ledgers.filter { !it.isArchived }
+        val preferredLedgerId = overrideLedgerId
+            ?: settings.currentLedgerId.first()
+            ?: activeLedgers.firstOrNull()?.id
+            ?: ledgers.firstOrNull()?.id.orEmpty()
+
+        val preferredLedger = activeLedgers.firstOrNull { it.id == preferredLedgerId }
+        val targetLedgerId = when {
+            overrideLedgerId != null && preferredLedger != null -> preferredLedger.id
+            preferredLedger != null && preferredLedger.baseCurrency == event.currency -> preferredLedger.id
+            else -> activeLedgers.firstOrNull { it.baseCurrency == event.currency }?.id
+                ?: preferredLedger?.id
+                ?: activeLedgers.firstOrNull()?.id
+                ?: preferredLedgerId
+        }
+
+        val categories = if (targetLedgerId.isNotEmpty()) {
+            categoryRepository.getByLedger(targetLedgerId)
+        } else {
+            emptyList()
+        }
+        val merchants = if (targetLedgerId.isNotEmpty()) {
+            merchantRepository.getByLedger(targetLedgerId)
+        } else {
+            emptyList()
+        }
+        val merchantIds = merchants.map { it.id }.toSet()
+        val merchantAliases = if (targetLedgerId.isNotEmpty()) {
+            pendingPaymentRepository.getMerchantAliases(targetLedgerId).map {
+                MerchantAliasSnapshot(
+                    ledgerId = it.ledgerId,
+                    patternKey = it.patternKey,
+                    merchantId = it.merchantId,
+                    hitCount = it.hitCount,
+                    lastUsedAt = it.lastUsedAt,
+                )
+            }
+        } else {
+            emptyList()
+        }
+        val merchantCategoryLinks = if (merchantIds.isNotEmpty()) {
+            database.merchantCategoryDao().getAll()
+                .asSequence()
+                .filter { it.merchantId in merchantIds }
+                .map { MerchantCategoryLinkSnapshot(it.merchantId, it.categoryId) }
+                .toList()
+        } else {
+            emptyList()
+        }
+        val recentTransactions = if (targetLedgerId.isNotEmpty()) {
+            database.transactionDao().observeRecent(targetLedgerId, RECENT_TX_PREDICTION_LIMIT)
+                .first()
+                .map { it.toDomain() }
+        } else {
+            emptyList()
+        }
+        val accounts = database.accountDao().getAll().map { it.toDomain() }
+        val channelMappings = pendingPaymentRepository.getChannelAccountMappings().map {
+            ChannelAccountMappingSnapshot(
+                channelKey = it.channelKey,
+                currency = it.currency,
+                accountId = it.accountId,
+                updatedAt = it.updatedAt,
+            )
+        }
+        val lastUsedAccountId = settings.lastUsedAccountId.first()
+
+        val input = PredictionInput(
+            currentLedgerId = targetLedgerId,
+            ledgers = ledgers,
+            categories = categories,
+            merchants = merchants,
+            merchantAliases = merchantAliases,
+            merchantCategoryLinks = merchantCategoryLinks,
+            recentTransactions = recentTransactions,
+            accounts = accounts,
+            channelAccountMappings = channelMappings,
+            lastUsedAccountId = lastUsedAccountId,
+        )
+        return categoryPredictor.predict(event, input)
+    }
+
+    /**
+     * 通知快捷动作「直接按预测记账」：
+     * - 严格先通过 [PendingPaymentRepository.validateForReview] 校验 `canAutoConfirm`；
+     * - 任何需人工确认场景（早于账户起始时间、缺必填分类/转入账户、`SUSPECTED_DUPLICATE`、`CROSS_SOURCE_MERGED`、
+     *   `REFUND`、失效/归档关联）绝不擅改账户起始时间或丢单，一律保持 `PENDING` 并更新通知引导打开小窗；
+     * - 严格走 [TransactionRepository.add] (`moveAccountStart = false`) 入库，回写记忆后立即撤掉通知。
+     */
+    suspend fun handleQuickConfirmAction(paymentId: String): QuickConfirmResult =
+        actionMutex.withLock {
+            val lastUsedAccountId = settings.lastUsedAccountId.first()
+            val validation = pendingPaymentRepository.validateForReview(paymentId, lastUsedAccountId)
+            if (validation == null || validation.payment.status != PendingPaymentStatus.PENDING) {
+                paymentNotificationPresenter.cancel(paymentId)
+                return@withLock QuickConfirmResult.AlreadyHandled
+            }
+
+            val payment = validation.payment
+            val categoryName = resolveCategoryDisplayName(payment.ledgerId, payment.predictedCategoryId)
+
+            if (!validation.canAutoConfirm) {
+                paymentNotificationPresenter.showNeedsManualReview(payment, categoryName)
+                return@withLock QuickConfirmResult.RequiresManualReview
+            }
+
+            val accountId = payment.predictedAccountId
+            if (accountId.isNullOrBlank()) {
+                paymentNotificationPresenter.showNeedsManualReview(payment, categoryName)
+                return@withLock QuickConfirmResult.RequiresManualReview
+            }
+
+            val categories = categoryRepository.getByLedger(payment.ledgerId)
+            val rootCategoryId = CategorySelection.merchantRootId(categories, payment.predictedCategoryId)
+            val resolvedMerchantId = if (payment.predictedType == TransactionType.TRANSFER) {
+                null
+            } else {
+                resolveMerchantForConfirm(
+                    ledgerId = payment.ledgerId,
+                    selectedMerchantId = payment.predictedMerchantId,
+                    merchantText = payment.rawMerchant?.let {
+                        MerchantNameNormalizer.clean(it) ?: it.trim().takeIf(String::isNotEmpty)
+                    },
+                    rootCategoryId = rootCategoryId,
+                )
+            }
+
+            val draft = TransactionDraft(
+                ledgerId = payment.ledgerId,
+                type = payment.predictedType,
+                amount = payment.amount,
+                currency = payment.currency,
+                accountId = accountId,
+                targetAccountId = if (payment.predictedType == TransactionType.TRANSFER) {
+                    payment.predictedTargetAccountId
+                } else {
+                    null
+                },
+                categoryId = if (payment.predictedType == TransactionType.TRANSFER) {
+                    null
+                } else {
+                    payment.predictedCategoryId
+                },
+                merchantId = resolvedMerchantId,
+                note = null,
+                transactionTime = payment.occurredAt,
+                tagIds = emptyList(),
+            )
+
+            // 后台快捷确认绝不静默提前账户初始时间（moveAccountStart 必须为 false）。
+            val addResult = transactionRepository.add(draft, moveAccountStart = false)
+            addResult.fold(
+                onSuccess = { savedTx ->
+                    completePendingConfirmation(
+                        payment = payment,
+                        confirmedLedgerId = draft.ledgerId,
+                        confirmedCurrency = draft.currency,
+                        confirmedAccountId = draft.accountId,
+                        confirmedMerchantId = resolvedMerchantId,
+                        rawMerchantSample = payment.rawMerchant,
+                    )
+                    QuickConfirmResult.Confirmed(savedTx.id)
+                },
+                onFailure = {
+                    paymentNotificationPresenter.showNeedsManualReview(payment, categoryName)
+                    QuickConfirmResult.RequiresManualReview
+                },
+            )
+        }
+
+    /** 通知快捷动作或页面「忽略」单条待确认记录，并撤掉通知。 */
+    suspend fun handleDismissAction(paymentId: String) = actionMutex.withLock {
+        pendingPaymentRepository.markDismissed(paymentId)
+        paymentNotificationPresenter.cancel(paymentId)
+    }
+
+    /** 批量忽略待确认记录并撤掉全部对应通知。 */
+    suspend fun dismissBatch(paymentIds: List<String>): Result<Int> = actionMutex.withLock {
+        val result = pendingPaymentRepository.markDismissedBatch(paymentIds)
+        if (result.isSuccess) {
+            paymentNotificationPresenter.cancelAll(paymentIds)
+        }
+        result
+    }
+
+    /** 撤销忽略（恢复为 PENDING）。 */
+    suspend fun reopenPending(paymentId: String): Result<Unit> = actionMutex.withLock {
+        pendingPaymentRepository.reopenAsPending(paymentId)
+    }
+
+    /** 清理超过 7 天的已确认 / 已忽略记录。 */
+    suspend fun cleanupExpiredProcessed(): Int = pendingPaymentRepository.cleanupExpiredProcessed()
+
+    /**
+     * 按单一事实源规则解析/新建商家并关联一级分类（供快捷确认与 `QuickAddActivity` 共用）。
+     */
+    suspend fun resolveMerchantForConfirm(
+        ledgerId: String,
+        selectedMerchantId: String?,
+        merchantText: String?,
+        rootCategoryId: String?,
+    ): String? {
+        if (!selectedMerchantId.isNullOrBlank()) {
+            if (!rootCategoryId.isNullOrBlank()) {
+                merchantRepository.assignToCategory(selectedMerchantId, rootCategoryId)
+            }
+            return selectedMerchantId
+        }
+        val cleaned = merchantText?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val categoryIds = rootCategoryId?.let { setOf(it) } ?: emptySet()
+        return merchantRepository.addMerchant(ledgerId, cleaned, categoryIds).getOrNull()?.id
+    }
+
+    /**
+     * 记账成功后的记忆闭环与通知收尾（供快捷确认与 `QuickAddActivity` 共用）：
+     * - 标记 `pending_payment` 为 `CONFIRMED`；
+     * - 回写 `lastUsedAccountId`、`channel_account_mapping` 与 `merchant_alias`；
+     * - 立即撤掉对应通知。
+     */
+    suspend fun completePendingConfirmation(
+        payment: PendingPayment,
+        confirmedLedgerId: String,
+        confirmedCurrency: String,
+        confirmedAccountId: String,
+        confirmedMerchantId: String?,
+        rawMerchantSample: String?,
+    ) {
+        pendingPaymentRepository.markConfirmed(payment.id)
+        runCatching { settings.setLastUsedAccountId(confirmedAccountId.ifEmpty { null }) }
+        if (payment.channelKey.isNotBlank() && confirmedAccountId.isNotBlank()) {
+            pendingPaymentRepository.upsertChannelAccountMapping(
+                channelKey = payment.channelKey,
+                currency = confirmedCurrency,
+                accountId = confirmedAccountId,
+            )
+        }
+        if (!confirmedMerchantId.isNullOrBlank() && !rawMerchantSample.isNullOrBlank()) {
+            val patternKey = MerchantNameNormalizer.patternKey(rawMerchantSample)
+            if (!patternKey.isNullOrBlank()) {
+                pendingPaymentRepository.upsertMerchantAlias(
+                    ledgerId = confirmedLedgerId,
+                    patternKey = patternKey,
+                    rawSample = rawMerchantSample,
+                    merchantId = confirmedMerchantId,
+                )
+            }
+        }
+        paymentNotificationPresenter.cancel(payment.id)
+    }
+
+    private suspend fun resolveCategoryDisplayName(ledgerId: String, categoryId: String?): String? {
+        if (ledgerId.isBlank() || categoryId.isNullOrBlank()) return null
+        val categories = categoryRepository.getByLedger(ledgerId)
+        return CategorySelection.label(categories, categoryId)
+    }
+
+    private fun pruneInMemoryState(nowMs: Long) {
+        val cutoff = nowMs - IN_MEMORY_META_TTL_MS
+        recentMetaByPaymentId.entries.removeIf { it.value.recordedAt < cutoff }
+        seenSignatures.entries.removeIf { it.value < cutoff }
+    }
+
+    private fun extractCardLast4FromChannel(channelKey: String): String? {
+        val trimmed = channelKey.trim()
+        return if (trimmed.startsWith("bank_card_") && trimmed.length > "bank_card_".length) {
+            trimmed.removePrefix("bank_card_")
+        } else {
+            null
+        }
+    }
+
+    companion object {
+        private const val IN_MEMORY_META_TTL_MS = 10L * 60L * 1000L
+        private const val RECENT_TX_PREDICTION_LIMIT = 300
+    }
 }
 
 /**

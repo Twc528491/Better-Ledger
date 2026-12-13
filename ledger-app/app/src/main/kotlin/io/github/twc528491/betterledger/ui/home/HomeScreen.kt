@@ -77,6 +77,7 @@ import io.github.twc528491.betterledger.ui.common.transferContainerColor
 import io.github.twc528491.betterledger.ui.settings.UpdateDialogs
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.transaction.PendingPaymentsBanner
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import io.github.twc528491.betterledger.R
@@ -101,6 +102,8 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
     val ledgers by container.ledgerRepository.ledgers.collectAsStateWithLifecycle(initialValue = emptyList())
     val autoUpdateCheckEnabled by container.settings.autoUpdateCheckEnabled
         .collectAsStateWithLifecycle(initialValue = false)
+    val pendingPaymentCount by container.sensingCoordinator.pendingPaymentCount
+        .collectAsStateWithLifecycle(initialValue = 0)
     var ledgerMenuOpen by remember { mutableStateOf(false) }
 
     // 仅非 Debug 构建且用户主动开启自动检查更新时才周期性请求 GitHub Releases（默认关闭，零静默联网）。
@@ -197,6 +200,19 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
                             modifier = Modifier.weight(1f),
                         )
                     }
+                }
+            }
+
+            // 待确认支付提示入口（仅当存在待确认记录时显示）
+            if (pendingPaymentCount > 0) {
+                item(key = "pending_payments_banner") {
+                    PendingPaymentsBanner(
+                        pendingCount = pendingPaymentCount,
+                        onClick = {
+                            hapticNavigation()
+                            navController.navigate(Routes.PENDING_PAYMENTS)
+                        },
+                    )
                 }
             }
 

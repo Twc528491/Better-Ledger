@@ -67,15 +67,22 @@ data class PendingPaymentValidation(
 ) {
     /**
      * 是否满足后台快捷确认（「直接按预测记账」）的最低数据完整条件：
-     * 账本与币种有效、无疑似重复与退款标记、无需提前账户起始时间确认、且账户与必填分类/转入账户齐全。
+     * 账本与币种有效、无失效/归档回退或置空、无疑似重复/跨源合并/退款标记、
+     * 无需提前账户起始时间确认、且账户与必填分类/转入账户齐全。
      */
     val canAutoConfirm: Boolean
         get() = payment.status == PendingPaymentStatus.PENDING &&
             payment.amount > 0L &&
             ledgerAvailable &&
+            !ledgerFallbackApplied &&
             currencyMatchesLedger &&
+            !accountFallbackApplied &&
+            !targetAccountCleared &&
+            !categoryCleared &&
+            !merchantCleared &&
             !requiresEarlyTimeConfirmation &&
             !payment.isSuspectedDuplicate &&
+            !payment.isCrossSourceMerged &&
             !payment.isRefund &&
             payment.predictedAccountId != null &&
             when (payment.predictedType) {

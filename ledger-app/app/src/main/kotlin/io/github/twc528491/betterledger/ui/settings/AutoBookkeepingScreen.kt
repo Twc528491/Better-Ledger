@@ -19,9 +19,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -64,6 +66,7 @@ import io.github.twc528491.betterledger.ui.common.LedgerListRow
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -83,19 +86,25 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
     val hapticLight = rememberHapticLight()
     val hapticNavigation = rememberHapticNavigation()
 
+    val autoBookkeepingEnabled by container.sensingCoordinator.autoBookkeepingEnabled
+        .collectAsStateWithLifecycle(initialValue = false)
     val samplingEnabled by container.sensingCoordinator.notificationSamplingEnabled
         .collectAsStateWithLifecycle(initialValue = false)
+    val pendingPaymentCount by container.sensingCoordinator.pendingPaymentCount
+        .collectAsStateWithLifecycle(initialValue = 0)
     val samples by container.sensingCoordinator.samples.collectAsStateWithLifecycle()
 
     var permissionStatus by remember { mutableStateOf(container.sensingCoordinator.checkPermissionStatus()) }
     var askedPostNotificationOnce by remember { mutableStateOf(false) }
 
-    // 从系统设置返回时立即刷新权限状态与过期样本。
+    // 从系统设置返回时立即刷新权限状态，并在后台 IO 线程刷新过期样本。
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionStatus = container.sensingCoordinator.checkPermissionStatus()
-                container.sampleCollector.listSamples()
+                scope.launch(Dispatchers.IO) {
+                    container.sampleCollector.listSamples()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -160,6 +169,39 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
             ),
             verticalArrangement = Arrangement.spacedBy(LedgerSpacing.lg),
         ) {
+            // 0. 实时自动记账总开关与待确认收件箱入口
+            item {
+                LedgerGroup(title = stringResource(R.string.set_auto_bookkeeping_group_realtime)) {
+                    LedgerListRow(
+                        title = stringResource(R.string.set_auto_bookkeeping_enable_title),
+                        subtitle = stringResource(R.string.set_auto_bookkeeping_enable_subtitle),
+                        leading = { LedgerIconTile(Icons.Outlined.AutoAwesome) },
+                        trailing = {
+                            Switch(
+                                checked = autoBookkeepingEnabled,
+                                onCheckedChange = { enabled ->
+                                    hapticLight()
+                                    scope.launch {
+                                        container.sensingCoordinator.setAutoBookkeepingEnabled(enabled)
+                                    }
+                                },
+                            )
+                        },
+                    )
+                    LedgerListRow(
+                        title = stringResource(R.string.set_auto_bookkeeping_pending_entry_title),
+                        subtitle = stringResource(R.string.set_auto_bookkeeping_pending_entry_subtitle),
+                        leading = { LedgerIconTile(Icons.Outlined.Inbox) },
+                        value = stringResource(R.string.set_auto_bookkeeping_samples_count, pendingPaymentCount),
+                        showChevron = true,
+                        onClick = {
+                            hapticNavigation()
+                            navController.navigate(Routes.PENDING_PAYMENTS)
+                        },
+                    )
+                }
+            }
+
             // 1. Android 13+ 侧载「允许受限制的设置」分步指引卡片
             item {
                 LedgerCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
@@ -316,10 +358,15 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
             if (SensingDebugBridge.isSupported) {
                 item {
                     SensingDebugBridge.DebugInjectionSection(
+                        autoBookkeepingEnabled = autoBookkeepingEnabled,
                         samplingEnabled = samplingEnabled,
                         onOpenSamples = {
                             hapticNavigation()
                             navController.navigate(Routes.NOTIFICATION_SAMPLES)
+                        },
+                        onOpenPending = {
+                            hapticNavigation()
+                            navController.navigate(Routes.PENDING_PAYMENTS)
                         },
                     )
                 }

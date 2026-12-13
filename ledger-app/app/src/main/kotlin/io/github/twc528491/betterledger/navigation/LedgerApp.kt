@@ -65,6 +65,7 @@ import io.github.twc528491.betterledger.ui.settings.RecurringChargesScreen
 import io.github.twc528491.betterledger.ui.settings.TagsScreen
 import io.github.twc528491.betterledger.ui.statistics.StatisticsScreen
 import io.github.twc528491.betterledger.ui.transaction.AddTransactionScreen
+import io.github.twc528491.betterledger.ui.transaction.PendingPaymentsScreen
 import io.github.twc528491.betterledger.ui.transaction.RecycleBinScreen
 import io.github.twc528491.betterledger.ui.transaction.TransactionsScreen
 
@@ -86,6 +87,7 @@ object Routes {
     const val RECURRING_CHARGES = "recurring_charges"
     const val AUTO_BOOKKEEPING = "auto_bookkeeping"
     const val NOTIFICATION_SAMPLES = "notification_samples"
+    const val PENDING_PAYMENTS = "pending_payments"
     const val ACCOUNT_DETAIL = "account/{accountId}"
 
     fun add(txId: String? = null) = if (txId == null) "add?txId=" else "add?txId=$txId"
@@ -210,6 +212,7 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.RECURRING_CHARGES) { RecurringChargesScreen(container, navController) }
             composable(Routes.AUTO_BOOKKEEPING) { AutoBookkeepingScreen(container, navController) }
             composable(Routes.NOTIFICATION_SAMPLES) { NotificationSamplesScreen(container, navController) }
+            composable(Routes.PENDING_PAYMENTS) { PendingPaymentsScreen(container, navController) }
             composable(Routes.BOOKKEEPING_SETTINGS) { BookkeepingSettingsScreen(container, navController) }
             composable(Routes.ADD) { entry ->
                 val txId = entry.arguments?.getString("txId")?.ifEmpty { null }

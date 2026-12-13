@@ -62,17 +62,22 @@ class PendingPaymentModelTest {
         fun validation(
             payment: PendingPayment = baseExpense,
             ledgerAvailable: Boolean = true,
+            ledgerFallbackApplied: Boolean = false,
             currencyMatchesLedger: Boolean = true,
+            accountFallbackApplied: Boolean = false,
+            targetAccountCleared: Boolean = false,
+            categoryCleared: Boolean = false,
+            merchantCleared: Boolean = false,
             requiresEarlyTimeConfirmation: Boolean = false,
         ) = PendingPaymentValidation(
             payment = payment,
             ledgerAvailable = ledgerAvailable,
-            ledgerFallbackApplied = false,
+            ledgerFallbackApplied = ledgerFallbackApplied,
             currencyMatchesLedger = currencyMatchesLedger,
-            accountFallbackApplied = false,
-            targetAccountCleared = false,
-            categoryCleared = false,
-            merchantCleared = false,
+            accountFallbackApplied = accountFallbackApplied,
+            targetAccountCleared = targetAccountCleared,
+            categoryCleared = categoryCleared,
+            merchantCleared = merchantCleared,
             requiresEarlyTimeConfirmation = requiresEarlyTimeConfirmation,
         )
 
@@ -82,13 +87,23 @@ class PendingPaymentModelTest {
         assertFalse(validation(payment = baseExpense.copy(amount = 0L)).canAutoConfirm)
         assertFalse(validation(payment = baseExpense.copy(amount = -100L)).canAutoConfirm)
         assertFalse(validation(ledgerAvailable = false).canAutoConfirm)
+        assertFalse(validation(ledgerFallbackApplied = true).canAutoConfirm)
         assertFalse(validation(currencyMatchesLedger = false).canAutoConfirm)
+        assertFalse(validation(accountFallbackApplied = true).canAutoConfirm)
+        assertFalse(validation(targetAccountCleared = true).canAutoConfirm)
+        assertFalse(validation(categoryCleared = true).canAutoConfirm)
+        assertFalse(validation(merchantCleared = true).canAutoConfirm)
         assertFalse(validation(requiresEarlyTimeConfirmation = true).canAutoConfirm)
         assertFalse(validation(payment = baseExpense.copy(predictedCategoryId = null)).canAutoConfirm)
         assertFalse(validation(payment = baseExpense.copy(predictedAccountId = null)).canAutoConfirm)
         assertFalse(
             validation(
                 payment = baseExpense.copy(flags = setOf(PendingPaymentFlags.SUSPECTED_DUPLICATE)),
+            ).canAutoConfirm,
+        )
+        assertFalse(
+            validation(
+                payment = baseExpense.copy(flags = setOf(PendingPaymentFlags.CROSS_SOURCE_MERGED)),
             ).canAutoConfirm,
         )
         assertFalse(

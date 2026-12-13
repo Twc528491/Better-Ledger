@@ -298,4 +298,73 @@
     <string name="chart_monthly_average">月均支出 %1$s</string>
     <string name="chart_span_months">%1$d个月</string>
 
+    <!-- 支付感应渠道名、锁屏隐私通知、透明记账小窗与待确认收件箱 -->
+    <string name="sensing_channel_wechat_pay">微信支付</string>
+    <string name="sensing_channel_wechat_lqt">微信零钱通</string>
+    <string name="sensing_channel_alipay">支付宝</string>
+    <string name="sensing_channel_alipay_yuebao">余额宝</string>
+    <string name="sensing_channel_unionpay">云闪付</string>
+    <string name="sensing_channel_credit_card">信用卡</string>
+    <string name="sensing_channel_bank_sms">银行短信</string>
+    <string name="sensing_channel_bank_app">银行通知</string>
+    <string name="sensing_channel_bank_card_last4">银行卡尾号 %1$s</string>
+    <string name="sensing_channel_other">支付渠道</string>
+
+    <string name="notif_payment_channel_name">自动记账提醒</string>
+    <string name="notif_payment_channel_desc">检测到支付动账时发送带锁屏隐私遮罩的快捷记账提醒</string>
+    <string name="notif_payment_public_title">Better Ledger</string>
+    <string name="notif_payment_public_text">检测到一笔新账单，解锁后查看</string>
+    <string name="notif_payment_action_quick_confirm">直接按预测记账</string>
+    <string name="notif_payment_action_open_quick_add">打开小窗确认</string>
+    <string name="notif_payment_action_dismiss">忽略</string>
+    <string name="notif_payment_flag_duplicate">疑似重复</string>
+    <string name="notif_payment_flag_merged">跨源合并</string>
+    <string name="notif_payment_flag_refund">退款</string>
+    <string name="notif_payment_needs_review_text">需人工核对，请点开记账小窗确认</string>
+    <string name="notif_payment_tap_to_edit">点击打开记账小窗</string>
+
+    <string name="quick_add_title">快速记账</string>
+    <string name="quick_add_source_channel">来源：%1$s</string>
+    <string name="quick_add_already_handled">该笔待确认账单已处理完成。</string>
+    <string name="quick_add_not_found">未找到对应的待确认记录。</string>
+    <string name="quick_add_banner_duplicate">短时间内检测到相同金额的相近账单，请核对是否为重复扣款后再确认。</string>
+    <string name="quick_add_banner_merged">已自动合并支付通知与银行动账线索，请核对后确认入账。</string>
+    <string name="quick_add_banner_merged_with_summary">跨源合并：%1$s</string>
+    <string name="quick_add_banner_refund">识别为退款/退货通知，请确认收支类型与分类无误后再入账。</string>
+    <string name="quick_add_pick_existing_merchant">选择已有商家</string>
+    <string name="quick_add_merchant_placeholder">可选，输入或保留识别到的商户名</string>
+    <string name="quick_add_blind_mode_merchant_hint">已开启应用安全锁：为保护隐私已隐藏历史商家列表与自动补全，保存时将静默关联。</string>
+    <string name="quick_add_action_dismiss">忽略</string>
+    <string name="quick_add_action_confirm">确认记账</string>
+
+    <string name="pending_title">待确认账单</string>
+    <plurals name="pending_banner_title">
+        <item quantity="other">有 %1$d 笔待确认账单</item>
+    </plurals>
+    <string name="pending_banner_subtitle">点击核对自动识别的账单、疑似重复或跨源合并提醒</string>
+    <string name="pending_action_cleanup">清理 7 天前已处理记录</string>
+    <string name="pending_action_dismiss_all">全部忽略</string>
+    <string name="pending_action_dismiss_selected">忽略所选</string>
+    <string name="pending_action_dismiss">忽略</string>
+    <string name="pending_action_confirm">确认记账</string>
+    <string name="pending_action_confirm_merge">核对合并</string>
+    <plurals name="pending_cleanup_done">
+        <item quantity="other">已清理 %1$d 条过期已处理记录</item>
+    </plurals>
+    <string name="pending_cleanup_none">没有超过 7 天的已处理记录需要清理</string>
+    <string name="pending_empty_title">暂无待确认账单</string>
+    <string name="pending_empty_subtitle">开启实时支付感应后，未立即处理的付款、转账、退款或疑似重复提醒会暂存在这里。</string>
+    <string name="pending_open_settings">前往自动记账设置</string>
+    <string name="pending_hint">点按卡片弹出小窗确认，长按可多选批量忽略</string>
+    <string name="pending_hint_selecting">点按卡片切换选择，可在顶部批量忽略</string>
+    <string name="pending_dismissed_one">已忽略该条待确认账单</string>
+    <plurals name="pending_dismiss_batch_title">
+        <item quantity="other">忽略 %1$d 笔待确认账单？</item>
+    </plurals>
+    <string name="pending_dismiss_batch_message">被忽略的记录不会入账，7 天后将自动清理。</string>
+    <plurals name="pending_dismissed_batch">
+        <item quantity="other">已忽略 %1$d 笔待确认账单</item>
+    </plurals>
+    <string name="pending_category_unassigned">待选分类</string>
+
 </resources>
