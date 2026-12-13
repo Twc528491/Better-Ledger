@@ -113,4 +113,16 @@ class PaymentNotificationPresenterTest {
         assertEquals(setOf(PendingPaymentFlags.SUSPECTED_DUPLICATE), dupFlags)
         assertNull(dupSummary)
     }
+
+    @Test
+    fun `resolveNotificationWhen 对过旧或未来事件时间回退当前时间避免被 Android 16 静默丢弃`() {
+        val now = 1_750_000_000_000L
+        val recent = now - 5_000L
+        val thirtyDaysAgo = now - 30L * 24L * 60L * 60L * 1000L
+        val farFuture = now + 24L * 60L * 60L * 1000L
+
+        assertEquals(recent, PaymentNotificationPresenter.resolveNotificationWhen(recent, now))
+        assertEquals(now, PaymentNotificationPresenter.resolveNotificationWhen(thirtyDaysAgo, now))
+        assertEquals(now, PaymentNotificationPresenter.resolveNotificationWhen(farFuture, now))
+    }
 }

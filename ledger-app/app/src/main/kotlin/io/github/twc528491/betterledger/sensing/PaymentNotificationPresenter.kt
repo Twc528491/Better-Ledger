@@ -125,7 +125,7 @@ class PaymentNotificationPresenter(context: Context) {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(false)
             .setOnlyAlertOnce(false)
-            .setWhen(payment.occurredAt)
+            .setWhen(resolveNotificationWhen(payment.occurredAt))
             .setContentIntent(contentIntent)
             .addAction(quickConfirmAction)
             .addAction(dismissAction)
@@ -191,7 +191,7 @@ class PaymentNotificationPresenter(context: Context) {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-            .setWhen(payment.occurredAt)
+            .setWhen(resolveNotificationWhen(payment.occurredAt))
             .setContentIntent(contentIntent)
             .addAction(openAction)
             .addAction(dismissAction)
@@ -299,6 +299,23 @@ class PaymentNotificationPresenter(context: Context) {
         private const val REQUEST_OFFSET_CONTENT = 0
         private const val REQUEST_OFFSET_CONFIRM = 1
         private const val REQUEST_OFFSET_DISMISS = 2
+        private const val MAX_NOTIFICATION_AGE_MS = 12L * 60L * 60L * 1000L
+        private const val MAX_FUTURE_SKEW_MS = 5L * 60L * 1000L
+
+        /**
+         * 计算通知展示时间戳：
+         * Android 16 的 `NotificationManagerService` 会静默丢弃 `when` 过旧的通知，
+         * 因此仅在事件时间距今 12 小时内（且未明显超前于当前时间）保留 `occurredAt`，
+         * 否则回退为通知到达时间 `nowMs`，保证历史补记/早于账户起始时间的交易通知必定正常入队。
+         */
+        internal fun resolveNotificationWhen(
+            occurredAt: Long,
+            nowMs: Long = System.currentTimeMillis(),
+        ): Long = if (occurredAt in (nowMs - MAX_NOTIFICATION_AGE_MS)..(nowMs + MAX_FUTURE_SKEW_MS)) {
+            occurredAt
+        } else {
+            nowMs
+        }
 
         /** 同一 pendingPayment.id 始终映射至同一正整数通知 ID，便于原地更新与撤回。 */
         fun notificationIdFor(paymentId: String): Int =
