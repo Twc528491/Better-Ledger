@@ -1,8 +1,14 @@
 package io.github.twc528491.betterledger.sensing
 
+import io.github.twc528491.betterledger.domain.model.PendingPaymentFlags
+import io.github.twc528491.betterledger.domain.sensing.CrossSourceMergeSuggestion
+import io.github.twc528491.betterledger.domain.sensing.PaymentEventFlag
+import io.github.twc528491.betterledger.domain.sensing.PaymentMatchAction
+import io.github.twc528491.betterledger.domain.sensing.PaymentMatchDecision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -72,5 +78,39 @@ class PaymentNotificationPresenterTest {
         assertTrue(reviewCopy.privateText.contains("需人工核对"))
         assertFalse(reviewCopy.publicText.contains("52.00"))
         assertFalse(reviewCopy.publicText.contains("盒马"))
+    }
+
+    @Test
+    fun `跨源合并目标已确认或忽略时降级为疑似重复并清空合并摘要`() {
+        val mergeDecision = PaymentMatchDecision(
+            action = PaymentMatchAction.MERGE_CROSS_SOURCE,
+            flags = setOf(PaymentEventFlag.CROSS_SOURCE_MERGED, PaymentEventFlag.REFUND),
+            matchedCandidateId = "confirmed-1",
+            mergeSuggestion = CrossSourceMergeSuggestion(
+                matchedCandidateId = "confirmed-1",
+                mergedRawMerchant = "全家便利店",
+                mergedCleanedMerchant = "全家便利店",
+                mergedPatternKey = "全家便利店",
+                mergedCardLast4 = "1234",
+                preferredChannelKey = "bank_card_1234",
+                summary = "微信支付 + 招行短信(尾号1234)",
+            ),
+        )
+
+        val (flags, summary) = SensingCoordinator.resolveUnmergedFlagsAndSummary(mergeDecision)
+        assertEquals(
+            setOf(PendingPaymentFlags.SUSPECTED_DUPLICATE, PendingPaymentFlags.REFUND),
+            flags,
+        )
+        assertFalse(PendingPaymentFlags.CROSS_SOURCE_MERGED in flags)
+        assertNull(summary)
+
+        val normalDup = PaymentMatchDecision(
+            action = PaymentMatchAction.CREATE_SUSPECTED_DUPLICATE,
+            flags = setOf(PaymentEventFlag.SUSPECTED_DUPLICATE),
+        )
+        val (dupFlags, dupSummary) = SensingCoordinator.resolveUnmergedFlagsAndSummary(normalDup)
+        assertEquals(setOf(PendingPaymentFlags.SUSPECTED_DUPLICATE), dupFlags)
+        assertNull(dupSummary)
     }
 }

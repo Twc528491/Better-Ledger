@@ -14,6 +14,7 @@ import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddActivity
+import io.github.twc528491.betterledger.util.LocaleContext
 import io.github.twc528491.betterledger.util.Money
 
 /**
@@ -43,9 +44,10 @@ class PaymentNotificationPresenter(context: Context) {
     fun ensureChannel() {
         val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
+        val localized = LocaleContext.of(appContext)
         val existing = manager.getNotificationChannel(CHANNEL_ID)
-        val name = appContext.getString(R.string.notif_payment_channel_name)
-        val description = appContext.getString(R.string.notif_payment_channel_desc)
+        val name = localized.getString(R.string.notif_payment_channel_name)
+        val description = localized.getString(R.string.notif_payment_channel_desc)
         if (existing != null) {
             if (existing.name != name || existing.description != description) {
                 existing.name = name
@@ -77,10 +79,12 @@ class PaymentNotificationPresenter(context: Context) {
         if (!SensingPermissions.hasPostNotificationsPermission(appContext)) return false
         ensureChannel()
 
+        val localized = LocaleContext.of(appContext)
         val copy = buildCopy(
             payment = payment,
             categoryName = categoryName,
             needsManualReview = false,
+            localizedContext = localized,
         )
         val notificationId = notificationIdFor(payment.id)
         val publicNotification = buildPublicVersion(copy)
@@ -88,7 +92,7 @@ class PaymentNotificationPresenter(context: Context) {
 
         val quickConfirmAction = NotificationCompat.Action.Builder(
             0,
-            appContext.getString(R.string.notif_payment_action_quick_confirm),
+            localized.getString(R.string.notif_payment_action_quick_confirm),
             buildActionPendingIntent(
                 action = NotificationActionReceiver.ACTION_QUICK_CONFIRM,
                 paymentId = payment.id,
@@ -100,7 +104,7 @@ class PaymentNotificationPresenter(context: Context) {
 
         val dismissAction = NotificationCompat.Action.Builder(
             0,
-            appContext.getString(R.string.notif_payment_action_dismiss),
+            localized.getString(R.string.notif_payment_action_dismiss),
             buildActionPendingIntent(
                 action = NotificationActionReceiver.ACTION_DISMISS,
                 paymentId = payment.id,
@@ -145,10 +149,12 @@ class PaymentNotificationPresenter(context: Context) {
         if (!SensingPermissions.hasPostNotificationsPermission(appContext)) return false
         ensureChannel()
 
+        val localized = LocaleContext.of(appContext)
         val copy = buildCopy(
             payment = payment,
             categoryName = categoryName,
             needsManualReview = true,
+            localizedContext = localized,
         )
         val notificationId = notificationIdFor(payment.id)
         val publicNotification = buildPublicVersion(copy)
@@ -156,7 +162,7 @@ class PaymentNotificationPresenter(context: Context) {
 
         val openAction = NotificationCompat.Action.Builder(
             0,
-            appContext.getString(R.string.notif_payment_action_open_quick_add),
+            localized.getString(R.string.notif_payment_action_open_quick_add),
             contentIntent,
         )
             .setAuthenticationRequired(true)
@@ -164,7 +170,7 @@ class PaymentNotificationPresenter(context: Context) {
 
         val dismissAction = NotificationCompat.Action.Builder(
             0,
-            appContext.getString(R.string.notif_payment_action_dismiss),
+            localized.getString(R.string.notif_payment_action_dismiss),
             buildActionPendingIntent(
                 action = NotificationActionReceiver.ACTION_DISMISS,
                 paymentId = payment.id,
@@ -216,26 +222,27 @@ class PaymentNotificationPresenter(context: Context) {
         payment: PendingPayment,
         categoryName: String?,
         needsManualReview: Boolean,
+        localizedContext: Context = LocaleContext.of(appContext),
     ): PaymentNotificationCopy {
         val typeText = when (payment.predictedType) {
-            TransactionType.EXPENSE -> appContext.getString(R.string.type_expense)
-            TransactionType.INCOME -> appContext.getString(R.string.type_income)
-            TransactionType.TRANSFER -> appContext.getString(R.string.type_transfer)
+            TransactionType.EXPENSE -> localizedContext.getString(R.string.type_expense)
+            TransactionType.INCOME -> localizedContext.getString(R.string.type_income)
+            TransactionType.TRANSFER -> localizedContext.getString(R.string.type_transfer)
         }
         val formattedAmount = Money.formatWithCurrency(payment.amount, payment.currency)
         val flagPrefix = when {
-            payment.isSuspectedDuplicate -> appContext.getString(R.string.notif_payment_flag_duplicate)
-            payment.isCrossSourceMerged -> appContext.getString(R.string.notif_payment_flag_merged)
-            payment.isRefund -> appContext.getString(R.string.notif_payment_flag_refund)
+            payment.isSuspectedDuplicate -> localizedContext.getString(R.string.notif_payment_flag_duplicate)
+            payment.isCrossSourceMerged -> localizedContext.getString(R.string.notif_payment_flag_merged)
+            payment.isRefund -> localizedContext.getString(R.string.notif_payment_flag_refund)
             else -> null
         }
-        val channelLabel = PaymentChannelLabels.displayName(appContext, payment.channelKey)
+        val channelLabel = PaymentChannelLabels.displayName(localizedContext, payment.channelKey)
         val cleanedMerchant = payment.rawMerchant
             ?.let { MerchantNameNormalizer.clean(it) ?: it.trim().takeIf(String::isNotEmpty) }
 
         return composeNotificationCopy(
-            publicTitle = appContext.getString(R.string.notif_payment_public_title),
-            publicText = appContext.getString(R.string.notif_payment_public_text),
+            publicTitle = localizedContext.getString(R.string.notif_payment_public_title),
+            publicText = localizedContext.getString(R.string.notif_payment_public_text),
             typeText = typeText,
             formattedAmount = formattedAmount,
             flagPrefix = flagPrefix,
@@ -243,8 +250,8 @@ class PaymentNotificationPresenter(context: Context) {
             categoryName = categoryName?.trim()?.takeIf { it.isNotEmpty() },
             channelLabel = channelLabel,
             needsManualReview = needsManualReview,
-            needsManualReviewHint = appContext.getString(R.string.notif_payment_needs_review_text),
-            tapHint = appContext.getString(R.string.notif_payment_tap_to_edit),
+            needsManualReviewHint = localizedContext.getString(R.string.notif_payment_needs_review_text),
+            tapHint = localizedContext.getString(R.string.notif_payment_tap_to_edit),
         )
     }
 

@@ -65,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -129,6 +130,7 @@ class QuickAddActivity : ComponentActivity() {
 
     private lateinit var viewModel: QuickAddViewModel
     private val activePaymentId = mutableStateOf<String?>(null)
+    private val reloadNonce = mutableIntStateOf(0)
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -172,7 +174,8 @@ class QuickAddActivity : ComponentActivity() {
         setContent {
             val currentAppearance by appearance.collectAsStateWithLifecycle(initialValue = null)
             val currentPaymentId by activePaymentId
-            LaunchedEffect(currentPaymentId) {
+            val currentReloadNonce by reloadNonce
+            LaunchedEffect(currentPaymentId, currentReloadNonce) {
                 val id = currentPaymentId ?: return@LaunchedEffect
                 viewModel.load(id, forceReload = true)
             }
@@ -202,9 +205,7 @@ class QuickAddActivity : ComponentActivity() {
         }
         val paymentId = intent.getStringExtra(EXTRA_PAYMENT_ID)?.takeIf { it.isNotBlank() } ?: return
         activePaymentId.value = paymentId
-        if (::viewModel.isInitialized) {
-            viewModel.load(paymentId, forceReload = true)
-        }
+        reloadNonce.intValue += 1
     }
 
     override fun onResume() {

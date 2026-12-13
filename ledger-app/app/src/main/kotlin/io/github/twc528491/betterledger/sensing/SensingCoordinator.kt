@@ -37,6 +37,7 @@ import io.github.twc528491.betterledger.domain.sensing.ParsedPaymentEvent
 import io.github.twc528491.betterledger.domain.sensing.PaymentEventFlag
 import io.github.twc528491.betterledger.domain.sensing.PaymentEventMatcher
 import io.github.twc528491.betterledger.domain.sensing.PaymentMatchAction
+import io.github.twc528491.betterledger.domain.sensing.PaymentMatchDecision
 import io.github.twc528491.betterledger.domain.sensing.PaymentParseResult
 import io.github.twc528491.betterledger.domain.sensing.PaymentParser
 import io.github.twc528491.betterledger.domain.sensing.RawPaymentSignal
@@ -301,7 +302,8 @@ class SensingCoordinator(
             }
 
             val prediction = predictForEvent(parsed)
-            val flagNames = decision.flags.map { it.name }.toSet()
+            // 若原本判定为跨源合并但目标记录已确认/忽略无法再合并，则改为疑似重复警示并清空合并摘要，防止诱导二次记账。
+            val (flagNames, mergedSummary) = resolveUnmergedFlagsAndSummary(decision)
             val draft = PendingPaymentDraft(
                 ledgerId = prediction.targetLedgerId,
                 channelKey = parsed.channelKey,
@@ -316,7 +318,7 @@ class SensingCoordinator(
                 confidenceLevel = prediction.confidenceLevel.name,
                 flags = flagNames,
                 dedupFingerprint = parsed.dedupFingerprint,
-                mergedSourceSummary = decision.mergeSuggestion?.summary,
+                mergedSourceSummary = mergedSummary,
                 occurredAt = parsed.occurredAt,
             )
             val created = pendingPaymentRepository.add(draft).getOrThrow()
@@ -618,6 +620,22 @@ class SensingCoordinator(
     companion object {
         private const val IN_MEMORY_META_TTL_MS = 10L * 60L * 1000L
         private const val RECENT_TX_PREDICTION_LIMIT = 300
+
+        /**
+         * 当新建待确认记录（未合并到已有 `PENDING` 行）时计算最终 `flags` 与 `mergedSourceSummary`：
+         * 若原判定为 `MERGE_CROSS_SOURCE` 但目标记录已确认/忽略，将 `CROSS_SOURCE_MERGED` 降级为
+         * `SUSPECTED_DUPLICATE`（保留 `REFUND` 等其他标记）并清空 `mergedSourceSummary`，避免诱导二次记账。
+         */
+        internal fun resolveUnmergedFlagsAndSummary(
+            decision: PaymentMatchDecision,
+        ): Pair<Set<String>, String?> {
+            if (decision.action == PaymentMatchAction.MERGE_CROSS_SOURCE) {
+                val downgraded = (decision.flags - PaymentEventFlag.CROSS_SOURCE_MERGED +
+                    PaymentEventFlag.SUSPECTED_DUPLICATE).map { it.name }.toSet()
+                return downgraded to null
+            }
+            return decision.flags.map { it.name }.toSet() to decision.mergeSuggestion?.summary
+        }
     }
 }
 

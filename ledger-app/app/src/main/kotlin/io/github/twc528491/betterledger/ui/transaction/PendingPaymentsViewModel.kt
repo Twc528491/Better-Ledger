@@ -3,12 +3,12 @@ package io.github.twc528491.betterledger.ui.transaction
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.twc528491.betterledger.data.AppContainer
-import io.github.twc528491.betterledger.data.repository.toDomain
 import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class PendingPaymentListItem(
@@ -38,13 +38,13 @@ class PendingPaymentsViewModel(
         }
         viewModelScope.launch {
             container.pendingPaymentRepository.observePending().collectLatest { pendingList ->
-                val ledgersById = container.database.ledgerDao().getAll().associate { it.id to it.name }
-                val accountsById = container.database.accountDao().getAll().associate { it.id to it.name }
+                val ledgersById = container.ledgerRepository.ledgers.first().associate { it.id to it.name }
+                val accountsById = container.accountRepository.observeAll().first().associate { it.id to it.name }
                 val categoriesByLedger = pendingList
                     .map { it.ledgerId }
                     .distinct()
                     .associateWith { ledgerId ->
-                        container.database.categoryDao().getByLedger(ledgerId).map { it.toDomain() }
+                        container.categoryRepository.getByLedger(ledgerId)
                     }
 
                 val items = pendingList.map { payment ->
