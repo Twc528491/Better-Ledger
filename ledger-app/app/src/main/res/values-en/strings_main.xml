@@ -387,4 +387,7 @@
     </plurals>
     <string name="pending_category_unassigned">Category needed</string>
 
+    <string name="home_auto_off_banner_title">Notification access is on, but live bookkeeping is off</string>
+    <string name="home_auto_off_banner_subtitle">Tap to turn it on so payments can be detected</string>
+    <string name="home_auto_off_banner_dismiss">Dismiss</string>
 </resources>

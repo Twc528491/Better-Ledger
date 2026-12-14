@@ -125,6 +125,7 @@ internal object PaymentTextExtractor {
     private const val NUMBER_PATTERN = """(?:0|[1-9]\d{0,8}(?:,\d{3})*)(?:\.\d{1,2})?"""
     private const val CURRENCY_PREFIX_PATTERN =
         """(?:HK\$|US\$|NT\$|RMB|CNY|USD|HKD|EUR|JPY|GBP|TWD|人民币|港币|港元|美元|美金|欧元|日元|日圆|英镑|新台币|¥|￥|\$|€|£)"""
+    private const val MINUS_SIGN = """[-－−]"""
     private const val CURRENCY_SUFFIX_PATTERN =
         """(?:元|RMB|CNY|USD|HKD|EUR|JPY|GBP|TWD|美元|美金|港元|港币|欧元|日元|日圆|英镑|新台币)"""
 
@@ -152,11 +153,18 @@ internal object PaymentTextExtractor {
     )
 
     private val ACTION_AMOUNT_REGEX = Regex(
-        """(?i)(?:已支付|付款|支付|消费|支出|扣款|扣费|刷卡|收款|收入|入账|到账|退款|退回|提现|转账|转入|转出|还款|充值|交易|paid|payment\s+(?:of|successful)|charged|spent|refunded|received|withdrew|transferred)\s*(?:成功|至[^0-9¥￥$€£，,。\n]{1,12})?\s*(?:\([^)]{1,20}\)|（[^）]{1,20}）)?\s*($CURRENCY_PREFIX_PATTERN)?\s*($NUMBER_PATTERN)\s*($CURRENCY_SUFFIX_PATTERN)?(?![\d.])""",
+        """(?i)(?:已支付|付款|支付|消费|支出|扣款|扣费|刷卡|收款|收入|入账|到账|退款|退回|提现|转账|转入|转出|还款|充值|交易|paid|payment\s+(?:of|successful)|charged|spent|refunded|received|withdrew|transferred)\s*(?:成功|至[^0-9¥￥$€£，,。\n]{1,12})?\s*(?:\([^)]{1,20}\)|（[^）]{1,20}）)?\s*($CURRENCY_PREFIX_PATTERN)?\s*(?:$MINUS_SIGN)?\s*($NUMBER_PATTERN)\s*($CURRENCY_SUFFIX_PATTERN)?(?![\d.])""",
     )
 
     private val PREFIX_AMOUNT_REGEX = Regex(
-        """(?i)($CURRENCY_PREFIX_PATTERN)\s*($NUMBER_PATTERN)\s*($CURRENCY_SUFFIX_PATTERN)?(?![\d.])""",
+        """(?i)($CURRENCY_PREFIX_PATTERN)\s*(?:$MINUS_SIGN)?\s*($NUMBER_PATTERN)\s*($CURRENCY_SUFFIX_PATTERN)?(?![\d.])""",
+    )
+
+    /**
+     * 币种符号后紧跟负号的金额（农行短信「完成支付宝交易人民币-19.80」）：表示资金流出。
+     */
+    private val NEGATIVE_AMOUNT_REGEX = Regex(
+        """(?i)(?:$CURRENCY_PREFIX_PATTERN)\s*$MINUS_SIGN\s*$NUMBER_PATTERN(?![\d.])""",
     )
 
     private val SUFFIX_AMOUNT_REGEX = Regex(
@@ -204,7 +212,7 @@ internal object PaymentTextExtractor {
     )
 
     private val INCOME_KEYWORD_REGEX = Regex(
-        """(?i)(?:收款|收到|收入|入账|到账|存入|贷记|代发工资|工资|薪资|奖金|报销|结息|分红|红包到账|\breceived\b|\bcredited\b|\bdeposit(?:ed)?\b|\bsalary\b)""",
+        """(?i)(?:收款|收到|收入|入账|到账|存入|转存|贷记|代发工资|工资|薪资|奖金|报销|结息|分红|红包到账|\breceived\b|\bcredited\b|\bdeposit(?:ed)?\b|\bsalary\b)""",
     )
 
     private val EXPENSE_KEYWORD_REGEX = Regex(
@@ -219,8 +227,18 @@ internal object PaymentTextExtractor {
     )
 
     private val LABELED_MERCHANT_REGEX = Regex(
-        """(?:收款方|收款商户|交易商户|消费商户|特约商户|商户名称|商户|商家|对方商户|交易对方|商品说明|付款给)\s*[:：]?\s*([^\n，,。；;]+)""",
+        // 裸「商户 / 商家」只在前面不是汉字或字母数字时当作标签，避免把「美团平台商户有一笔…」「某商户B】…」中的名称尾巴当标签。
+        """(?:收款方|收款商户|交易商户|消费商户|特约商户|商户名称|(?<![\u4e00-\u9fa5A-Za-z0-9])(?:商户|商家)|对方商户|交易对方|商品说明|付款给)\s*[:：]?\s*([^\n，,。；;]+)""",
     )
+
+    /** 「您在财付通-美团平台商户有一笔42.10人民币的消费」「你在某某公司有一笔2.98元的免密支付」。 */
+    private val INLINE_HAVE_ONE_MERCHANT_REGEX = Regex(
+        """(?:在|于)\s*([^\n，,。；;¥￥$€£\d【】]{2,40}?)\s*有一笔""",
+    )
+
+    /** 「在【支付宝-支付宝-消费-某商户B】发生快捷支付扣款」：方括号内以 - 分段，剔除支付通道泛称后剩余部分才是商户。 */
+    private val BRACKET_MERCHANT_REGEX = Regex("""(?:在|于)\s*【([^】]{2,60})】""")
+    private val BRACKET_SEGMENT_SPLIT_REGEX = Regex("""[-—–]""")
 
     private val INLINE_TO_MERCHANT_REGEX = Regex(
         """(?:您已向|您向|向)\s*([^\n，,。；;¥￥$€£元\d]{2,32}?)\s*(?:成功)?(?:扫码付款|快捷支付|付款|支付|消费)""",
@@ -399,9 +417,16 @@ internal object PaymentTextExtractor {
             return ExtractedClassification(type = TransactionType.TRANSFER, isRefund = false)
         }
 
-        // 3. 微信收款助手专属收入信号
+        // 3a. 币种后带负号（「人民币-19.80」）是银行短信常见的资金流出写法
+        if (NEGATIVE_AMOUNT_REGEX.containsMatchIn(fullText)) {
+            return ExtractedClassification(type = TransactionType.EXPENSE, isRefund = false)
+        }
+
+        // 3b. 微信收款助手 / 收款商业版专属收入信号
         val titleTrimmed = signal.title?.trim().orEmpty()
-        if (category == NotificationSourceCategory.WECHAT && titleTrimmed == "微信收款助手") {
+        if (category == NotificationSourceCategory.WECHAT &&
+            (titleTrimmed == "微信收款助手" || titleTrimmed == "微信收款商业版")
+        ) {
             return ExtractedClassification(type = TransactionType.INCOME, isRefund = false)
         }
 
@@ -499,10 +524,24 @@ internal object PaymentTextExtractor {
             return Triple(null, null, null)
         }
 
+        // 方括号包裹的交易描述是权威来源：只剩支付通道泛称时直接视为无商户，不再回退到其他宽松规则。
+        BRACKET_MERCHANT_REGEX.find(text)?.let { match ->
+            val merchantPart = match.groupValues[1]
+                .split(BRACKET_SEGMENT_SPLIT_REGEX)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && MerchantNameNormalizer.clean(it) != null }
+                .joinToString("-")
+            if (merchantPart.isEmpty()) return Triple(null, null, null)
+            val cleaned = MerchantNameNormalizer.clean(merchantPart) ?: return Triple(null, null, null)
+            val key = MerchantNameNormalizer.patternKey(cleaned) ?: return Triple(null, null, null)
+            return Triple(merchantPart, cleaned, key)
+        }
+
         val candidates = buildList {
             LABELED_MERCHANT_REGEX.find(text)?.let { add(it.groupValues[1]) }
             INLINE_TO_MERCHANT_REGEX.find(text)?.let { add(it.groupValues[1]) }
             INLINE_AT_MERCHANT_REGEX.find(text)?.let { add(it.groupValues[1]) }
+            INLINE_HAVE_ONE_MERCHANT_REGEX.find(text)?.let { add(it.groupValues[1]) }
             PAREN_MERCHANT_AFTER_ACTION_REGEX.find(text)?.let { add(it.groupValues[1]) }
             ENGLISH_MERCHANT_REGEX.find(text)?.let { match ->
                 val raw = match.groupValues[1].trim()
@@ -514,6 +553,7 @@ internal object PaymentTextExtractor {
         }
 
         for (candidate in candidates) {
+            if (candidate.contains('【') || candidate.contains('】')) continue
             var trimmedRaw = MERCHANT_TAIL_CUT_REGEX.replace(candidate, "").trim()
                 .trimEnd('，', ',', '。', '；', ';', '：', ':')
                 .trim()

@@ -35,6 +35,7 @@ object SamplePrefilter {
         "微信服务通知",
         "服务通知",
         "微信支付商家助手",
+        "微信收款商业版",
         "wechat pay",
     )
 
@@ -43,6 +44,7 @@ object SamplePrefilter {
         "微信支付凭证",
         "微信支付通知",
         "微信收款助手",
+        "微信收款商业版",
         "微信服务通知",
         "服务通知",
         "wechat pay",
@@ -103,6 +105,10 @@ object SamplePrefilter {
         "@所有人",
     )
 
+    /**
+     * 明确的非动账通知：无论正文里是否出现金额都一律拒绝（登录与账户安全、物流、账单报告与还款提醒、
+     * 额度调整，以及扣款失败 / 余额不足等未成交的动账失败通知）。
+     */
     private val NON_TRANSACTION_NOTICE_KEYWORDS: List<String> = listOf(
         "登录提醒",
         "异地登录",
@@ -122,6 +128,19 @@ object SamplePrefilter {
         "到期提醒",
         "额度调整",
         "借款额度",
+        "扣款失败",
+        "支付失败",
+        "付款失败",
+        "交易失败",
+        "转账失败",
+        "余额不足",
+    )
+
+    /**
+     * 营销 / 领取类用语：支付宝等的真实动账通知常带「点击领取 N 个积分」之类的尾巴，因此这些词
+     * 只有在通知里 **没有明确的动账结构**（见 [hasExplicitTransactionStructure]）时才判定为非动账通知。
+     */
+    private val MARKETING_NOTICE_KEYWORDS: List<String> = listOf(
         "免费领",
         "立即领取",
         "点击领取",
@@ -132,12 +151,33 @@ object SamplePrefilter {
         "抽奖",
         "中奖",
         "邀请好友",
-        "扣款失败",
-        "支付失败",
-        "付款失败",
-        "交易失败",
-        "转账失败",
-        "余额不足",
+    )
+
+    private const val AMOUNT_NUMBER = """(?:0|[1-9]\d{0,8}(?:,\d{3})*)(?:\.\d{1,2})?"""
+    private const val AMOUNT_WITH_UNIT =
+        """(?:(?:¥|￥|\$|RMB|CNY|人民币)\s*$AMOUNT_NUMBER|$AMOUNT_NUMBER\s*(?:元|RMB|CNY|人民币)|\d{1,9}\.\d{2})"""
+    private const val TRANSACTION_ACTION_WORDS = """(?:支出|收入|入账|到账|扣款|付款|支付|消费|退款|转账|交易)"""
+
+    /**
+     * 「你有一笔 52.00 元的支出」「有一笔 2.98 元的免密/自动扣款支付」「有一笔 42.10 人民币的消费已成功」：
+     * 金额与动账动词在同一分句内紧邻出现，是交易已发生的明确陈述。
+     */
+    private val HAS_ONE_TRANSACTION_REGEX = Regex(
+        """有一笔\s*$AMOUNT_WITH_UNIT[^，,。；;\n]{0,12}?$TRANSACTION_ACTION_WORDS""",
+    )
+
+    /**
+     * 「已支付¥22.00」「付款成功￥3.00」「成功收款1.00元」：完成态用语后紧跟金额（中间不允许夹杂其他词，
+     * 避免把「支付成功后领取 10 元红包」之类的营销文案当作动账）。
+     */
+    private val COMPLETED_TRANSACTION_REGEX = Regex(
+        """(?:已支付|已扣费|已扣款|已收款|已到账|已入账|已退款|付款成功|支付成功|收款成功|消费成功|扣款成功|成功收款)\s*[:：]?\s*$AMOUNT_WITH_UNIT""",
+    )
+
+    private val WECHAT_GENERIC_TITLES: Set<String> = setOf("微信", "wechat")
+
+    private val WECHAT_OFFICIAL_SENDER_PREFIX_REGEX = Regex(
+        """^(?:[\[［]\d+条(?:消息)?[\]］]\s*)?(?:微信支付|微信收款助手|微信收款商业版)\s*[:：]""",
     )
 
     /**
@@ -269,8 +309,9 @@ object SamplePrefilter {
             return PrefilterDecision(false, category, PrefilterRejectionReason.EMPTY_CONTENT)
         }
 
-        // 条件 1：支付相关来源（严格匹配官方支付通知标题，拒绝「微信支付(5)」「微信支付群」等）
-        if (!isWeChatPaymentSource(title, subText)) {
+        // 条件 1：支付相关来源（严格匹配官方支付通知标题，拒绝「微信支付(5)」「微信支付群」等）；
+        // 消息合并 / 折叠时系统会把标题显示成「微信」，此时要求正文以官方发送者「微信支付:」开头。
+        if (!isWeChatPaymentSource(title, subText) && !isWeChatGenericTitleWithOfficialSender(title, body)) {
             return PrefilterDecision(false, category, PrefilterRejectionReason.WECHAT_NON_PAYMENT_SOURCE)
         }
 
@@ -319,6 +360,17 @@ object SamplePrefilter {
         return normalizedTitle in WECHAT_PAYMENT_TITLES || normalizedSubText in WECHAT_PAYMENT_TITLES
     }
 
+    /**
+     * 标题为泛称「微信」（折叠 / 合并通知）时，只有正文首行以官方发送者（微信支付 / 微信收款助手 / 微信收款商业版）
+     * 加冒号开头才视为支付通知；仍会继续经过聊天形态与金额 / 动账关键词校验。
+     * 残余风险：昵称恰好叫「微信」的联系人若发送同样格式的文字，会进入待确认收件箱，但永远不会被自动记账。
+     */
+    internal fun isWeChatGenericTitleWithOfficialSender(title: String, body: String): Boolean {
+        if (title.trim().lowercase() !in WECHAT_GENERIC_TITLES) return false
+        val firstLine = body.lineSequence().firstOrNull()?.trim().orEmpty()
+        return WECHAT_OFFICIAL_SENDER_PREFIX_REGEX.containsMatchIn(firstLine)
+    }
+
     internal fun isWeChatChatPattern(body: String): Boolean {
         if (WECHAT_CHAT_NOISE_MARKERS.any { body.contains(it) }) {
             return true
@@ -349,7 +401,14 @@ object SamplePrefilter {
             VERIFICATION_CODE_REGEX_EN.containsMatchIn(text)
 
     internal fun containsNonTransactionNotice(text: String): Boolean =
-        NON_TRANSACTION_NOTICE_KEYWORDS.any { text.contains(it) }
+        NON_TRANSACTION_NOTICE_KEYWORDS.any { text.contains(it) } ||
+            (MARKETING_NOTICE_KEYWORDS.any { text.contains(it) } && !hasExplicitTransactionStructure(text))
+
+    /**
+     * 是否含有明确的动账陈述（金额紧邻动账动词或完成态用语）。纯营销文案（「点击领取 10 元红包」）不满足。
+     */
+    internal fun hasExplicitTransactionStructure(text: String): Boolean =
+        HAS_ONE_TRANSACTION_REGEX.containsMatchIn(text) || COMPLETED_TRANSACTION_REGEX.containsMatchIn(text)
 
     internal fun hasAmountFeature(text: String): Boolean =
         CURRENCY_PREFIX_AMOUNT_REGEX.containsMatchIn(text) ||

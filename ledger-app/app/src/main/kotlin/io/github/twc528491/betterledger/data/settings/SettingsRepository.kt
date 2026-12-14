@@ -42,6 +42,7 @@ class SettingsRepository(private val context: Context) {
         val IGNORED_UPDATE_VERSION_CODE = intPreferencesKey("ignored_update_version_code")
         val AUTO_BOOKKEEPING_ENABLED = booleanPreferencesKey("auto_bookkeeping_enabled")
         val NOTIFICATION_SAMPLING_ENABLED = booleanPreferencesKey("notification_sampling_enabled")
+        val AUTO_BOOKKEEPING_HINT_DISMISSED = booleanPreferencesKey("auto_bookkeeping_hint_dismissed")
     }
 
     val currentLedgerId: Flow<String?> =
@@ -103,6 +104,10 @@ class SettingsRepository(private val context: Context) {
     /** 本机通知采样模式开关（默认关闭；正式模式下绝不落盘原始通知文本）。 */
     val notificationSamplingEnabled: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.NOTIFICATION_SAMPLING_ENABLED] ?: false }
+
+    /** 首页「已授权通知使用权但实时记账未开启」提示卡片是否被用户点掉（默认显示）。 */
+    val autoBookkeepingHintDismissed: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.AUTO_BOOKKEEPING_HINT_DISMISSED] ?: false }
 
     suspend fun setCurrentLedgerId(id: String?) {
         context.dataStore.edit { if (id == null) it.remove(Keys.CURRENT_LEDGER_ID) else it[Keys.CURRENT_LEDGER_ID] = id }
@@ -167,5 +172,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setNotificationSamplingEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.NOTIFICATION_SAMPLING_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoBookkeepingHintDismissed(dismissed: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_BOOKKEEPING_HINT_DISMISSED] = dismissed }
     }
 }

@@ -72,8 +72,8 @@ android {
         applicationId = "io.github.twc528491.betterledger"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.7.0-beta.2"
+        versionCode = 20
+        versionName = "0.7.0-beta.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

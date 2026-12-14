@@ -30,14 +30,17 @@ data class SignalProcessResult(
  *
  * 隐私与安全红线：
  * 1. 入口第一时间校验 [NotificationWhitelist]，非白名单包名立即丢弃；
- * 2. 采样模式默认关闭；正式模式下绝不落盘原始通知文本、绝不打印包含通知内容的日志；
- * 3. 开启采样模式时经 [SamplePrefilter] 动账三重预过滤后才写入 [SampleCollector]。
+ * 2. 通过 [SamplePrefilter] 动账三重预过滤的通知 **一律** 交给 [onFormalSignal] 做正式识别，
+ *    与采样模式开关无关（采样只是额外保存一份脱敏样本，不再阻断识别）；
+ * 3. 采样模式默认关闭；关闭时绝不落盘原始通知文本、绝不打印包含通知内容的日志；
+ * 4. [diagnostics] 只记录次数、来源大类与拒绝原因枚举，绝不记录通知内容。
  */
 class PaymentNotificationPipeline(
     private val isSamplingModeEnabled: () -> Boolean,
     private val sampleCollector: SampleCollector,
     private val prefilter: SamplePrefilter = SamplePrefilter,
     private val onFormalSignal: ((RawPaymentSignal, NotificationSourceCategory) -> Unit)? = null,
+    private val diagnostics: SensingDiagnostics? = null,
 ) {
     fun processSignal(signal: RawPaymentSignal): SignalProcessResult {
         if (!NotificationWhitelist.isWhitelisted(signal.packageName)) {
@@ -51,19 +54,22 @@ class PaymentNotificationPipeline(
             )
         }
 
+        diagnostics?.recordReceived(NotificationWhitelist.classify(signal.packageName))
+
         val samplingEnabled = isSamplingModeEnabled()
         val decision = prefilter.evaluate(signal)
         if (!decision.accepted || decision.category == null) {
+            decision.rejectionReason?.let { diagnostics?.recordPrefilterRejected(it) }
             return SignalProcessResult(
                 decision = decision,
                 samplingModeEnabled = samplingEnabled,
             )
         }
 
+        // 正式识别：无论采样开关如何都照常进行。严禁落盘原始通知文本，严禁输出原始通知日志。
+        onFormalSignal?.invoke(signal, decision.category)
+
         if (!samplingEnabled) {
-            // 正式模式：严禁落盘原始通知文本，严禁输出原始通知日志。
-            // 阶段 3 将在此通过 onFormalSignal 接入实时解析与预测引擎。
-            onFormalSignal?.invoke(signal, decision.category)
             return SignalProcessResult(
                 decision = decision,
                 samplingModeEnabled = false,
@@ -71,6 +77,7 @@ class PaymentNotificationPipeline(
             )
         }
 
+        // 诊断采样：额外保存一份脱敏样本；写盘失败只影响采样，不影响上面已经交出的正式识别。
         val recorded = sampleCollector.record(signal, decision.category)
         return SignalProcessResult(
             decision = decision,
@@ -89,6 +96,7 @@ class PaymentNotificationPipeline(
 class PaymentNotificationListenerService : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val diagnostics: SensingDiagnostics get() = SensingDiagnostics.shared
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val statusBarNotification = sbn ?: return
@@ -97,14 +105,29 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         val packageName = statusBarNotification.packageName
         if (!NotificationWhitelist.isWhitelisted(packageName)) return
 
-        // 跳过常驻通知（如音乐播放、后台运行提示等）。
-        if (statusBarNotification.isOngoing) return
+        // 跳过常驻通知（如音乐播放、后台运行提示等），但计入诊断，方便发现「通知被标成常驻」的机型。
+        if (statusBarNotification.isOngoing) {
+            diagnostics.recordReceived(NotificationWhitelist.classify(packageName))
+            diagnostics.recordOngoingSkipped()
+            return
+        }
 
         val signal = extractSignal(statusBarNotification)
         serviceScope.launch {
-            // 兜底捕获 I/O（如磁盘满）等异常，避免监听服务崩溃，且绝不输出原始通知日志。
-            runCatching { processSignal(signal) }
+            // 兜底捕获 I/O（如磁盘满）等异常，避免监听服务崩溃，且绝不输出原始通知日志；
+            // 异常只以类名计入诊断，方便在「自动记账」页看到处理是否出错。
+            diagnostics.guard { processSignal(signal) }
         }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        diagnostics.onListenerConnected()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        diagnostics.onListenerDisconnected()
     }
 
     /**
@@ -174,6 +197,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 isSamplingModeEnabled = samplingModeProvider,
                 sampleCollector = collector,
                 onFormalSignal = formalSignalHandler,
+                diagnostics = SensingDiagnostics.shared,
             )
             return pipeline.processSignal(signal)
         }

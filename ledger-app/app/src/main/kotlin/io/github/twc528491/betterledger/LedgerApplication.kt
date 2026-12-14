@@ -28,6 +28,8 @@ class LedgerApplication : Application() {
         super.onCreate()
         AppStrings.init(this)
         container = AppContainer(this)
+        // 已授权通知使用权却没连上监听服务时（系统清理后台后常见），启动后主动请求系统重新绑定。
+        container.sensingCoordinator.scheduleStartupRebindCheck()
         applicationScope.launch {
             RecurringChargeScheduler.ensurePeriodic(this@LedgerApplication)
             if (container.settings.autoBackupEnabled.first()) BackupScheduler.ensureScheduled(this@LedgerApplication)

@@ -2,6 +2,7 @@ package io.github.twc528491.betterledger.ui.settings
 
 import android.Manifest
 import android.os.Build
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -20,12 +21,17 @@ import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,8 +63,10 @@ import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.navigation.Routes
+import io.github.twc528491.betterledger.sensing.SensingDiagnosticsSnapshot
 import io.github.twc528491.betterledger.sensing.SensingDebugBridge
 import io.github.twc528491.betterledger.sensing.SensingPermissions
+import io.github.twc528491.betterledger.sensing.SensingSetupIssue
 import io.github.twc528491.betterledger.ui.common.LedgerCard
 import io.github.twc528491.betterledger.ui.common.LedgerGroup
 import io.github.twc528491.betterledger.ui.common.LedgerIconTile
@@ -71,9 +79,12 @@ import kotlinx.coroutines.launch
 
 /**
  * 自动记账与支付感应设置页：
- * - Android 13+ 侧载「允许受限制的设置」分步引导 + 一键跳转应用信息页；
- * - 通知使用权、通知发送权与电池无限制状态实时检测与跳转；
- * - 本机通知采样模式开关（默认关闭）与脱敏样本管理入口；
+ * - 实时记账开关，开关旁直接显示监听服务是否真的连上系统、最近一次收到支付类通知的时间；
+ * - 已授权却没连上时自动请求系统重新绑定，仍然不行则提示「关闭再开启通知使用权」并给出跳转；
+ * - Android 13+ 侧载「允许受限制的设置」分步引导、通知使用权 / 通知发送权 / 电池无限制状态检测；
+ * - 小米 / Redmi / POCO（MIUI、HyperOS）额外的自启动与省电策略引导；
+ * - 今日处理计数（只含次数与原因分类，绝不含通知内容），用于排查「识别不到」；
+ * - 开发者诊断：脱敏通知格式样本收集（不影响实时记账）；
  * - 仅 Debug 构建通过 [SensingDebugBridge] 挂载伪造通知注入调试面板。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,23 +96,27 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
     val snackbarHostState = remember { SnackbarHostState() }
     val hapticLight = rememberHapticLight()
     val hapticNavigation = rememberHapticNavigation()
+    val coordinator = container.sensingCoordinator
 
-    val autoBookkeepingEnabled by container.sensingCoordinator.autoBookkeepingEnabled
+    val autoBookkeepingEnabled by coordinator.autoBookkeepingEnabled
         .collectAsStateWithLifecycle(initialValue = false)
-    val samplingEnabled by container.sensingCoordinator.notificationSamplingEnabled
+    val samplingEnabled by coordinator.notificationSamplingEnabled
         .collectAsStateWithLifecycle(initialValue = false)
-    val pendingPaymentCount by container.sensingCoordinator.pendingPaymentCount
+    val pendingPaymentCount by coordinator.pendingPaymentCount
         .collectAsStateWithLifecycle(initialValue = 0)
-    val samples by container.sensingCoordinator.samples.collectAsStateWithLifecycle()
+    val samples by coordinator.samples.collectAsStateWithLifecycle()
+    val diagnostics by coordinator.diagnostics.snapshot.collectAsStateWithLifecycle()
 
-    var permissionStatus by remember { mutableStateOf(container.sensingCoordinator.checkPermissionStatus()) }
+    var permissionStatus by remember { mutableStateOf(coordinator.checkPermissionStatus()) }
     var askedPostNotificationOnce by remember { mutableStateOf(false) }
 
-    // 从系统设置返回时立即刷新权限状态，并在后台 IO 线程刷新过期样本。
+    // 进入页面 / 从系统设置返回时：刷新权限状态与跨天计数，已授权却没连上则请求系统重新绑定，并在后台刷新过期样本。
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                permissionStatus = container.sensingCoordinator.checkPermissionStatus()
+                permissionStatus = coordinator.checkPermissionStatus()
+                coordinator.diagnostics.refresh()
+                coordinator.requestListenerRebindIfNeeded()
                 scope.launch(Dispatchers.IO) {
                     container.sampleCollector.listSamples()
                 }
@@ -114,7 +129,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
     val postNotificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        permissionStatus = container.sensingCoordinator.checkPermissionStatus()
+        permissionStatus = coordinator.checkPermissionStatus()
         if (!granted && askedPostNotificationOnce) {
             if (!SensingPermissions.openAppNotificationSettings(context)) {
                 scope.launch {
@@ -136,6 +151,41 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                 )
             }
         }
+    }
+
+    fun grantPostNotifications() {
+        hapticNavigation()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !permissionStatus.hasPostNotificationsPermission
+        ) {
+            postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openSettingsWithFeedback { SensingPermissions.openAppNotificationSettings(context) }
+        }
+    }
+
+    fun reconnectListener() {
+        hapticLight()
+        val requested = coordinator.requestListenerRebindIfNeeded(force = true)
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                context.getString(
+                    if (requested) {
+                        R.string.set_auto_bookkeeping_reconnect_requested
+                    } else {
+                        R.string.set_auto_bookkeeping_reconnect_skipped
+                    },
+                ),
+            )
+        }
+    }
+
+    val setupIssues = SensingPermissions.setupIssues(permissionStatus, diagnostics.isConnected)
+    // 开关打开时列出全部问题；开关关着时只提示「已授权却没连上」这一条（它会让之后开启也收不到通知）。
+    val visibleIssues = if (autoBookkeepingEnabled) {
+        setupIssues
+    } else {
+        setupIssues.filter { it == SensingSetupIssue.LISTENER_NOT_CONNECTED }
     }
 
     Scaffold(
@@ -169,7 +219,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
             ),
             verticalArrangement = Arrangement.spacedBy(LedgerSpacing.lg),
         ) {
-            // 0. 实时自动记账总开关与待确认收件箱入口
+            // 0. 实时自动记账总开关、监听服务状态与待确认收件箱入口
             item {
                 LedgerGroup(title = stringResource(R.string.set_auto_bookkeeping_group_realtime)) {
                     LedgerListRow(
@@ -182,11 +232,55 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                                 onCheckedChange = { enabled ->
                                     hapticLight()
                                     scope.launch {
-                                        container.sensingCoordinator.setAutoBookkeepingEnabled(enabled)
+                                        coordinator.setAutoBookkeepingEnabled(enabled)
+                                        if (enabled) {
+                                            // 打开时做前置检查：权限与服务连接有问题就在本页提示，并顺手请求系统重新绑定。
+                                            val status = coordinator.checkPermissionStatus()
+                                            permissionStatus = status
+                                            coordinator.requestListenerRebindIfNeeded(force = true)
+                                            val issues = SensingPermissions.setupIssues(
+                                                status,
+                                                coordinator.isListenerConnected(),
+                                            )
+                                            if (issues.isNotEmpty()) {
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(
+                                                        R.string.set_auto_bookkeeping_enabled_with_issues,
+                                                        context.getString(setupIssueShortLabel(issues.first())),
+                                                    ),
+                                                )
+                                            }
+                                        }
                                     }
                                 },
                             )
                         },
+                    )
+                    LedgerListRow(
+                        title = stringResource(R.string.set_auto_bookkeeping_listener_title),
+                        subtitle = stringResource(
+                            when {
+                                !permissionStatus.hasNotificationListenerAccess ->
+                                    R.string.set_auto_bookkeeping_listener_subtitle_no_access
+                                diagnostics.isConnected ->
+                                    R.string.set_auto_bookkeeping_listener_subtitle_connected
+                                else -> R.string.set_auto_bookkeeping_listener_subtitle_disconnected
+                            },
+                        ),
+                        leading = { LedgerIconTile(Icons.Outlined.Sensors) },
+                        trailing = {
+                            PermissionStatusBadge(
+                                granted = diagnostics.isConnected,
+                                grantedText = stringResource(R.string.set_auto_bookkeeping_status_connected),
+                                missingText = stringResource(R.string.set_auto_bookkeeping_status_not_connected),
+                            )
+                        },
+                    )
+                    LedgerListRow(
+                        title = stringResource(R.string.set_auto_bookkeeping_last_received_title),
+                        subtitle = stringResource(R.string.set_auto_bookkeeping_last_received_subtitle),
+                        leading = { LedgerIconTile(Icons.Outlined.Update) },
+                        value = lastReceivedText(context, diagnostics),
                     )
                     LedgerListRow(
                         title = stringResource(R.string.set_auto_bookkeeping_pending_entry_title),
@@ -199,6 +293,70 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                             navController.navigate(Routes.PENDING_PAYMENTS)
                         },
                     )
+                }
+            }
+
+            // 0b. 实时记账暂时无法工作时的问题清单与一键处理
+            if (visibleIssues.isNotEmpty()) {
+                item {
+                    LedgerCard(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            Text(
+                                text = stringResource(R.string.set_auto_bookkeeping_issue_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                        visibleIssues.forEach { issue ->
+                            Text(
+                                text = stringResource(setupIssueDetailLabel(issue)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            when (issue) {
+                                SensingSetupIssue.LISTENER_ACCESS_MISSING -> FilledTonalButton(
+                                    onClick = {
+                                        openSettingsWithFeedback {
+                                            SensingPermissions.openNotificationListenerSettings(context)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(stringResource(R.string.set_auto_bookkeeping_action_open_listener_settings)) }
+
+                                SensingSetupIssue.LISTENER_NOT_CONNECTED -> Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { reconnectListener() },
+                                        modifier = Modifier.weight(1f),
+                                    ) { Text(stringResource(R.string.set_auto_bookkeeping_action_reconnect)) }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            openSettingsWithFeedback {
+                                                SensingPermissions.openNotificationListenerSettings(context)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    ) { Text(stringResource(R.string.set_auto_bookkeeping_action_open_listener_settings)) }
+                                }
+
+                                SensingSetupIssue.POST_NOTIFICATIONS_MISSING -> FilledTonalButton(
+                                    onClick = { grantPostNotifications() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(stringResource(R.string.set_auto_bookkeeping_action_grant_post)) }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -277,18 +435,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                             )
                         },
                         showChevron = true,
-                        onClick = {
-                            hapticNavigation()
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                !permissionStatus.hasPostNotificationsPermission
-                            ) {
-                                postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                openSettingsWithFeedback {
-                                    SensingPermissions.openAppNotificationSettings(context)
-                                }
-                            }
-                        },
+                        onClick = { grantPostNotifications() },
                     )
                     LedgerListRow(
                         title = stringResource(R.string.set_auto_bookkeeping_perm_battery_title),
@@ -308,10 +455,56 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                             }
                         },
                     )
+                    // 小米系（小米 / 红米 / POCO）：系统会在清理后台时断开通知监听，需要自启动
+                    if (SensingPermissions.isXiaomiFamilyDevice()) {
+                        LedgerListRow(
+                            title = stringResource(R.string.set_auto_bookkeeping_perm_autostart_title),
+                            subtitle = stringResource(R.string.set_auto_bookkeeping_perm_autostart_subtitle),
+                            leading = { LedgerIconTile(Icons.Outlined.PowerSettingsNew) },
+                            showChevron = true,
+                            onClick = {
+                                openSettingsWithFeedback {
+                                    SensingPermissions.openXiaomiAutostartSettings(context)
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
-            // 3. 采样模式开关（默认关闭）与脱敏样本管理入口
+            // 2b. 识别不到付款时的自查清单
+            item {
+                LedgerCard {
+                    Text(
+                        text = stringResource(R.string.set_auto_bookkeeping_tips_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.set_auto_bookkeeping_tips_wechat),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.set_auto_bookkeeping_tips_battery),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (SensingPermissions.isXiaomiFamilyDevice()) {
+                        Text(
+                            text = stringResource(R.string.set_auto_bookkeeping_tips_xiaomi),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+
+            // 3. 今日处理情况（只含次数与原因分类）
+            item {
+                LedgerGroup(title = stringResource(R.string.set_auto_bookkeeping_group_diag_today)) {
+                    DiagnosticsSummary(diagnostics = diagnostics)
+                }
+            }
+
+            // 4. 开发者诊断：脱敏样本收集（不影响实时记账）
             item {
                 LedgerGroup(title = stringResource(R.string.set_auto_bookkeeping_group_sampling)) {
                     LedgerListRow(
@@ -324,7 +517,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                                 onCheckedChange = { enabled ->
                                     hapticLight()
                                     scope.launch {
-                                        container.sensingCoordinator.setNotificationSamplingEnabled(enabled)
+                                        coordinator.setNotificationSamplingEnabled(enabled)
                                     }
                                 },
                             )
@@ -344,7 +537,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                 }
             }
 
-            // 4. 本地隐私说明
+            // 5. 本地隐私说明
             item {
                 Text(
                     text = stringResource(R.string.set_auto_bookkeeping_privacy_note),
@@ -354,7 +547,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                 )
             }
 
-            // 5. 仅 Debug 构建可见的伪造通知调试注入入口（Release 为空实现）
+            // 6. 仅 Debug 构建可见的伪造通知调试注入入口（Release 为空实现）
             if (SensingDebugBridge.isSupported) {
                 item {
                     SensingDebugBridge.DebugInjectionSection(
@@ -372,6 +565,90 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                 }
             }
         }
+    }
+}
+
+/** 「最近收到支付类通知」行右侧的值：今天只显示时间，更早显示日期与时间，并附来源大类。 */
+private fun lastReceivedText(context: android.content.Context, diagnostics: SensingDiagnosticsSnapshot): String {
+    val at = diagnostics.lastReceivedAt ?: return context.getString(R.string.set_auto_bookkeeping_last_received_none)
+    val flags = if (DateUtils.isToday(at)) {
+        DateUtils.FORMAT_SHOW_TIME
+    } else {
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
+    }
+    val time = DateUtils.formatDateTime(context, at, flags)
+    val source = diagnostics.lastReceivedCategory?.let { context.getString(sourceCategoryLabel(it)) }
+    return if (source == null) time else context.getString(R.string.set_auto_bookkeeping_last_received_value, time, source)
+}
+
+@Composable
+private fun DiagnosticsSummary(diagnostics: SensingDiagnosticsSnapshot) {
+    val today = diagnostics.today
+    val context = LocalContext.current
+    val sinceText = DateUtils.formatDateTime(context, diagnostics.processStartedAt, DateUtils.FORMAT_SHOW_TIME)
+    LedgerCard {
+        DiagnosticLine(R.string.set_auto_bookkeeping_diag_received, today.received)
+        if (today.skippedOngoing > 0) {
+            DiagnosticLine(R.string.set_auto_bookkeeping_diag_skipped_ongoing, today.skippedOngoing, indent = true)
+        }
+        DiagnosticLine(R.string.set_auto_bookkeeping_diag_prefilter_rejected, today.prefilterRejectedTotal)
+        today.prefilterRejected.entries.sortedByDescending { it.value }.forEach { (reason, count) ->
+            DiagnosticLine(prefilterReasonLabel(reason), count, indent = true)
+        }
+        if (today.droppedAutoBookkeepingOff > 0) {
+            DiagnosticLine(R.string.set_auto_bookkeeping_diag_dropped_off, today.droppedAutoBookkeepingOff)
+        }
+        DiagnosticLine(R.string.set_auto_bookkeeping_diag_parse_ignored, today.parseIgnoredTotal)
+        today.parseIgnored.entries.sortedByDescending { it.value }.forEach { (reason, count) ->
+            DiagnosticLine(parseIgnoreReasonLabel(reason), count, indent = true)
+        }
+        if (today.duplicateIgnored > 0) {
+            DiagnosticLine(R.string.set_auto_bookkeeping_diag_duplicate, today.duplicateIgnored)
+        }
+        DiagnosticLine(R.string.set_auto_bookkeeping_diag_recognized, today.recognized, emphasize = true)
+        DiagnosticLine(R.string.set_auto_bookkeeping_diag_errors, today.errors)
+        today.lastErrorClass?.let { errorClass ->
+            Text(
+                text = stringResource(R.string.set_auto_bookkeeping_diag_last_error, errorClass),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = LedgerSpacing.sm),
+            )
+        }
+        Text(
+            text = stringResource(R.string.set_auto_bookkeeping_diag_footnote, sinceText),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DiagnosticLine(
+    @androidx.annotation.StringRes label: Int,
+    count: Int,
+    indent: Boolean = false,
+    emphasize: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = if (indent) LedgerSpacing.sm else 0.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(label),
+            style = if (indent) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+            color = if (indent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (emphasize) FontWeight.SemiBold else null,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.set_auto_bookkeeping_samples_count, count),
+            style = if (indent) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+            fontWeight = if (emphasize) FontWeight.SemiBold else null,
+        )
     }
 }
 

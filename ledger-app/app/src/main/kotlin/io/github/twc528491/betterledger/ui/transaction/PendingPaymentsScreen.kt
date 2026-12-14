@@ -143,6 +143,56 @@ fun PendingPaymentsBanner(
 }
 
 /**
+ * 首页提示：已授予「通知使用权」但「实时记账」开关还是关着，此时付款通知不会被识别。
+ */
+@Composable
+fun AutoBookkeepingOffBanner(
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onOpen,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = LedgerSpacing.md, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.NotificationsNone,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_auto_off_banner_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                Text(
+                    text = stringResource(R.string.home_auto_off_banner_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                )
+            }
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.home_auto_off_banner_dismiss),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
+        }
+    }
+}
+
+/**
  * 待确认账单收件箱：
  * - 展示未处理的支付通知识别结果及 `SUSPECTED_DUPLICATE` / `CROSS_SOURCE_MERGED` / `REFUND` 标记；
  * - 点击记录拉起独立透明小窗 [QuickAddActivity] 完成确认/跨源合并入库；

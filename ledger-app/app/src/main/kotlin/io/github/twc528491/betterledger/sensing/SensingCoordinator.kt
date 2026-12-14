@@ -4,10 +4,12 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.ComponentName
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
@@ -131,6 +133,7 @@ class SensingCoordinator(
     private val paymentEventMatcher: PaymentEventMatcher,
     private val categoryPredictor: CategoryPredictor,
     val paymentNotificationPresenter: PaymentNotificationPresenter,
+    val diagnostics: SensingDiagnostics = SensingDiagnostics.shared,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -144,6 +147,7 @@ class SensingCoordinator(
 
     val autoBookkeepingEnabled: Flow<Boolean> = settings.autoBookkeepingEnabled
     val notificationSamplingEnabled: Flow<Boolean> = settings.notificationSamplingEnabled
+    val autoBookkeepingHintDismissed: Flow<Boolean> = settings.autoBookkeepingHintDismissed
     val samples: StateFlow<List<CapturedNotificationSample>> = sampleCollector.samples
     val pendingPayments: Flow<List<PendingPayment>> = pendingPaymentRepository.observePending()
     val pendingPaymentCount: Flow<Int> = pendingPaymentRepository.observePendingCount()
@@ -154,7 +158,8 @@ class SensingCoordinator(
             isSamplingModeEnabled = { samplingEnabledCache.get() },
             onFormalSignal = { signal, _ ->
                 scope.launch {
-                    runCatching { processFormalSignal(signal) }
+                    // 处理异常不再被静默吞掉：只以异常类名计入诊断（绝不记录通知内容），监听服务不会因此崩溃。
+                    diagnostics.guard { diagnostics.recordFormalOutcome(processFormalSignal(signal)) }
                 }
             },
         )
@@ -169,7 +174,7 @@ class SensingCoordinator(
             }
         }
         scope.launch {
-            runCatching { pendingPaymentRepository.cleanupExpiredProcessed() }
+            diagnostics.guard { pendingPaymentRepository.cleanupExpiredProcessed() }
         }
     }
 
@@ -181,12 +186,48 @@ class SensingCoordinator(
         }
     }
 
+    suspend fun dismissAutoBookkeepingHint() {
+        settings.setAutoBookkeepingHintDismissed(true)
+    }
+
     suspend fun setNotificationSamplingEnabled(enabled: Boolean) {
         samplingEnabledCache.set(enabled)
         settings.setNotificationSamplingEnabled(enabled)
     }
 
     fun checkPermissionStatus(): SensingPermissionStatus = SensingPermissions.check(appContext)
+
+    /** 监听服务当前是否真的连着系统（区别于设置里「通知使用权」开关是否打开）。 */
+    fun isListenerConnected(): Boolean = diagnostics.snapshot.value.isConnected
+
+    /**
+     * 已授予通知使用权但监听服务没有连上时，请系统重新绑定一次（`requestRebind`）。
+     * 返回是否发出了请求；未授权、已连接或系统拒绝时返回 false。
+     */
+    fun requestListenerRebindIfNeeded(force: Boolean = false): Boolean {
+        if (!SensingPermissions.hasNotificationListenerAccess(appContext)) return false
+        if (isListenerConnected()) return false
+        // 页面反复回到前台时不要连续请求：自动触发至少间隔 10 秒，用户手动点「重新连接」不受限。
+        val last = diagnostics.snapshot.value.lastRebindRequestedAt
+        if (!force && last != null && System.currentTimeMillis() - last < MIN_AUTO_REBIND_INTERVAL_MS) return false
+        val requested = diagnostics.guard { SensingPermissions.requestListenerRebind(appContext) } == true
+        if (requested) diagnostics.onRebindRequested()
+        return requested
+    }
+
+    /**
+     * App 启动后调用：稍等一会儿让系统有机会自己绑定服务，仍然没连上再主动请求重新绑定。
+     * 仅在实时记账或采样开着时才做，避免给没用到该功能的人多起一个后台服务。
+     */
+    fun scheduleStartupRebindCheck() {
+        scope.launch {
+            val wanted = autoBookkeepingEnabledCache.get() || samplingEnabledCache.get() ||
+                settings.autoBookkeepingEnabled.first() || settings.notificationSamplingEnabled.first()
+            if (!wanted) return@launch
+            kotlinx.coroutines.delay(STARTUP_REBIND_DELAY_MS)
+            requestListenerRebindIfNeeded()
+        }
+    }
 
     /**
      * 正式模式实时支付感应闭环：
@@ -574,7 +615,7 @@ class SensingCoordinator(
         rawMerchantSample: String?,
     ) {
         pendingPaymentRepository.markConfirmed(payment.id)
-        runCatching { settings.setLastUsedAccountId(confirmedAccountId.ifEmpty { null }) }
+        diagnostics.guard { settings.setLastUsedAccountId(confirmedAccountId.ifEmpty { null }) }
         if (payment.channelKey.isNotBlank() && confirmedAccountId.isNotBlank()) {
             pendingPaymentRepository.upsertChannelAccountMapping(
                 channelKey = payment.channelKey,
@@ -618,6 +659,8 @@ class SensingCoordinator(
     }
 
     companion object {
+        private const val STARTUP_REBIND_DELAY_MS = 3_000L
+        private const val MIN_AUTO_REBIND_INTERVAL_MS = 10_000L
         private const val IN_MEMORY_META_TTL_MS = 10L * 60L * 1000L
         private const val RECENT_TX_PREDICTION_LIMIT = 300
 
@@ -640,9 +683,59 @@ class SensingCoordinator(
 }
 
 /**
+ * 实时记账已开启但无法正常工作的原因（用于在开关旁提示用户）。
+ */
+enum class SensingSetupIssue {
+    LISTENER_ACCESS_MISSING,
+    LISTENER_NOT_CONNECTED,
+    POST_NOTIFICATIONS_MISSING,
+}
+
+/**
  * 系统权限检测与引导跳转工具（兼容 API 26–36）。
  */
 object SensingPermissions {
+
+    /**
+     * 根据权限状态与监听服务连接情况，列出让「实时记账」暂时无法工作的问题（空列表表示一切就绪）。
+     */
+    fun setupIssues(status: SensingPermissionStatus, listenerConnected: Boolean): List<SensingSetupIssue> = buildList {
+        if (!status.hasNotificationListenerAccess) {
+            add(SensingSetupIssue.LISTENER_ACCESS_MISSING)
+        } else if (!listenerConnected) {
+            add(SensingSetupIssue.LISTENER_NOT_CONNECTED)
+        }
+        if (!status.hasPostNotificationsPermission) add(SensingSetupIssue.POST_NOTIFICATIONS_MISSING)
+    }
+
+    /** 小米系（小米 / 红米 / POCO，MIUI 与 HyperOS）设备才需要额外的自启动引导。 */
+    fun isXiaomiFamily(manufacturer: String?): Boolean =
+        manufacturer?.trim()?.lowercase()?.let { it == "xiaomi" || it == "redmi" || it == "poco" } == true
+
+    fun isXiaomiFamilyDevice(): Boolean = isXiaomiFamily(Build.MANUFACTURER)
+
+    /**
+     * 请系统重新绑定本应用的通知监听服务（需要已授予通知使用权）。
+     */
+    fun requestListenerRebind(context: Context): Boolean {
+        NotificationListenerService.requestRebind(
+            ComponentName(context, PaymentNotificationListenerService::class.java),
+        )
+        return true
+    }
+
+    /**
+     * 跳转 MIUI / HyperOS「自启动管理」页；机型或系统版本不支持时回退到本应用的应用信息页。
+     */
+    fun openXiaomiAutostartSettings(context: Context): Boolean {
+        val intent = Intent().setComponent(
+            ComponentName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity",
+            ),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return launchSafely(context, intent) || openAppDetailsSettings(context)
+    }
 
     fun check(context: Context): SensingPermissionStatus = SensingPermissionStatus(
         hasNotificationListenerAccess = hasNotificationListenerAccess(context),

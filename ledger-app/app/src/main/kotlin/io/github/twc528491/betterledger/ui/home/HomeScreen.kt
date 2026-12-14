@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,8 @@ import io.github.twc528491.betterledger.ui.common.transferContainerColor
 import io.github.twc528491.betterledger.ui.settings.UpdateDialogs
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.settings.rememberSensingPermissionStatus
+import io.github.twc528491.betterledger.ui.transaction.AutoBookkeepingOffBanner
 import io.github.twc528491.betterledger.ui.transaction.PendingPaymentsBanner
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -84,6 +87,7 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.viewmodel.HomeViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -104,6 +108,12 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
         .collectAsStateWithLifecycle(initialValue = false)
     val pendingPaymentCount by container.sensingCoordinator.pendingPaymentCount
         .collectAsStateWithLifecycle(initialValue = 0)
+    // 默认值取「不提示」，等 DataStore 读出真实值后才可能显示，避免卡片一闪而过。
+    val autoBookkeepingEnabled by container.sensingCoordinator.autoBookkeepingEnabled
+        .collectAsStateWithLifecycle(initialValue = true)
+    val autoHintDismissed by container.sensingCoordinator.autoBookkeepingHintDismissed
+        .collectAsStateWithLifecycle(initialValue = true)
+    val sensingPermissionStatus = rememberSensingPermissionStatus(container)
     var ledgerMenuOpen by remember { mutableStateOf(false) }
 
     // 仅非 Debug 构建且用户主动开启自动检查更新时才周期性请求 GitHub Releases（默认关闭，零静默联网）。
@@ -211,6 +221,23 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
                         onClick = {
                             hapticNavigation()
                             navController.navigate(Routes.PENDING_PAYMENTS)
+                        },
+                    )
+                }
+            }
+
+            // 已授权通知使用权但实时记账还没开：付款通知不会被识别，给出可点掉的提示
+            if (sensingPermissionStatus.hasNotificationListenerAccess && !autoBookkeepingEnabled && !autoHintDismissed) {
+                item(key = "auto_bookkeeping_off_banner") {
+                    val hintScope = rememberCoroutineScope()
+                    AutoBookkeepingOffBanner(
+                        onOpen = {
+                            hapticNavigation()
+                            navController.navigate(Routes.AUTO_BOOKKEEPING)
+                        },
+                        onDismiss = {
+                            hapticLight()
+                            hintScope.launch { container.sensingCoordinator.dismissAutoBookkeepingHint() }
                         },
                     )
                 }

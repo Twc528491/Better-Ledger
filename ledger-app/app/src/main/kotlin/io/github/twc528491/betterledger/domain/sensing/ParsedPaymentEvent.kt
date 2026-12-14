@@ -131,6 +131,8 @@ object MerchantNameNormalizer {
     /** 仅表示支付通道或交易动作而非实际商户的泛化词，清洗后置空以免污染商户记忆。 */
     private val GENERIC_NON_MERCHANT_KEYS: Set<String> = setOf(
         "微信支付",
+        "微信转账",
+        "支付宝转账",
         "微信",
         "财付通",
         "支付宝",

@@ -90,6 +90,8 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
         SettingsViewModel(container.ledgerRepository, container.settings)
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val autoBookkeepingEnabled by container.sensingCoordinator.autoBookkeepingEnabled
+        .collectAsStateWithLifecycle(initialValue = false)
     val autoUpdateCheckEnabled by container.settings.autoUpdateCheckEnabled
         .collectAsStateWithLifecycle(initialValue = false)
     val coroutineScope = rememberCoroutineScope()
@@ -155,6 +157,9 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
                         title = stringResource(R.string.set_auto_bookkeeping_title),
                         subtitle = stringResource(R.string.set_auto_bookkeeping_subtitle),
                         leading = { LedgerIconTile(Icons.Outlined.NotificationsActive) },
+                        value = stringResource(
+                            if (autoBookkeepingEnabled) R.string.set_auto_bookkeeping_live_on else R.string.set_auto_bookkeeping_live_off,
+                        ),
                         showChevron = true,
                         onClick = {
                             hapticNavigation()
