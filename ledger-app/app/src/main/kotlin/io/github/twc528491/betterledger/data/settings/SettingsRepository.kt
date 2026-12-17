@@ -43,6 +43,7 @@ class SettingsRepository(private val context: Context) {
         val AUTO_BOOKKEEPING_ENABLED = booleanPreferencesKey("auto_bookkeeping_enabled")
         val NOTIFICATION_SAMPLING_ENABLED = booleanPreferencesKey("notification_sampling_enabled")
         val AUTO_BOOKKEEPING_HINT_DISMISSED = booleanPreferencesKey("auto_bookkeeping_hint_dismissed")
+        val PAYMENT_BANNER_DELAY_SECONDS = intPreferencesKey("payment_banner_delay_seconds")
     }
 
     val currentLedgerId: Flow<String?> =
@@ -108,6 +109,14 @@ class SettingsRepository(private val context: Context) {
     /** 首页「已授权通知使用权但实时记账未开启」提示卡片是否被用户点掉（默认显示）。 */
     val autoBookkeepingHintDismissed: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.AUTO_BOOKKEEPING_HINT_DISMISSED] ?: false }
+
+    /**
+     * 识别到付款后，延迟多少秒再弹出「待确认账单」横幅（0 / 2 / 4 / 6，默认 4）。
+     * 微信等支付 App 的自家横幅会在同一瞬间弹出并盖住本应用的提醒，稍等片刻再弹即可错开；
+     * 识别与写入待确认收件箱仍然立即发生，只推迟横幅。读取到不在选项内的值时回退默认值。
+     */
+    val paymentBannerDelaySeconds: Flow<Int> =
+        context.dataStore.data.map { normalizeBannerDelay(it[Keys.PAYMENT_BANNER_DELAY_SECONDS]) }
 
     suspend fun setCurrentLedgerId(id: String?) {
         context.dataStore.edit { if (id == null) it.remove(Keys.CURRENT_LEDGER_ID) else it[Keys.CURRENT_LEDGER_ID] = id }
@@ -176,5 +185,19 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAutoBookkeepingHintDismissed(dismissed: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_BOOKKEEPING_HINT_DISMISSED] = dismissed }
+    }
+
+    suspend fun setPaymentBannerDelaySeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.PAYMENT_BANNER_DELAY_SECONDS] = normalizeBannerDelay(seconds) }
+    }
+
+    companion object {
+        /** 横幅弹出延迟可选项（秒）。 */
+        val BANNER_DELAY_CHOICES: List<Int> = listOf(0, 2, 4, 6)
+        const val DEFAULT_BANNER_DELAY_SECONDS = 4
+
+        /** 不在可选项内（含未设置）一律回退默认值。 */
+        fun normalizeBannerDelay(value: Int?): Int =
+            if (value != null && value in BANNER_DELAY_CHOICES) value else DEFAULT_BANNER_DELAY_SECONDS
     }
 }

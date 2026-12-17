@@ -9,6 +9,18 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.AssistChip
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -180,16 +192,13 @@ class QuickAddActivity : ComponentActivity() {
                 viewModel.load(id, forceReload = true)
             }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            LaunchedEffect(uiState.finished) {
-                if (uiState.finished) finish()
-            }
 
             currentAppearance?.let { (themeMode, palette) ->
                 LedgerTheme(mode = themeMode, palette = palette) {
                     QuickAddOverlay(
                         state = uiState,
-                        vm = viewModel,
-                        onClose = { finish() },
+                        actions = viewModel,
+                        onFinish = { finish() },
                     )
                 }
             }
@@ -246,14 +255,38 @@ private data class QuickAddAppearance(
     val palette: ColorPalette,
 )
 
+/** 小窗卡片默认高度上限占屏幕高度的比例（紧凑态约 40%）；展开「更多」后放宽。 */
+private const val COMPACT_MAX_HEIGHT_FRACTION = 0.45f
+private const val EXPANDED_MAX_HEIGHT_FRACTION = 0.85f
+private const val EXIT_ANIMATION_MS = 220L
+
+/** Compose 界面测试用的节点标记。 */
+internal object QuickAddTestTags {
+    const val CARD = "quick_add_card"
+    const val EXPAND_TOGGLE = "quick_add_expand_toggle"
+    const val ADVANCED = "quick_add_advanced"
+    const val SAVE = "quick_add_save"
+    const val DISMISS = "quick_add_dismiss"
+    const val AMOUNT = "quick_add_amount"
+    fun quickPick(categoryId: String) = "quick_add_pick_$categoryId"
+}
+
+/**
+ * 记账小窗：贴着屏幕顶部（状态栏下方）从上方滑入的紧凑卡片，与从顶部弹出的付款横幅方向一致。
+ * 默认只显示金额 / 类型 / 来源、预测分类 + 常用分类快选、账户和「忽略 / 记账」；
+ * 其余字段（账本、类型、完整分类、日期、商家、标签、备注）收在「更多」里。
+ */
 @Composable
-private fun QuickAddOverlay(
+internal fun QuickAddOverlay(
     state: QuickAddUiState,
-    vm: QuickAddViewModel,
-    onClose: () -> Unit,
+    actions: QuickAddActions,
+    onFinish: () -> Unit,
+    startExpanded: Boolean = false,
+    animateEntrance: Boolean = true,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val hapticLight = rememberHapticLight()
     val hapticSave = rememberHapticSave()
 
@@ -263,6 +296,28 @@ private fun QuickAddOverlay(
     var showMerchantPicker by remember { mutableStateOf(false) }
     var showTagPicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(startExpanded) }
+
+    // 进入时从上方滑入；关闭（保存 / 忽略 / 点空白 / 返回）时先滑出再 finish。
+    var visible by remember { mutableStateOf(!animateEntrance) }
+    var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    val requestClose: () -> Unit = {
+        if (!closing) {
+            closing = true
+            visible = false
+        }
+    }
+    LaunchedEffect(state.finished) { if (state.finished) requestClose() }
+    LaunchedEffect(closing) {
+        if (closing) {
+            delay(EXIT_ANIMATION_MS)
+            onFinish()
+        }
+    }
+    BackHandler(onBack = requestClose)
+
+    val maxHeight = screenHeight * if (expanded) EXPANDED_MAX_HEIGHT_FRACTION else COMPACT_MAX_HEIGHT_FRACTION
 
     // 外层透明容器：点空白遮罩区域关闭小窗，绝不拉起 MainActivity。
     Box(
@@ -271,84 +326,93 @@ private fun QuickAddOverlay(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClose,
+                onClick = requestClose,
             )
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding(),
-        contentAlignment = Alignment.BottomCenter,
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 680.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
         ) {
-            when {
-                state.loading -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-
-                state.notFound || state.alreadyHandled -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(LedgerSpacing.lg),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(LedgerSpacing.md),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (state.alreadyHandled) R.string.quick_add_already_handled
-                                else R.string.quick_add_not_found,
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.action_close))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .testTag(QuickAddTestTags.CARD)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+            ) {
+                when {
+                    state.loading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
                         }
                     }
-                }
 
-                else -> {
-                    QuickAddSheetBody(
-                        state = state,
-                        vm = vm,
-                        showLedgerMenu = showLedgerMenu,
-                        onShowLedgerMenu = { showLedgerMenu = it },
-                        onOpenAccountPicker = { isTarget ->
-                            pickTargetAccount = isTarget
-                            showAccountPicker = true
-                        },
-                        onOpenMerchantPicker = {
-                            if (!state.blindMode) showMerchantPicker = true
-                        },
-                        onOpenTagPicker = { showTagPicker = true },
-                        onOpenDatePicker = { showDatePicker = true },
-                        onDismissPayment = {
-                            hapticLight()
-                            vm.dismissPayment()
-                        },
-                        onSave = {
-                            hapticSave()
-                            vm.save()
-                        },
-                        onClose = onClose,
-                    )
+                    state.notFound || state.alreadyHandled -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(LedgerSpacing.lg),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(LedgerSpacing.md),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (state.alreadyHandled) R.string.quick_add_already_handled
+                                    else R.string.quick_add_not_found,
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Button(onClick = requestClose, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.action_close))
+                            }
+                        }
+                    }
+
+                    else -> {
+                        QuickAddSheetBody(
+                            state = state,
+                            actions = actions,
+                            expanded = expanded,
+                            onExpandedChange = { expanded = it },
+                            showLedgerMenu = showLedgerMenu,
+                            onShowLedgerMenu = { showLedgerMenu = it },
+                            onOpenAccountPicker = { isTarget ->
+                                pickTargetAccount = isTarget
+                                showAccountPicker = true
+                            },
+                            onOpenMerchantPicker = {
+                                if (!state.blindMode) showMerchantPicker = true
+                            },
+                            onOpenTagPicker = { showTagPicker = true },
+                            onOpenDatePicker = { showDatePicker = true },
+                            onDismissPayment = {
+                                hapticLight()
+                                actions.dismissPayment()
+                            },
+                            onSave = {
+                                hapticSave()
+                                actions.save()
+                            },
+                            onClose = requestClose,
+                        )
+                    }
                 }
             }
         }
@@ -359,7 +423,7 @@ private fun QuickAddOverlay(
             initialTime = state.time,
             onDismiss = { showDatePicker = false },
             onConfirm = { picked ->
-                vm.setTime(picked)
+                actions.setTime(picked)
                 showDatePicker = false
             },
         )
@@ -391,7 +455,7 @@ private fun QuickAddOverlay(
                     )
                 },
             onPick = { id ->
-                if (pickTargetAccount) vm.setTargetAccountId(id) else vm.setAccountId(id)
+                if (pickTargetAccount) actions.setTargetAccountId(id) else actions.setAccountId(id)
                 showAccountPicker = false
             },
             onDismiss = { showAccountPicker = false },
@@ -420,14 +484,14 @@ private fun QuickAddOverlay(
             addLabel = stringResource(R.string.add_new),
             clearLabel = stringResource(R.string.add_no_merchant),
             onClear = {
-                vm.clearMerchant()
+                actions.clearMerchant()
                 showMerchantPicker = false
             },
             onPick = { id ->
-                vm.pickExistingMerchant(id)
+                actions.pickExistingMerchant(id)
                 showMerchantPicker = false
             },
-            onAdd = { name, done -> vm.addMerchant(name, done) },
+            onAdd = { name, done -> actions.addMerchant(name, done) },
             onDismiss = { showMerchantPicker = false },
             closeOnAddSuccess = true,
         )
@@ -448,11 +512,11 @@ private fun QuickAddOverlay(
             onPick = {},
             multiSelect = true,
             onDone = { ids ->
-                vm.setSelectedTagIds(ids)
+                actions.setSelectedTagIds(ids)
                 showTagPicker = false
             },
             addLabel = stringResource(R.string.add_new),
-            onAdd = { name, done -> vm.addTag(name, done) },
+            onAdd = { name, done -> actions.addTag(name, done) },
             onDismiss = { showTagPicker = false },
         )
     }
@@ -469,7 +533,7 @@ private fun QuickAddOverlay(
             )
         }
         AlertDialog(
-            onDismissRequest = vm::dismissMoveAccountStart,
+            onDismissRequest = actions::dismissMoveAccountStart,
             title = { Text(stringResource(R.string.add_move_start_title)) },
             text = {
                 Text(
@@ -477,12 +541,12 @@ private fun QuickAddOverlay(
                 )
             },
             confirmButton = {
-                Button(onClick = vm::confirmMoveAccountStart) {
+                Button(onClick = actions::confirmMoveAccountStart) {
                     Text(stringResource(R.string.add_move_start_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = vm::dismissMoveAccountStart) {
+                TextButton(onClick = actions::dismissMoveAccountStart) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -493,7 +557,9 @@ private fun QuickAddOverlay(
 @Composable
 private fun QuickAddSheetBody(
     state: QuickAddUiState,
-    vm: QuickAddViewModel,
+    actions: QuickAddActions,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     showLedgerMenu: Boolean,
     onShowLedgerMenu: (Boolean) -> Unit,
     onOpenAccountPicker: (Boolean) -> Unit,
@@ -521,92 +587,21 @@ private fun QuickAddSheetBody(
     val selectedTagSummary = remember(state.tags, state.selectedTagIds, tagSep) {
         state.tags.filter { it.id in state.selectedTagIds }.joinToString(tagSep) { it.name }
     }
+    // 快选行：预测 / 常用的一级分类；当前选中的一级分类若不在其中（例如从完整分类里选的）补到最前面。
+    val quickPickCategories = remember(state.frequentCategories, state.selectedRootId, roots) {
+        val selectedRoot = roots.firstOrNull { it.id == state.selectedRootId }
+        if (selectedRoot == null || state.frequentCategories.any { it.id == selectedRoot.id }) {
+            state.frequentCategories
+        } else {
+            (listOf(selectedRoot) + state.frequentCategories).take(6)
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = LedgerSpacing.md, vertical = LedgerSpacing.sm),
     ) {
-        // 顶部拖拽指示条 + 标题 + 账本切换 + 关闭按钮
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(bottom = LedgerSpacing.xs)
-                .size(width = 36.dp, height = 4.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(2.dp)),
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.quick_add_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(R.string.quick_add_source_channel, channelLabel),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (state.ledgers.isNotEmpty()) {
-                Box {
-                    Surface(
-                        onClick = { onShowLedgerMenu(true) },
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = currentLedger?.name
-                                    ?: stringResource(R.string.home_default_ledger_name),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.ArrowDropDown,
-                                contentDescription = stringResource(R.string.home_switch_ledger),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    DropdownMenu(
-                        expanded = showLedgerMenu,
-                        onDismissRequest = { onShowLedgerMenu(false) },
-                    ) {
-                        state.ledgers.forEach { ledger ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text("${ledger.name} (${ledger.baseCurrency})")
-                                },
-                                onClick = {
-                                    onShowLedgerMenu(false)
-                                    vm.selectLedger(ledger.id)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            IconButton(onClick = onClose) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                )
-            }
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -614,7 +609,7 @@ private fun QuickAddSheetBody(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
         ) {
-            // 特殊标记横幅：疑似重复 / 跨源合并 / 退款
+            // 特殊标记横幅：疑似重复 / 跨源合并 / 退款（紧凑形式，最多两行）
             if (payment.isSuspectedDuplicate) {
                 FlagBanner(
                     icon = Icons.Outlined.WarningAmber,
@@ -643,25 +638,38 @@ private fun QuickAddSheetBody(
                 )
             }
 
-            // 交易类型切换：支出 / 收入 / 转账
-            val types = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                types.forEachIndexed { index, txType ->
-                    SegmentedButton(
-                        selected = state.type == txType,
-                        onClick = { vm.setType(txType) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = types.size),
-                    ) {
-                        Text(
-                            text = when (txType) {
-                                TransactionType.EXPENSE -> stringResource(R.string.type_expense)
-                                TransactionType.INCOME -> stringResource(R.string.type_income)
-                                TransactionType.TRANSFER -> stringResource(R.string.type_transfer)
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            // 第一行：类型 · 来源 · 商户（单行）+ 关闭
+            val amountTint = amountColor(state.type)
+            val typeLabel = when (state.type) {
+                TransactionType.EXPENSE -> stringResource(R.string.type_expense)
+                TransactionType.INCOME -> stringResource(R.string.type_income)
+                TransactionType.TRANSFER -> stringResource(R.string.type_transfer)
+            }
+            val merchantSummary = state.merchantText.trim().takeIf { it.isNotEmpty() && state.type != TransactionType.TRANSFER }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = typeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = amountTint,
+                )
+                Text(
+                    text = listOfNotNull(channelLabel.takeIf { it.isNotBlank() }, merchantSummary).joinToString(" · ")
+                        .let { if (it.isEmpty()) "" else "  $it" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                    )
                 }
             }
 
@@ -671,7 +679,6 @@ private fun QuickAddSheetBody(
                 TransactionType.INCOME -> incomeContainerColor()
                 TransactionType.TRANSFER -> transferContainerColor()
             }
-            val amountTint = amountColor(state.type)
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = amountContainer,
@@ -701,7 +708,7 @@ private fun QuickAddSheetBody(
                     )
                     BasicTextField(
                         value = state.amountText,
-                        onValueChange = vm::setAmountText,
+                        onValueChange = actions::setAmountText,
                         singleLine = true,
                         textStyle = LedgerNumerals.of(MaterialTheme.typography.headlineSmall).copy(
                             color = amountTint,
@@ -709,98 +716,87 @@ private fun QuickAddSheetBody(
                         ),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         cursorBrush = SolidColor(amountTint),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(QuickAddTestTags.AMOUNT),
                     )
                 }
             }
 
-            // 一级分类优先 + 横向二级快速候选栏（非转账显示）
+            // 分类：预测分类（已选中）+ 一行常用一级分类快选；选中的一级分类有子分类时同区域内直接给出二级候选。
             if (state.type != TransactionType.TRANSFER) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = cardColor(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(LedgerSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = CategorySelection.label(categoriesForType, state.categoryId)
-                                    ?: stringResource(R.string.add_choose_root_category),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (state.categoryId != null) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            Text(
-                                text = stringResource(R.string.add_root_categories),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        if (roots.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.add_no_categories),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
+                    Text(
+                        text = CategorySelection.label(categoriesForType, state.categoryId)
+                            ?: stringResource(R.string.add_choose_root_category),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (state.categoryId != null) {
+                            MaterialTheme.colorScheme.onSurface
                         } else {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                                contentPadding = PaddingValues(vertical = 2.dp),
-                            ) {
-                                items(roots, key = { it.id }) { root ->
-                                    val isSelected = state.selectedRootId == root.id
-                                    PrimaryCategoryChip(
-                                        category = root,
-                                        selected = isSelected,
-                                        onClick = { vm.selectPrimaryCategory(root.id) },
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    if (roots.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.add_no_categories),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                        ) {
+                            items(quickPickCategories, key = { it.id }) { root ->
+                                PrimaryCategoryChip(
+                                    category = root,
+                                    selected = state.selectedRootId == root.id,
+                                    onClick = { actions.selectPrimaryCategory(root.id) },
+                                    modifier = Modifier.testTag(QuickAddTestTags.quickPick(root.id)),
+                                )
+                            }
+                            if (roots.size > quickPickCategories.size) {
+                                item(key = "all_categories") {
+                                    AssistChip(
+                                        onClick = { onExpandedChange(true) },
+                                        label = { Text(stringResource(R.string.quick_add_all_categories)) },
                                     )
                                 }
                             }
                         }
-
-                        // 横向二级分类候选栏：已锁定一级分类且存在子分类时展示，供一次点选细化。
-                        if (state.selectedRootId != null && state.secondaryQuickPicks.isNotEmpty()) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                                contentPadding = PaddingValues(top = 2.dp),
-                            ) {
-                                item(key = "direct_root") {
-                                    FilterChip(
-                                        selected = state.categoryId == state.selectedRootId,
-                                        onClick = { vm.selectSecondaryCategory(state.selectedRootId) },
-                                        label = { Text(stringResource(R.string.add_direct_root)) },
-                                    )
-                                }
-                                items(state.secondaryQuickPicks, key = { it.id }) { child ->
-                                    FilterChip(
-                                        selected = state.categoryId == child.id,
-                                        onClick = { vm.selectSecondaryCategory(child.id) },
-                                        label = { Text(child.name) },
-                                    )
-                                }
+                    }
+                    // 横向二级分类候选栏：已锁定一级分类且存在子分类时展示，供一次点选细化。
+                    if (state.selectedRootId != null && state.secondaryQuickPicks.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                            contentPadding = PaddingValues(top = 2.dp),
+                        ) {
+                            item(key = "direct_root") {
+                                FilterChip(
+                                    selected = state.categoryId == state.selectedRootId,
+                                    onClick = { actions.selectSecondaryCategory(state.selectedRootId) },
+                                    label = { Text(stringResource(R.string.add_direct_root)) },
+                                )
+                            }
+                            items(state.secondaryQuickPicks, key = { it.id }) { child ->
+                                FilterChip(
+                                    selected = state.categoryId == child.id,
+                                    onClick = { actions.selectSecondaryCategory(child.id) },
+                                    label = { Text(child.name) },
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // 账户（转账含转入账户）与日期行 —— 严禁显示任何账户余额
-            if (state.type == TransactionType.TRANSFER) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                ) {
+            // 账户（转账含转入账户）+「更多」展开按钮 —— 严禁显示任何账户余额
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+            ) {
+                if (state.type == TransactionType.TRANSFER) {
                     CompactFieldButton(
                         label = stringResource(R.string.add_field_from_account),
                         value = accountName,
@@ -815,12 +811,7 @@ private fun QuickAddSheetBody(
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenAccountPicker(true) },
                     )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                ) {
+                } else {
                     CompactFieldButton(
                         label = stringResource(R.string.add_field_account),
                         value = accountName,
@@ -828,122 +819,231 @@ private fun QuickAddSheetBody(
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenAccountPicker(false) },
                     )
-                    CompactFieldButton(
-                        label = stringResource(R.string.add_field_date),
-                        value = TimeUtils.localDateOf(state.time).toString(),
-                        placeholder = stringResource(R.string.add_placeholder_choose),
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenDatePicker,
+                }
+                TextButton(
+                    onClick = { onExpandedChange(!expanded) },
+                    modifier = Modifier.testTag(QuickAddTestTags.EXPAND_TOGGLE),
+                ) {
+                    Text(stringResource(if (expanded) R.string.quick_add_less else R.string.quick_add_more))
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
 
-            // 商家输入/选择区（严格遵守安全锁盲记规则）
-            if (state.type != TransactionType.TRANSFER) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = cardColor(),
-                    modifier = Modifier.fillMaxWidth(),
+            // 「更多」：账本、类型、完整分类、日期、商家、标签、备注
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(QuickAddTestTags.ADVANCED),
+                    verticalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(LedgerSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                    ) {
+                    // 账本切换（多个账本时）
+                    if (state.ledgers.size > 1) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (state.blindMode) Icons.Outlined.Lock else Icons.Outlined.Storefront,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.add_field_merchant),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (!state.blindMode) {
-                                TextButton(
-                                    onClick = onOpenMerchantPicker,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            Text(
+                                text = stringResource(R.string.quick_add_ledger_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Box {
+                                Surface(
+                                    onClick = { onShowLedgerMenu(true) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
                                 ) {
-                                    Text(stringResource(R.string.quick_add_pick_existing_merchant))
-                                }
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = state.merchantText,
-                            onValueChange = vm::setMerchantText,
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            placeholder = {
-                                Text(stringResource(R.string.quick_add_merchant_placeholder))
-                            },
-                            trailingIcon = if (state.merchantText.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = vm::clearMerchant) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = currentLedger?.name
+                                                ?: stringResource(R.string.home_default_ledger_name),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                         Icon(
-                                            imageVector = Icons.Outlined.Clear,
-                                            contentDescription = stringResource(R.string.action_clear),
+                                            imageVector = Icons.Filled.ArrowDropDown,
+                                            contentDescription = stringResource(R.string.home_switch_ledger),
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
-                            } else {
-                                null
-                            },
-                        )
-
-                        if (state.blindMode) {
-                            Text(
-                                text = stringResource(R.string.quick_add_blind_mode_merchant_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                                DropdownMenu(
+                                    expanded = showLedgerMenu,
+                                    onDismissRequest = { onShowLedgerMenu(false) },
+                                ) {
+                                    state.ledgers.forEach { ledger ->
+                                        DropdownMenuItem(
+                                            text = { Text("${ledger.name} (${ledger.baseCurrency})") },
+                                            onClick = {
+                                                onShowLedgerMenu(false)
+                                                actions.selectLedger(ledger.id)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            // 日期（转账时单独显示）、标签与备注
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-            ) {
-                if (state.type == TransactionType.TRANSFER) {
+                    // 交易类型切换：支出 / 收入 / 转账
+                    val types = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        types.forEachIndexed { index, txType ->
+                            SegmentedButton(
+                                selected = state.type == txType,
+                                onClick = { actions.setType(txType) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = types.size),
+                            ) {
+                                Text(
+                                    text = when (txType) {
+                                        TransactionType.EXPENSE -> stringResource(R.string.type_expense)
+                                        TransactionType.INCOME -> stringResource(R.string.type_income)
+                                        TransactionType.TRANSFER -> stringResource(R.string.type_transfer)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    // 完整一级分类
+                    if (state.type != TransactionType.TRANSFER && roots.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
+                            Text(
+                                text = stringResource(R.string.add_root_categories),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                                contentPadding = PaddingValues(vertical = 2.dp),
+                            ) {
+                                items(roots, key = { it.id }) { root ->
+                                    PrimaryCategoryChip(
+                                        category = root,
+                                        selected = state.selectedRootId == root.id,
+                                        onClick = { actions.selectPrimaryCategory(root.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 日期
                     CompactFieldButton(
                         label = stringResource(R.string.add_field_date),
                         value = TimeUtils.localDateOf(state.time).toString(),
                         placeholder = stringResource(R.string.add_placeholder_choose),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = onOpenDatePicker,
                     )
-                }
-                CompactFieldButton(
-                    label = stringResource(R.string.add_field_tags),
-                    value = selectedTagSummary.ifEmpty { null },
-                    placeholder = stringResource(R.string.add_placeholder_optional),
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenTagPicker,
-                )
-            }
 
-            OutlinedTextField(
-                value = state.note,
-                onValueChange = vm::setNote,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(stringResource(R.string.add_field_note)) },
-                placeholder = { Text(stringResource(R.string.add_placeholder_optional)) },
-            )
+                    // 商家输入/选择区（严格遵守安全锁盲记规则）
+                    if (state.type != TransactionType.TRANSFER) {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cardColor(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(LedgerSpacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (state.blindMode) Icons.Outlined.Lock else Icons.Outlined.Storefront,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.add_field_merchant),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (!state.blindMode) {
+                                        TextButton(
+                                            onClick = onOpenMerchantPicker,
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(stringResource(R.string.quick_add_pick_existing_merchant))
+                                        }
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = state.merchantText,
+                                    onValueChange = actions::setMerchantText,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    placeholder = {
+                                        Text(stringResource(R.string.quick_add_merchant_placeholder))
+                                    },
+                                    trailingIcon = if (state.merchantText.isNotEmpty()) {
+                                        {
+                                            IconButton(onClick = actions::clearMerchant) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Clear,
+                                                    contentDescription = stringResource(R.string.action_clear),
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+
+                                if (state.blindMode) {
+                                    Text(
+                                        text = stringResource(R.string.quick_add_blind_mode_merchant_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 标签与备注
+                    CompactFieldButton(
+                        label = stringResource(R.string.add_field_tags),
+                        value = selectedTagSummary.ifEmpty { null },
+                        placeholder = stringResource(R.string.add_placeholder_optional),
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenTagPicker,
+                    )
+                    OutlinedTextField(
+                        value = state.note,
+                        onValueChange = actions::setNote,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.add_field_note)) },
+                        placeholder = { Text(stringResource(R.string.add_placeholder_optional)) },
+                    )
+                }
+            }
 
             state.error?.let { err ->
                 Text(
@@ -955,9 +1055,6 @@ private fun QuickAddSheetBody(
         }
 
         Spacer(Modifier.height(LedgerSpacing.sm))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.height(LedgerSpacing.sm))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
@@ -965,14 +1062,18 @@ private fun QuickAddSheetBody(
             OutlinedButton(
                 onClick = onDismissPayment,
                 enabled = !state.isSaving,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(QuickAddTestTags.DISMISS),
             ) {
                 Text(stringResource(R.string.quick_add_action_dismiss))
             }
             Button(
                 onClick = onSave,
                 enabled = !state.isSaving,
-                modifier = Modifier.weight(1.6f),
+                modifier = Modifier
+                    .weight(1.6f)
+                    .testTag(QuickAddTestTags.SAVE),
             ) {
                 Text(
                     stringResource(
@@ -1011,6 +1112,8 @@ private fun FlagBanner(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = contentColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1021,9 +1124,11 @@ private fun PrimaryCategoryChip(
     category: Category,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else insetColor(),
         border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,

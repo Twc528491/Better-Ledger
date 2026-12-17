@@ -464,4 +464,15 @@
     <string name="set_samples_category_bank">银行</string>
     <string name="set_samples_category_sms">短信</string>
     <string name="set_samples_no_title">（无标题）</string>
+    <string name="set_auto_bookkeeping_banner_delay_title">横幅弹出延迟</string>
+    <string name="set_auto_bookkeeping_banner_delay_subtitle">识别到付款后立即记入待确认收件箱，再等几秒弹出提醒，避免被微信等 App 自己的横幅盖住</string>
+    <string name="set_auto_bookkeeping_banner_delay_instant">立即</string>
+    <string name="set_auto_bookkeeping_banner_delay_seconds">%1$d 秒</string>
+    <string name="set_auto_bookkeeping_issue_channel_blocked">「自动记账提醒」通知被关闭了，识别到付款后不会有任何提醒。</string>
+    <string name="set_auto_bookkeeping_issue_banner_disabled">「自动记账提醒」通知没有开启悬浮横幅，只会静静躺在通知栏。请在通知设置里把它设为「重要」并打开悬浮通知。</string>
+    <string name="set_auto_bookkeeping_issue_channel_blocked_short">自动记账提醒通知被关闭</string>
+    <string name="set_auto_bookkeeping_issue_banner_disabled_short">悬浮横幅未开启</string>
+    <string name="set_auto_bookkeeping_action_open_channel_settings">打开通知渠道设置</string>
+    <string name="set_auto_bookkeeping_xiaomi_headsup_title">小米 / HyperOS：开启悬浮通知</string>
+    <string name="set_auto_bookkeeping_xiaomi_headsup_text">HyperOS 默认关闭新通知渠道的「悬浮通知」，付款后就看不到弹出的记账横幅。点下面的按钮进入「自动记账提醒」的通知设置，打开「悬浮通知」（并保持「锁屏通知」按需设置）。</string>
 </resources>

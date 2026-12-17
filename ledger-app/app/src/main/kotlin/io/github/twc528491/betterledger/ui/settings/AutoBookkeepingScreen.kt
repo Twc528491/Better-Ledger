@@ -28,10 +28,15 @@ import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.navigation.Routes
 import io.github.twc528491.betterledger.sensing.SensingDiagnosticsSnapshot
 import io.github.twc528491.betterledger.sensing.SensingDebugBridge
@@ -104,6 +110,8 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
         .collectAsStateWithLifecycle(initialValue = false)
     val pendingPaymentCount by coordinator.pendingPaymentCount
         .collectAsStateWithLifecycle(initialValue = 0)
+    val bannerDelaySeconds by coordinator.paymentBannerDelaySeconds
+        .collectAsStateWithLifecycle(initialValue = SettingsRepository.DEFAULT_BANNER_DELAY_SECONDS)
     val samples by coordinator.samples.collectAsStateWithLifecycle()
     val diagnostics by coordinator.diagnostics.snapshot.collectAsStateWithLifecycle()
 
@@ -293,6 +301,49 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                             navController.navigate(Routes.PENDING_PAYMENTS)
                         },
                     )
+                    LedgerListRow(
+                        title = stringResource(R.string.set_auto_bookkeeping_banner_delay_title),
+                        subtitle = stringResource(R.string.set_auto_bookkeeping_banner_delay_subtitle),
+                        leading = { LedgerIconTile(Icons.Outlined.Timer) },
+                        trailing = {
+                            BannerDelayPicker(
+                                seconds = bannerDelaySeconds,
+                                onSelected = { seconds ->
+                                    hapticLight()
+                                    scope.launch { coordinator.setPaymentBannerDelaySeconds(seconds) }
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+
+            // 0a. 小米 / HyperOS 默认关闭悬浮通知，付款后看不到弹出的横幅
+            if (SensingPermissions.isXiaomiFamilyDevice()) {
+                item {
+                    LedgerCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                        ) {
+                            Icon(imageVector = Icons.Outlined.NotificationsActive, contentDescription = null)
+                            Text(
+                                text = stringResource(R.string.set_auto_bookkeeping_xiaomi_headsup_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.set_auto_bookkeeping_xiaomi_headsup_text),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                openSettingsWithFeedback { SensingPermissions.openPaymentChannelSettings(context) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.set_auto_bookkeeping_action_open_channel_settings)) }
+                    }
                 }
             }
 
@@ -354,6 +405,17 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                                     onClick = { grantPostNotifications() },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text(stringResource(R.string.set_auto_bookkeeping_action_grant_post)) }
+
+                                SensingSetupIssue.PAYMENT_CHANNEL_BLOCKED,
+                                SensingSetupIssue.PAYMENT_BANNER_DISABLED,
+                                -> FilledTonalButton(
+                                    onClick = {
+                                        openSettingsWithFeedback {
+                                            SensingPermissions.openPaymentChannelSettings(context)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(stringResource(R.string.set_auto_bookkeeping_action_open_channel_settings)) }
                             }
                         }
                     }
@@ -678,4 +740,30 @@ private fun PermissionStatusBadge(
             .background(bgColor)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
+}
+
+/** 「横幅弹出延迟」选择器：显示当前值，点开下拉选 立即 / 2 / 4 / 6 秒。 */
+@Composable
+private fun BannerDelayPicker(seconds: Int, onSelected: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    @Composable
+    fun label(value: Int): String = if (value == 0) {
+        stringResource(R.string.set_auto_bookkeeping_banner_delay_instant)
+    } else {
+        stringResource(R.string.set_auto_bookkeeping_banner_delay_seconds, value)
+    }
+    Box {
+        TextButton(onClick = { expanded = true }) { Text(label(seconds)) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            SettingsRepository.BANNER_DELAY_CHOICES.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(label(choice)) },
+                    onClick = {
+                        expanded = false
+                        onSelected(choice)
+                    },
+                )
+            }
+        }
+    }
 }

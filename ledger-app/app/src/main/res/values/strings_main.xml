@@ -324,6 +324,10 @@
     <string name="notif_payment_tap_to_edit">点击打开记账小窗</string>
 
     <string name="quick_add_title">快速记账</string>
+    <string name="quick_add_more">更多</string>
+    <string name="quick_add_less">收起</string>
+    <string name="quick_add_all_categories">全部分类</string>
+    <string name="quick_add_ledger_label">账本</string>
     <string name="quick_add_source_channel">来源：%1$s</string>
     <string name="quick_add_already_handled">该笔待确认账单已处理完成。</string>
     <string name="quick_add_not_found">未找到对应的待确认记录。</string>

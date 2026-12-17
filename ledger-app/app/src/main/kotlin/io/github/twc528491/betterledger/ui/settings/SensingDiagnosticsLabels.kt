@@ -43,6 +43,8 @@ fun setupIssueShortLabel(issue: SensingSetupIssue): Int = when (issue) {
     SensingSetupIssue.LISTENER_ACCESS_MISSING -> R.string.set_auto_bookkeeping_issue_listener_access_short
     SensingSetupIssue.LISTENER_NOT_CONNECTED -> R.string.set_auto_bookkeeping_issue_not_connected_short
     SensingSetupIssue.POST_NOTIFICATIONS_MISSING -> R.string.set_auto_bookkeeping_issue_post_short
+    SensingSetupIssue.PAYMENT_CHANNEL_BLOCKED -> R.string.set_auto_bookkeeping_issue_channel_blocked_short
+    SensingSetupIssue.PAYMENT_BANNER_DISABLED -> R.string.set_auto_bookkeeping_issue_banner_disabled_short
 }
 
 @StringRes
@@ -50,4 +52,6 @@ fun setupIssueDetailLabel(issue: SensingSetupIssue): Int = when (issue) {
     SensingSetupIssue.LISTENER_ACCESS_MISSING -> R.string.set_auto_bookkeeping_issue_listener_access
     SensingSetupIssue.LISTENER_NOT_CONNECTED -> R.string.set_auto_bookkeeping_issue_not_connected
     SensingSetupIssue.POST_NOTIFICATIONS_MISSING -> R.string.set_auto_bookkeeping_issue_post
+    SensingSetupIssue.PAYMENT_CHANNEL_BLOCKED -> R.string.set_auto_bookkeeping_issue_channel_blocked
+    SensingSetupIssue.PAYMENT_BANNER_DISABLED -> R.string.set_auto_bookkeeping_issue_banner_disabled
 }

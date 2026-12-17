@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.sensing
 
+import android.app.NotificationManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -7,11 +8,12 @@ import org.junit.Test
 
 class SensingPermissionsTest {
 
-    private fun status(listener: Boolean, post: Boolean) = SensingPermissionStatus(
+    private fun status(listener: Boolean, post: Boolean, channelImportance: Int? = null) = SensingPermissionStatus(
         hasNotificationListenerAccess = listener,
         hasPostNotificationsPermission = post,
         isIgnoringBatteryOptimizations = false,
         requiresRestrictedSettingsGuide = false,
+        paymentChannelImportance = channelImportance,
     )
 
     @Test
@@ -44,6 +46,58 @@ class SensingPermissionsTest {
         assertEquals(
             listOf(SensingSetupIssue.POST_NOTIFICATIONS_MISSING),
             SensingPermissions.setupIssues(status(listener = true, post = false), listenerConnected = true),
+        )
+    }
+
+    @Test
+    fun `通知渠道重要性为高或还不存在时没有横幅问题`() {
+        assertTrue(
+            SensingPermissions.setupIssues(
+                status(listener = true, post = true, channelImportance = NotificationManager.IMPORTANCE_HIGH),
+                listenerConnected = true,
+            ).isEmpty(),
+        )
+        assertTrue(
+            SensingPermissions.setupIssues(status(listener = true, post = true, channelImportance = null), true).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `通知渠道被关闭时提示渠道被屏蔽`() {
+        assertEquals(
+            listOf(SensingSetupIssue.PAYMENT_CHANNEL_BLOCKED),
+            SensingPermissions.setupIssues(
+                status(listener = true, post = true, channelImportance = NotificationManager.IMPORTANCE_NONE),
+                listenerConnected = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `通知渠道重要性低于高时提示悬浮横幅未开启`() {
+        listOf(
+            NotificationManager.IMPORTANCE_MIN,
+            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).forEach { importance ->
+            assertEquals(
+                listOf(SensingSetupIssue.PAYMENT_BANNER_DISABLED),
+                SensingPermissions.setupIssues(
+                    status(listener = true, post = true, channelImportance = importance),
+                    listenerConnected = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `没有通知发送权时不再重复提示渠道问题`() {
+        assertEquals(
+            listOf(SensingSetupIssue.POST_NOTIFICATIONS_MISSING),
+            SensingPermissions.setupIssues(
+                status(listener = true, post = false, channelImportance = NotificationManager.IMPORTANCE_LOW),
+                listenerConnected = true,
+            ),
         )
     }
 

@@ -463,4 +463,15 @@
     <string name="set_samples_category_bank">Bank</string>
     <string name="set_samples_category_sms">SMS</string>
     <string name="set_samples_no_title">(No title)</string>
+    <string name="set_auto_bookkeeping_banner_delay_title">Banner delay</string>
+    <string name="set_auto_bookkeeping_banner_delay_subtitle">A detected payment goes into the pending inbox right away; the reminder banner then appears a few seconds later so it is not covered by WeChat\'s own banner</string>
+    <string name="set_auto_bookkeeping_banner_delay_instant">Instant</string>
+    <string name="set_auto_bookkeeping_banner_delay_seconds">%1$d s</string>
+    <string name="set_auto_bookkeeping_issue_channel_blocked">The \"Auto-bookkeeping alerts\" notification channel is turned off, so no reminder will appear after a payment is detected.</string>
+    <string name="set_auto_bookkeeping_issue_banner_disabled">The \"Auto-bookkeeping alerts\" channel does not show pop-up banners; reminders only sit in the notification shade. Set its importance to high and allow pop-up (heads-up) notifications.</string>
+    <string name="set_auto_bookkeeping_issue_channel_blocked_short">Auto-bookkeeping alerts are turned off</string>
+    <string name="set_auto_bookkeeping_issue_banner_disabled_short">pop-up banners are off</string>
+    <string name="set_auto_bookkeeping_action_open_channel_settings">Open channel settings</string>
+    <string name="set_auto_bookkeeping_xiaomi_headsup_title">Xiaomi / HyperOS: allow pop-up notifications</string>
+    <string name="set_auto_bookkeeping_xiaomi_headsup_text">HyperOS turns off \"Floating notifications\" for new notification channels by default, so you never see the bookkeeping banner after paying. Tap the button to open the \"Auto-bookkeeping alerts\" channel settings and turn on \"Floating notifications\".</string>
 </resources>

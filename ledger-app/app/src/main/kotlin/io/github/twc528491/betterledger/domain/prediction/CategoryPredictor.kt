@@ -10,6 +10,7 @@ import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
 import io.github.twc528491.betterledger.domain.sensing.ParsedPaymentEvent
+import java.time.ZoneId
 import java.util.Locale
 
 /**
@@ -75,6 +76,18 @@ enum class PredictionReason {
     MERCHANT_HISTORY_PRIMARY_ONLY,
     MERCHANT_LINK_PRIMARY_ONLY,
     KEYWORD_DICTIONARY_PRIMARY,
+
+    /** 无商家 / 词典命中：同账户（渠道代理）+ 同时段 + 同金额档的历史最常用一级分类。 */
+    TIME_AMOUNT_HISTORY,
+
+    /** 无商家 / 词典命中：同时段的历史最常用一级分类。 */
+    TIME_HISTORY,
+
+    /** 无商家 / 词典命中：同金额档的历史最常用一级分类。 */
+    AMOUNT_HISTORY,
+
+    /** 最后兜底：最近 30 天使用最多的一级分类（低置信度）。 */
+    RECENT_FREQUENT,
     REFUND_CATEGORY_FALLBACK,
     TRANSFER_NO_CATEGORY,
     UNRESOLVED,
@@ -94,6 +107,11 @@ data class CategoryPrediction(
     val predictedTargetAccountId: String? = null,
     val confidenceLevel: PredictionConfidence,
     val reason: PredictionReason,
+    /**
+     * 该类型下近期最常用的一级分类（最多 6 个，均为未归档、属于目标账本），预测命中的一级分类排最前；
+     * 供小窗「常用分类」快选行使用。转账为空。
+     */
+    val frequentCategoryIds: List<String> = emptyList(),
 )
 
 /**
@@ -125,6 +143,44 @@ object CategoryPredictor {
     fun predict(
         event: ParsedPaymentEvent,
         input: PredictionInput,
+        zone: ZoneId = ZoneId.systemDefault(),
+        nowMs: Long = System.currentTimeMillis(),
+    ): CategoryPrediction {
+        val core = predictCore(event, input, zone, nowMs)
+        if (event.type == TransactionType.TRANSFER) return core
+        return core.copy(frequentCategoryIds = frequentCategoryIds(event, input, core))
+    }
+
+    private fun frequentCategoryIds(
+        event: ParsedPaymentEvent,
+        input: PredictionInput,
+        prediction: CategoryPrediction,
+    ): List<String> {
+        val type = if (event.type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+        val ledgerId = prediction.targetLedgerId
+        val ofType = input.categories.filter { it.ledgerId == ledgerId && it.type == type }
+        val active = ofType.filter { !it.isArchived }
+        val activeById = active.associateBy { it.id }
+        val txs = input.recentTransactions.filter {
+            !it.isDeleted && it.ledgerId == ledgerId && it.type == event.type && it.categoryId != null
+        }
+        val first = (prediction.primaryCategoryId ?: prediction.resolvedCategoryId)
+            ?.let { activeById[it] }
+            ?.let { it.parentId ?: it.id }
+        return HistoryFallbackPredictor.frequentPrimaryIds(
+            ledgerValidTxs = txs,
+            activeCategoryById = activeById,
+            allCategoryById = ofType.associateBy { it.id },
+            activePrimaries = active.filter { it.parentId == null },
+            firstId = first,
+        )
+    }
+
+    private fun predictCore(
+        event: ParsedPaymentEvent,
+        input: PredictionInput,
+        zone: ZoneId,
+        nowMs: Long,
     ): CategoryPrediction {
         val targetLedger = resolveTargetLedger(event.currency, input)
         val targetLedgerId = targetLedger?.id ?: input.currentLedgerId
@@ -266,6 +322,37 @@ object CategoryPredictor {
                 predictedTargetAccountId = null,
                 confidenceLevel = PredictionConfidence.MEDIUM,
                 reason = PredictionReason.KEYWORD_DICTIONARY_PRIMARY,
+            )
+        }
+
+        // 4. 仅用本机历史（同账户 + 时段 + 金额档 → 最近 30 天最常用）兜底，前面三步命中时完全不会走到这里
+        val history = HistoryFallbackPredictor.resolve(
+            occurredAt = event.occurredAt,
+            amountMinor = event.amount,
+            ledgerValidTxs = ledgerValidTxs,
+            activeCategoryById = activeCategoryById,
+            allCategoryById = allCategoryById,
+            predictedAccountId = accountId,
+            zone = zone,
+            nowMs = nowMs,
+        )
+        if (history != null) {
+            val quickPicks = rankSecondaryQuickPicks(
+                activeChildren = activeChildrenByParent[history.primaryCategoryId].orEmpty(),
+                merchantTxsUnderPrimary = emptyList(),
+                ledgerTxsUnderPrimary = txsUnderPrimary(ledgerValidTxs, history.primaryCategoryId, allCategoryById),
+            )
+            return CategoryPrediction(
+                targetLedgerId = targetLedgerId,
+                primaryCategoryId = history.primaryCategoryId,
+                resolvedCategoryId = history.primaryCategoryId,
+                resolvedLevel = 1,
+                secondaryQuickPicks = quickPicks,
+                predictedMerchantId = matchedMerchant?.id,
+                predictedAccountId = accountId,
+                predictedTargetAccountId = null,
+                confidenceLevel = history.confidence,
+                reason = history.reason,
             )
         }
 

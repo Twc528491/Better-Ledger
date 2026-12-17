@@ -1,6 +1,7 @@
 package io.github.twc528491.betterledger.sensing
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -65,6 +66,8 @@ data class SensingPermissionStatus(
     val hasPostNotificationsPermission: Boolean,
     val isIgnoringBatteryOptimizations: Boolean,
     val requiresRestrictedSettingsGuide: Boolean,
+    /** 「待确认账单」通知渠道当前的重要性；渠道还不存在时为 null。 */
+    val paymentChannelImportance: Int? = null,
 )
 
 /**
@@ -142,12 +145,17 @@ class SensingCoordinator(
     private val signalMutex = Mutex()
     private val actionMutex = Mutex()
 
+    private val bannerScheduler = DelayedBannerScheduler(scope) { paymentId ->
+        diagnostics.guard { postBannerIfStillPending(paymentId) }
+    }
+
     private val recentMetaByPaymentId = ConcurrentHashMap<String, RecentSignalMeta>()
     private val seenSignatures = ConcurrentHashMap<SeenNotificationSignature, Long>()
 
     val autoBookkeepingEnabled: Flow<Boolean> = settings.autoBookkeepingEnabled
     val notificationSamplingEnabled: Flow<Boolean> = settings.notificationSamplingEnabled
     val autoBookkeepingHintDismissed: Flow<Boolean> = settings.autoBookkeepingHintDismissed
+    val paymentBannerDelaySeconds: Flow<Int> = settings.paymentBannerDelaySeconds
     val samples: StateFlow<List<CapturedNotificationSample>> = sampleCollector.samples
     val pendingPayments: Flow<List<PendingPayment>> = pendingPaymentRepository.observePending()
     val pendingPaymentCount: Flow<Int> = pendingPaymentRepository.observePendingCount()
@@ -190,12 +198,22 @@ class SensingCoordinator(
         settings.setAutoBookkeepingHintDismissed(true)
     }
 
+    suspend fun setPaymentBannerDelaySeconds(seconds: Int) {
+        settings.setPaymentBannerDelaySeconds(seconds)
+    }
+
     suspend fun setNotificationSamplingEnabled(enabled: Boolean) {
         samplingEnabledCache.set(enabled)
         settings.setNotificationSamplingEnabled(enabled)
     }
 
-    fun checkPermissionStatus(): SensingPermissionStatus = SensingPermissions.check(appContext)
+    fun checkPermissionStatus(): SensingPermissionStatus {
+        // 实时记账开着时先确保渠道存在，才能读到它的重要性（系统设置里的「悬浮通知」等被关闭会体现在这里）。
+        if (autoBookkeepingEnabledCache.get() && SensingPermissions.hasPostNotificationsPermission(appContext)) {
+            diagnostics.guard { paymentNotificationPresenter.ensureChannel() }
+        }
+        return SensingPermissions.check(appContext)
+    }
 
     /** 监听服务当前是否真的连着系统（区别于设置里「通知使用权」开关是否打开）。 */
     fun isListenerConnected(): Boolean = diagnostics.snapshot.value.isConnected
@@ -336,8 +354,7 @@ class SensingCoordinator(
                         postTime = parsed.postTime,
                         recordedAt = nowMs,
                     )
-                    val categoryName = resolveCategoryDisplayName(saved.ledgerId, saved.predictedCategoryId)
-                    paymentNotificationPresenter.showPendingPayment(saved, categoryName)
+                    scheduleBanner(saved.id)
                     return@withLock FormalSignalOutcome.CrossSourceMerged(saved.id)
                 }
             }
@@ -374,10 +391,32 @@ class SensingCoordinator(
                 postTime = parsed.postTime,
                 recordedAt = nowMs,
             )
-            val categoryName = resolveCategoryDisplayName(created.ledgerId, created.predictedCategoryId)
-            paymentNotificationPresenter.showPendingPayment(created, categoryName)
+            scheduleBanner(created.id)
             FormalSignalOutcome.Created(created.id, created.flags)
         }
+
+    /**
+     * 按设置的延迟（默认 4 秒）安排弹出待确认账单横幅；记录与待确认收件箱已经立即写好，这里只推迟横幅。
+     */
+    private suspend fun scheduleBanner(paymentId: String) {
+        val delaySeconds = settings.paymentBannerDelaySeconds.first()
+        bannerScheduler.schedule(paymentId, delaySeconds * 1000L)
+    }
+
+    /**
+     * 等待结束后复查：记录必须还在且仍是待确认（用户可能已在 App 内处理，或被合并 / 清理），
+     * 才用最新数据（含合并后的分类）弹出横幅；弹出后再复查一次，缩小与并发确认之间的空窗。
+     */
+    private suspend fun postBannerIfStillPending(paymentId: String) {
+        val latest = pendingPaymentRepository.getById(paymentId) ?: return
+        if (latest.status != PendingPaymentStatus.PENDING) return
+        val categoryName = resolveCategoryDisplayName(latest.ledgerId, latest.predictedCategoryId)
+        if (!paymentNotificationPresenter.showPendingPayment(latest, categoryName)) return
+        val after = pendingPaymentRepository.getById(paymentId)
+        if (after == null || after.status != PendingPaymentStatus.PENDING) {
+            paymentNotificationPresenter.cancel(paymentId)
+        }
+    }
 
     /**
      * 为指定支付事件执行「一级分类优先、高置信度二级落定」预测，供实时感应与小窗切换账本复用。
@@ -481,7 +520,7 @@ class SensingCoordinator(
             val lastUsedAccountId = settings.lastUsedAccountId.first()
             val validation = pendingPaymentRepository.validateForReview(paymentId, lastUsedAccountId)
             if (validation == null || validation.payment.status != PendingPaymentStatus.PENDING) {
-                paymentNotificationPresenter.cancel(paymentId)
+                cancelBanner(paymentId)
                 return@withLock QuickConfirmResult.AlreadyHandled
             }
 
@@ -560,13 +599,14 @@ class SensingCoordinator(
     /** 通知快捷动作或页面「忽略」单条待确认记录，并撤掉通知。 */
     suspend fun handleDismissAction(paymentId: String) = actionMutex.withLock {
         pendingPaymentRepository.markDismissed(paymentId)
-        paymentNotificationPresenter.cancel(paymentId)
+        cancelBanner(paymentId)
     }
 
     /** 批量忽略待确认记录并撤掉全部对应通知。 */
     suspend fun dismissBatch(paymentIds: List<String>): Result<Int> = actionMutex.withLock {
         val result = pendingPaymentRepository.markDismissedBatch(paymentIds)
         if (result.isSuccess) {
+            bannerScheduler.cancelAll(paymentIds)
             paymentNotificationPresenter.cancelAll(paymentIds)
         }
         result
@@ -634,7 +674,13 @@ class SensingCoordinator(
                 )
             }
         }
-        paymentNotificationPresenter.cancel(payment.id)
+        cancelBanner(payment.id)
+    }
+
+    /** 撤掉尚未弹出的延迟横幅，并撤掉已经弹出的通知。 */
+    private fun cancelBanner(paymentId: String) {
+        bannerScheduler.cancel(paymentId)
+        paymentNotificationPresenter.cancel(paymentId)
     }
 
     private suspend fun resolveCategoryDisplayName(ledgerId: String, categoryId: String?): String? {
@@ -689,6 +735,12 @@ enum class SensingSetupIssue {
     LISTENER_ACCESS_MISSING,
     LISTENER_NOT_CONNECTED,
     POST_NOTIFICATIONS_MISSING,
+
+    /** 「待确认账单」通知渠道被关闭（重要性为无）。 */
+    PAYMENT_CHANNEL_BLOCKED,
+
+    /** 渠道重要性低于「高」：不会以悬浮横幅弹出，只会静静躺在通知栏。 */
+    PAYMENT_BANNER_DISABLED,
 }
 
 /**
@@ -705,7 +757,18 @@ object SensingPermissions {
         } else if (!listenerConnected) {
             add(SensingSetupIssue.LISTENER_NOT_CONNECTED)
         }
-        if (!status.hasPostNotificationsPermission) add(SensingSetupIssue.POST_NOTIFICATIONS_MISSING)
+        if (!status.hasPostNotificationsPermission) {
+            add(SensingSetupIssue.POST_NOTIFICATIONS_MISSING)
+        } else {
+            val importance = status.paymentChannelImportance
+            if (importance != null) {
+                if (importance == NotificationManager.IMPORTANCE_NONE) {
+                    add(SensingSetupIssue.PAYMENT_CHANNEL_BLOCKED)
+                } else if (importance < NotificationManager.IMPORTANCE_HIGH) {
+                    add(SensingSetupIssue.PAYMENT_BANNER_DISABLED)
+                }
+            }
+        }
     }
 
     /** 小米系（小米 / 红米 / POCO，MIUI 与 HyperOS）设备才需要额外的自启动引导。 */
@@ -742,7 +805,26 @@ object SensingPermissions {
         hasPostNotificationsPermission = hasPostNotificationsPermission(context),
         isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations(context),
         requiresRestrictedSettingsGuide = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+        paymentChannelImportance = paymentChannelImportance(context),
     )
+
+    /** 读取「待确认账单」通知渠道的重要性；渠道不存在或读取失败返回 null。 */
+    fun paymentChannelImportance(context: Context): Int? = runCatching {
+        NotificationManagerCompat.from(context)
+            .getNotificationChannel(PaymentNotificationPresenter.CHANNEL_ID)?.importance
+    }.getOrNull()
+
+    /**
+     * 跳转到「待确认账单」通知渠道的系统设置页（HyperOS 默认关闭「悬浮通知」，需要在这里打开）；
+     * 不支持时回退到本应用的通知设置页。
+     */
+    fun openPaymentChannelSettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, PaymentNotificationPresenter.CHANNEL_ID)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return launchSafely(context, intent) || openAppNotificationSettings(context)
+    }
 
     fun hasNotificationListenerAccess(context: Context): Boolean = runCatching {
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

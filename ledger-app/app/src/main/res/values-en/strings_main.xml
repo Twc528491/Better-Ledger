@@ -339,6 +339,10 @@
     <string name="notif_payment_needs_review_text">Needs review. Tap to confirm in Quick Add</string>
     <string name="notif_payment_tap_to_edit">Tap to open Quick Add</string>
 
+    <string name="quick_add_more">More</string>
+    <string name="quick_add_less">Less</string>
+    <string name="quick_add_all_categories">All categories</string>
+    <string name="quick_add_ledger_label">Ledger</string>
     <string name="quick_add_title">Quick Add</string>
     <string name="quick_add_source_channel">Source: %1$s</string>
     <string name="quick_add_already_handled">This pending bill has already been handled.</string>

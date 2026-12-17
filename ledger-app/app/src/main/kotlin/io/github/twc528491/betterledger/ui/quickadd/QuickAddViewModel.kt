@@ -74,6 +74,8 @@ data class QuickAddUiState(
     val categoryId: String? = null,
     val selectedRootId: String? = null,
     val secondaryQuickPicks: List<Category> = emptyList(),
+    /** 小窗「常用分类」快选行：当前类型下近期最常用的一级分类（预测命中的排最前）。 */
+    val frequentCategories: List<Category> = emptyList(),
     val predictionReason: PredictionReason? = null,
     /** 仅在 blindMode == false 时可指向已有商家 ID。 */
     val merchantId: String? = null,
@@ -97,9 +99,34 @@ data class QuickAddUiState(
     val error: UiText? = null,
 )
 
+/**
+ * 小窗界面需要的全部操作（由 [QuickAddViewModel] 实现）。界面只依赖该接口，便于用假实现做 Compose 界面测试。
+ */
+interface QuickAddActions {
+    fun selectLedger(newLedgerId: String)
+    fun setType(type: TransactionType)
+    fun setAmountText(raw: String)
+    fun setAccountId(id: String?)
+    fun setTargetAccountId(id: String?)
+    fun selectPrimaryCategory(rootId: String)
+    fun selectSecondaryCategory(categoryId: String)
+    fun setMerchantText(text: String)
+    fun clearMerchant()
+    fun pickExistingMerchant(merchantId: String)
+    fun addMerchant(name: String, onDone: (Result<Unit>) -> Unit)
+    fun setSelectedTagIds(ids: Set<String>)
+    fun addTag(name: String, onDone: (Result<Unit>) -> Unit)
+    fun setNote(note: String)
+    fun setTime(ms: Long)
+    fun confirmMoveAccountStart()
+    fun dismissMoveAccountStart()
+    fun dismissPayment()
+    fun save(moveAccountStart: Boolean = false)
+}
+
 class QuickAddViewModel(
     private val container: AppContainer,
-) : ViewModel() {
+) : ViewModel(), QuickAddActions {
 
     private val _uiState = MutableStateFlow(QuickAddUiState())
     val uiState: StateFlow<QuickAddUiState> = _uiState
@@ -186,7 +213,7 @@ class QuickAddViewModel(
     /**
      * 切换目标账本：重新加载目标账本的分类、同币种账户、（非盲记时）商家与标签，并重新运行预测。
      */
-    fun selectLedger(newLedgerId: String) {
+    override fun selectLedger(newLedgerId: String) {
         val s = _uiState.value
         val payment = s.payment ?: return
         if (s.ledgerId == newLedgerId) return
@@ -330,6 +357,7 @@ class QuickAddViewModel(
             categoryId = resolvedCategoryId,
             selectedRootId = selectedRootId,
             secondaryQuickPicks = secondaryPicks,
+            frequentCategories = buildFrequentCategories(activeCatsForType, prediction.frequentCategoryIds),
             predictionReason = prediction.reason,
             merchantId = candidateMerchantId,
             merchantText = initialMerchantText,
@@ -345,7 +373,7 @@ class QuickAddViewModel(
         )
     }
 
-    fun setType(type: TransactionType) {
+    override fun setType(type: TransactionType) {
         val s = _uiState.value
         if (s.type == type) return
         _uiState.value = s.copy(
@@ -353,6 +381,14 @@ class QuickAddViewModel(
             categoryId = null,
             selectedRootId = null,
             secondaryQuickPicks = emptyList(),
+            frequentCategories = buildFrequentCategories(
+                when (type) {
+                    TransactionType.EXPENSE -> s.expenseCategories
+                    TransactionType.INCOME -> s.incomeCategories
+                    TransactionType.TRANSFER -> emptyList()
+                },
+                emptyList(),
+            ),
             targetAccountId = null,
             merchantId = if (type == TransactionType.TRANSFER) null else s.merchantId,
             merchantText = if (type == TransactionType.TRANSFER) "" else s.merchantText,
@@ -361,7 +397,7 @@ class QuickAddViewModel(
         )
     }
 
-    fun setAmountText(raw: String) {
+    override fun setAmountText(raw: String) {
         // 仅允许数字与最多一个小数点及两位小数
         val filtered = raw.replace("，", "").replace(",", "").replace("。", ".")
         if (filtered.isEmpty() || filtered.matches(Regex("""\d*(\.\d{0,2})?"""))) {
@@ -369,17 +405,17 @@ class QuickAddViewModel(
         }
     }
 
-    fun setAccountId(id: String?) {
+    override fun setAccountId(id: String?) {
         val s = _uiState.value
         val nextTarget = if (s.targetAccountId == id) null else s.targetAccountId
         _uiState.value = s.copy(accountId = id, targetAccountId = nextTarget, error = null)
     }
 
-    fun setTargetAccountId(id: String?) {
+    override fun setTargetAccountId(id: String?) {
         _uiState.value = _uiState.value.copy(targetAccountId = id, error = null)
     }
 
-    fun selectPrimaryCategory(rootId: String) {
+    override fun selectPrimaryCategory(rootId: String) {
         val s = _uiState.value
         val categories = activeCategoriesOf(s)
         val picks = buildSecondaryQuickPicks(categories, rootId, predictedSecondaryOrder)
@@ -392,7 +428,7 @@ class QuickAddViewModel(
         refreshMerchantOptionsForRoot(rootId)
     }
 
-    fun selectSecondaryCategory(categoryId: String) {
+    override fun selectSecondaryCategory(categoryId: String) {
         val s = _uiState.value
         val categories = activeCategoriesOf(s)
         val rootId = CategorySelection.selectedRootId(categories, categoryId)
@@ -403,7 +439,7 @@ class QuickAddViewModel(
         )
     }
 
-    fun setMerchantText(text: String) {
+    override fun setMerchantText(text: String) {
         _uiState.value = _uiState.value.copy(
             merchantText = text,
             merchantId = null,
@@ -411,7 +447,7 @@ class QuickAddViewModel(
         )
     }
 
-    fun clearMerchant() {
+    override fun clearMerchant() {
         _uiState.value = _uiState.value.copy(
             merchantText = "",
             merchantId = null,
@@ -420,7 +456,7 @@ class QuickAddViewModel(
     }
 
     /** 仅在非盲记模式（!blindMode）下供 UI 选择已有商家。 */
-    fun pickExistingMerchant(merchantId: String) {
+    override fun pickExistingMerchant(merchantId: String) {
         val s = _uiState.value
         if (s.blindMode) return
         val picked = (s.merchantOptions + s.merchants).firstOrNull { it.id == merchantId } ?: return
@@ -431,7 +467,7 @@ class QuickAddViewModel(
         )
     }
 
-    fun addMerchant(name: String, onDone: (Result<Unit>) -> Unit) {
+    override fun addMerchant(name: String, onDone: (Result<Unit>) -> Unit) {
         val s = _uiState.value
         if (s.blindMode) {
             setMerchantText(name.trim())
@@ -462,11 +498,11 @@ class QuickAddViewModel(
         }
     }
 
-    fun setSelectedTagIds(ids: Set<String>) {
+    override fun setSelectedTagIds(ids: Set<String>) {
         _uiState.value = _uiState.value.copy(selectedTagIds = ids)
     }
 
-    fun addTag(name: String, onDone: (Result<Unit>) -> Unit) {
+    override fun addTag(name: String, onDone: (Result<Unit>) -> Unit) {
         val ledgerId = _uiState.value.ledgerId
         if (ledgerId == null) {
             onDone(Result.failure(UserFacingException(R.string.add_error_ledger_not_ready)))
@@ -485,25 +521,25 @@ class QuickAddViewModel(
         }
     }
 
-    fun setNote(note: String) {
+    override fun setNote(note: String) {
         _uiState.value = _uiState.value.copy(note = note)
     }
 
-    fun setTime(ms: Long) {
+    override fun setTime(ms: Long) {
         _uiState.value = _uiState.value.copy(time = ms, error = null)
     }
 
-    fun confirmMoveAccountStart() {
+    override fun confirmMoveAccountStart() {
         _uiState.value = _uiState.value.copy(accountsStartingLater = emptyList())
         save(moveAccountStart = true)
     }
 
-    fun dismissMoveAccountStart() {
+    override fun dismissMoveAccountStart() {
         _uiState.value = _uiState.value.copy(accountsStartingLater = emptyList())
     }
 
     /** 忽略当前待确认记录，撤掉通知并关闭小窗。 */
-    fun dismissPayment() {
+    override fun dismissPayment() {
         val payment = _uiState.value.payment ?: run {
             _uiState.value = _uiState.value.copy(finished = true)
             return
@@ -520,7 +556,7 @@ class QuickAddViewModel(
      * - 保留“补记早于账户起始时间”的确认弹窗逻辑；
      * - 成功后回写 `merchant_alias`、`channel_account_mapping`、标记 `CONFIRMED` 并撤掉通知。
      */
-    fun save(moveAccountStart: Boolean = false) {
+    override fun save(moveAccountStart: Boolean) {
         val s = _uiState.value
         if (s.isSaving || s.finished) return
         val payment = s.payment ?: return
@@ -679,6 +715,14 @@ class QuickAddViewModel(
         TransactionType.TRANSFER -> emptyList()
     }
 
+    /** 按预测给出的顺序取常用一级分类；没有历史时按分类排序取前几个，保证快选行不为空。 */
+    private fun buildFrequentCategories(categories: List<Category>, frequentIds: List<String>): List<Category> {
+        val roots = CategorySelection.roots(categories)
+        val byId = roots.associateBy { it.id }
+        val ordered = frequentIds.mapNotNull { byId[it] }
+        return (ordered.ifEmpty { roots.sortedBy { it.sortOrder } }).take(MAX_FREQUENT_CATEGORIES)
+    }
+
     private fun buildSecondaryQuickPicks(
         categories: List<Category>,
         rootId: String?,
@@ -724,6 +768,7 @@ class QuickAddViewModel(
     }
 
     companion object {
+        private const val MAX_FREQUENT_CATEGORIES = 6
         private val START_TIME_ERRORS = setOf(
             R.string.err_time_before_account_start,
             R.string.err_time_before_target_start,
