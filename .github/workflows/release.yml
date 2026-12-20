@@ -83,6 +83,7 @@ jobs:
             echo "tag_name=${TAG_NAME}"
             echo "is_prerelease=${IS_PRERELEASE}"
             echo "apk_name=BetterLedger-v${VERSION_NAME}.apk"
+            echo "release_title=Better Ledger ${VERSION_NAME}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Prepare release signing keystore
@@ -163,6 +164,9 @@ jobs:
           TAG_NAME: ${{ steps.meta.outputs.tag_name }}
           MIN_SDK: ${{ steps.meta.outputs.min_sdk }}
           APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          REPO_SLUG: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
         run: |
           set -euo pipefail
           STAGE_DIR="${RUNNER_TEMP}/release-assets"
@@ -189,12 +193,13 @@ jobs:
           sha256_hex = h.hexdigest()
           size_bytes = apk_path.stat().st_size
 
+          # 只取本版本自己的小节：版本号后必须紧跟非版本字符，避免 0.7.0 误匹配 0.7.0-beta.N 等小节。
           release_notes = ""
           changelog = Path("CHANGELOG.md")
           if changelog.is_file():
               text = changelog.read_text(encoding="utf-8")
               pattern = re.compile(
-                  rf"^##\s+\[?v?{re.escape(version_name)}\]?[^\n]*\n(.*?)(?=^##\s+|\Z)",
+                  rf"^##\s+\[?v?{re.escape(version_name)}\]?(?![0-9A-Za-z.\-+])[^\n]*\n(.*?)(?=^##\s+|\Z)",
                   re.MULTILINE | re.DOTALL,
               )
               m = pattern.search(text)
@@ -202,7 +207,49 @@ jobs:
                   release_notes = m.group(1).strip()
 
           if not release_notes:
+              print(f"::warning::CHANGELOG.md has no section for {version_name}; using a placeholder.")
               release_notes = f"Better Ledger {tag_name}"
+
+          def to_plain_text(md: str) -> str:
+              """App 内更新弹窗用纯文本 Text 显示说明：把 Markdown 标题 / 项目符号 / 加粗 / 行内代码转成易读的纯文本。"""
+              out = []
+              for line in md.splitlines():
+                  heading = re.match(r"^#{3,6}\s+(.*)$", line)
+                  if heading:
+                      out.append("【" + heading.group(1).strip() + "】")
+                      continue
+                  line = re.sub(r"^(\s*)[-*]\s+", "\\1• ", line)
+                  line = re.sub(r"\*\*(.+?)\*\*", r"\1", line)
+                  line = line.replace("`", "")
+                  out.append(line)
+              return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+          min_sdk = int(os.environ["MIN_SDK"])
+          android_names = {26: "8.0", 27: "8.1", 28: "9", 29: "10", 30: "11", 31: "12", 32: "12L", 33: "13", 34: "14", 35: "15", 36: "16"}
+          min_android = android_names.get(min_sdk)
+          min_android_text = f"Android {min_android}（API {min_sdk}）及以上" if min_android else f"Android API {min_sdk} 及以上"
+          size_mb = size_bytes / (1024 * 1024)
+          repo = os.environ.get("REPO_SLUG", "")
+          server = os.environ.get("SERVER_URL", "https://github.com").rstrip("/")
+          changelog_url = f"{server}/{repo}/blob/{tag_name}/CHANGELOG.md" if repo else ""
+          is_prerelease = os.environ.get("IS_PRERELEASE", "false") == "true"
+
+          footer = [
+              "---",
+              "",
+              "### 下载与安装",
+              "",
+              f"- **请下载 `{apk_name}`**（{size_mb:.1f} MB）。`update-manifest.json` 只供 App 内“检查更新”使用，不需要下载。",
+              f"- 系统要求：{min_android_text}。",
+              "- 全新安装：下载 APK 后在手机上打开，按系统提示允许“安装未知应用”即可。",
+              "- 升级：直接覆盖安装，保留全部数据（需要之前装的也是官方签名的包）；也可以在 App 内“设置 → 检查更新”升级。如果提示签名不一致，说明装的是早期调试签名包：先在旧版里备份，卸载后安装新版，再从文件恢复。",
+              f"- APK SHA-256：`{sha256_hex}`",
+          ]
+          if is_prerelease:
+              footer.append("- 这是测试版（预发布），可能有尚未发现的问题。")
+          if changelog_url:
+              footer.append(f"- [查看完整更新日志]({changelog_url})")
+          release_body = release_notes + "\n\n" + "\n".join(footer) + "\n"
 
           manifest = {
               "schemaVersion": 1,
@@ -213,7 +260,7 @@ jobs:
               "apkName": apk_name,
               "sha256": sha256_hex,
               "sizeBytes": size_bytes,
-              "releaseNotes": release_notes,
+              "releaseNotes": to_plain_text(release_notes),
           }
 
           manifest_path = stage_dir / "update-manifest.json"
@@ -221,7 +268,7 @@ jobs:
               json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8",
           )
-          (stage_dir / "release-notes.md").write_text(release_notes + "\n", encoding="utf-8")
+          (stage_dir / "release-notes.md").write_text(release_body, encoding="utf-8")
           print(manifest_path.read_text(encoding="utf-8"))
           PY
 
@@ -237,12 +284,15 @@ jobs:
           TAG_NAME: ${{ steps.meta.outputs.tag_name }}
           IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
           APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
         run: |
           set -euo pipefail
           STAGE_DIR="${RUNNER_TEMP}/release-assets"
-          PRERELEASE_FLAG=()
+          # 带 "-" 的版本（beta 等）为预发布；不带的作为正式版发布并成为 Latest。
           if [[ "$IS_PRERELEASE" == "true" ]]; then
-            PRERELEASE_FLAG+=(--prerelease)
+            RELEASE_FLAGS=(--prerelease=true --latest=false)
+          else
+            RELEASE_FLAGS=(--prerelease=false --latest)
           fi
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
@@ -251,15 +301,15 @@ jobs:
               "${STAGE_DIR}/update-manifest.json" \
               --clobber
             gh release edit "$TAG_NAME" \
-              --title "$TAG_NAME" \
+              --title "$RELEASE_TITLE" \
               --notes-file "${STAGE_DIR}/release-notes.md" \
-              "${PRERELEASE_FLAG[@]}"
+              "${RELEASE_FLAGS[@]}"
           else
             gh release create "$TAG_NAME" \
               "${STAGE_DIR}/${APK_NAME}" \
               "${STAGE_DIR}/update-manifest.json" \
               --target "$GITHUB_SHA" \
-              --title "$TAG_NAME" \
+              --title "$RELEASE_TITLE" \
               --notes-file "${STAGE_DIR}/release-notes.md" \
-              "${PRERELEASE_FLAG[@]}"
+              "${RELEASE_FLAGS[@]}"
           fi

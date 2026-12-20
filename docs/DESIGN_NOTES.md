@@ -12,7 +12,7 @@
 | minSdk / targetSdk / compileSdk | 26 / 36 / 36 | minSdk 26 为直接使用 java.time；文档未规定 minSdk |
 | 数据库文件名 | `ledger.db`，应用私有存储 | |
 | Room 数据版本 | 6 | 显式迁移 `1→2` 增加订阅规则与执行标记，`2→3` 增加商家分类关联，`3→4` 为分类增加可空 `iconKey`（既有分类为 NULL，保持按名称自动图标），`4→5` 账户改为全局共享，`5→6` 增加自动记账持久化规则表 `merchant_alias`、`channel_account_mapping` 与无外键临时待办队列 `pending_payment`（导出的 `6.json` 纳入 `MigrationTest` 的 `5→6` 与 `1→6` 覆盖）；不使用破坏式重建 |
-| 当前版本 | `0.7.0-beta.2`（beta，versionCode 19） | 各版本变更见 [CHANGELOG](../CHANGELOG.md) |
+| 当前版本 | `0.7.0`（正式版，versionCode 22） | 各版本变更见 [CHANGELOG](../CHANGELOG.md) |
 | 应用图标 | 纯矢量自适应图标：`drawable/ic_launcher_background`（对角渐变 + 径向柔光）、`ic_launcher_foreground`（账本卡片 + 金币，整体包围盒居中、四边留白一致且位于 66dp 安全区内，关键图形位于 66dp 安全区内）、`ic_launcher_monochrome`（Android 13 主题图标）；不再使用 PNG 或纯色背景 |
 | 视觉主题 | 品牌色深青绿 `#17695A`（深色 `#7FD3BD`），背景中性暖灰 `#F6F6F3` / `#111312`，卡片为白色 / `#1A1D1C`；显式定义全部 surfaceContainer 层级以避免 Material 基线色的淡紫偏色；不使用 Android 12+ 壁纸动态取色，保证各设备观感一致。标题 SemiBold，金额统一等宽数字（`tnum`）。窗口背景色与 Compose 背景一致，避免冷启动闪色 |
 | 可选配色 | 设置 → 配色：青松（默认，即上述原色板）/ 海蓝 / 暮紫 / 玫瑰 / 陶土 / 石墨，与深色模式独立组合，存 DataStore `color_palette`（枚举名，未知值回退青松），属 App 设置不参与备份 | 每套只替换品牌色族（primary / secondary / tertiary 及容器色）与概览主卡片底色（浅色为 primary + 白字，深色为压暗品牌色）；中性表面以青松暖灰为基准按配色色相旋转、明度不变，背景只带极淡同色调、白卡片保持纯白；支出 / 收入 / 转账、预算警示与分类色为语义色，所有配色一致。对比度由 `PaletteContrastTest` 校验：白字 / onPrimary 在 primary 上、primary 在背景与卡片上、主卡片内容色与收入 / 结余 / 负数浅色在主卡片上均 ≥ 4.5（青松浅色主卡片保留原值约 4.4）。冷启动先读取深色模式与配色再绘制界面（期间只显示窗口背景），避免先画默认配色再跳变。选择对话框点选即时生效，便于对比 |
