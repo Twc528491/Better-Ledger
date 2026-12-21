@@ -77,16 +77,19 @@ enum class PredictionReason {
     MERCHANT_LINK_PRIMARY_ONLY,
     KEYWORD_DICTIONARY_PRIMARY,
 
-    /** 无商家 / 词典命中：同账户（渠道代理）+ 同时段 + 同金额档的历史最常用一级分类。 */
+    /** 词典关键词对应到二级分类（如咖啡店 → 餐饮 / 咖啡）。 */
+    KEYWORD_DICTIONARY_SECONDARY,
+
+    /** 历史打分：至少 2 笔金额与时刻都相近的账单支持该分类。 */
     TIME_AMOUNT_HISTORY,
 
-    /** 无商家 / 词典命中：同时段的历史最常用一级分类。 */
+    /** 历史打分：主要由时刻相近的账单支持。 */
     TIME_HISTORY,
 
-    /** 无商家 / 词典命中：同金额档的历史最常用一级分类。 */
+    /** 历史打分：主要由金额相近的账单支持。 */
     AMOUNT_HISTORY,
 
-    /** 最后兜底：最近 30 天使用最多的一级分类（低置信度）。 */
+    /** 历史打分：没有金额或时刻相近的账单，只反映近期记账习惯。 */
     RECENT_FREQUENT,
     REFUND_CATEGORY_FALLBACK,
     TRANSFER_NO_CATEGORY,
@@ -108,10 +111,10 @@ data class CategoryPrediction(
     val confidenceLevel: PredictionConfidence,
     val reason: PredictionReason,
     /**
-     * 该类型下近期最常用的一级分类（最多 6 个，均为未归档、属于目标账本），预测命中的一级分类排最前；
-     * 供小窗「常用分类」快选行使用。转账为空。
+     * 最多 [CategoryPredictor.MAX_CANDIDATES] 个候选分类（一级或二级，均未归档、属于目标账本），
+     * 供通知与小窗共用；预选的分类一定在其中。转账为空。
      */
-    val frequentCategoryIds: List<String> = emptyList(),
+    val candidateCategoryIds: List<String> = emptyList(),
 )
 
 /**
@@ -119,15 +122,15 @@ data class CategoryPrediction(
  *
  * 核心规则（HANDOFF 2.6 & 2.7）：
  * 1. **目标账本定位**：默认 `currentLedgerId`；若事件币种与当前账本本位币不一致，切换至第一个同币种未归档账本；
- * 2. **一级分类优先**：
- *    - 先经 `merchant_alias`（`patternKey`）或规范化名称匹配目标账本未归档 `Merchant`，
- *      综合 `merchant_category` 关联与近期未删除交易统计锁定最高分一级分类；
- *    - 未命中已有商家时，回退本地中英双语关键词词典匹配目标账本未归档一级分类；
- * 3. **二级分类高置信度敲定**：
- *    - 仅当已命中已有商家且在同一锁定一级分类下满足：
- *      「该二级分类出现 >= 2 次且占该商家在该一级下有子类交易的 >= 70%」或「最近连续 2 次均为同一二级分类」
- *      时，才将 `resolvedCategoryId` 落定到该二级分类（`resolvedLevel = 2`）；
- *    - 否则停留在**一级分类**（`resolvedLevel = 1`），并按频次返回横向候选项 `secondaryQuickPicks`；
+ * 2. **顺序**：已匹配商家 → 退款分类 → 关键词词典 → 历史打分，前一步命中就不再往后走；
+ *    - 商家经 `merchant_alias`（`patternKey`）或规范化名称匹配，综合 `merchant_category` 关联与
+ *      近期未删除交易统计锁定最高分一级分类；
+ *    - 词典先找名称对应的二级分类，再退回一级分类；
+ *    - 历史打分见 [HistoryScorePredictor]；
+ * 3. **二级分类要有证据才落定**（`resolvedLevel = 2`），否则停留在一级分类：
+ *    - 商家路径：「该二级分类出现 >= 2 次且占该商家在该一级下有子类交易的 >= 70%」或
+ *      「最近连续 2 次均为同一二级分类」；
+ *    - 历史打分：至少 2 笔金额相近的账单，且占所属一级分类得分的 60% 以上；
  * 4. **全局账户映射**：
  *    - 按 `channel_account_mapping (channelKey, currency)` 匹配未归档且同币种账户；
  *    - 映射缺失或账户已归档/币种不符时，回退 `lastUsedAccountId` 或目标账本首个可用同币种账户；
@@ -140,47 +143,13 @@ object CategoryPredictor {
     private const val SECONDARY_MIN_COUNT = 2
     private const val SECONDARY_MIN_PERCENT = 70L
 
+    /** 候选分类个数：回测中前五个比前三个多覆盖约 10 个百分点。 */
+    const val MAX_CANDIDATES = 5
+
     fun predict(
         event: ParsedPaymentEvent,
         input: PredictionInput,
         zone: ZoneId = ZoneId.systemDefault(),
-        nowMs: Long = System.currentTimeMillis(),
-    ): CategoryPrediction {
-        val core = predictCore(event, input, zone, nowMs)
-        if (event.type == TransactionType.TRANSFER) return core
-        return core.copy(frequentCategoryIds = frequentCategoryIds(event, input, core))
-    }
-
-    private fun frequentCategoryIds(
-        event: ParsedPaymentEvent,
-        input: PredictionInput,
-        prediction: CategoryPrediction,
-    ): List<String> {
-        val type = if (event.type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
-        val ledgerId = prediction.targetLedgerId
-        val ofType = input.categories.filter { it.ledgerId == ledgerId && it.type == type }
-        val active = ofType.filter { !it.isArchived }
-        val activeById = active.associateBy { it.id }
-        val txs = input.recentTransactions.filter {
-            !it.isDeleted && it.ledgerId == ledgerId && it.type == event.type && it.categoryId != null
-        }
-        val first = (prediction.primaryCategoryId ?: prediction.resolvedCategoryId)
-            ?.let { activeById[it] }
-            ?.let { it.parentId ?: it.id }
-        return HistoryFallbackPredictor.frequentPrimaryIds(
-            ledgerValidTxs = txs,
-            activeCategoryById = activeById,
-            allCategoryById = ofType.associateBy { it.id },
-            activePrimaries = active.filter { it.parentId == null },
-            firstId = first,
-        )
-    }
-
-    private fun predictCore(
-        event: ParsedPaymentEvent,
-        input: PredictionInput,
-        zone: ZoneId,
-        nowMs: Long,
     ): CategoryPrediction {
         val targetLedger = resolveTargetLedger(event.currency, input)
         val targetLedgerId = targetLedger?.id ?: input.currentLedgerId
@@ -239,12 +208,60 @@ object CategoryPredictor {
             .filter { !it.isDeleted && it.ledgerId == targetLedgerId && it.type == event.type && it.categoryId != null }
             .sortedWith(compareByDescending<Transaction> { it.transactionTime }.thenByDescending { it.createdAt })
 
+        val ranking = HistoryScorePredictor.rank(
+            occurredAt = event.occurredAt,
+            amountMinor = event.amount,
+            ledgerValidTxs = ledgerValidTxs,
+            activeCategoryById = activeCategoryById,
+            allCategoryById = allCategoryById,
+            // 只认渠道明确映射到的账户；回退出来的“上次使用账户”不是证据。
+            mappedAccountId = mappedSourceAccount(event, targetCurrency, input)?.id,
+            zone = zone,
+        )
+
         val matchedMerchant = matchMerchant(
             event = event,
             targetLedgerId = targetLedgerId,
             input = input,
             ledgerValidTxs = ledgerValidTxs,
         )
+
+        fun quickPicksUnder(rootId: String): List<String> = rankSecondaryQuickPicks(
+            activeChildren = activeChildrenByParent[rootId].orEmpty(),
+            merchantTxsUnderPrimary = emptyList(),
+            ledgerTxsUnderPrimary = txsUnderPrimary(ledgerValidTxs, rootId, allCategoryById),
+        )
+
+        fun prediction(
+            rootId: String?,
+            resolvedId: String?,
+            quickPicks: List<String>,
+            candidates: List<String>,
+            confidence: PredictionConfidence,
+            reason: PredictionReason,
+        ) = CategoryPrediction(
+            targetLedgerId = targetLedgerId,
+            primaryCategoryId = rootId,
+            resolvedCategoryId = resolvedId,
+            resolvedLevel = if (resolvedId == null) 0 else if (resolvedId == rootId) 1 else 2,
+            secondaryQuickPicks = quickPicks,
+            predictedMerchantId = matchedMerchant?.id,
+            predictedAccountId = accountId,
+            predictedTargetAccountId = null,
+            confidenceLevel = confidence,
+            reason = reason,
+            // 候选不足时用近期最常用的一级分类补齐，保证总有东西可点。
+            candidateCategoryIds = (candidates + frequentPrimaryIds(ranking, activePrimaries))
+                .distinct()
+                .take(MAX_CANDIDATES),
+        )
+
+        /** 一级分类已经确定（商家 / 退款 / 词典）时的候选：预选项 → 该一级下得分高的 → 其余二级 → 其他。 */
+        fun candidatesWithin(rootId: String, resolvedId: String, preferred: List<String>): List<String> =
+            listOf(resolvedId) + preferred +
+                ranking.filter { it.rootId == rootId }.map { it.categoryId } +
+                activeChildrenByParent[rootId].orEmpty().map { it.id } +
+                ranking.map { it.categoryId }
 
         // 1. 优先通过已匹配商家的 merchant_category + 近期未删除交易锁定一级分类
         if (matchedMerchant != null) {
@@ -257,16 +274,19 @@ object CategoryPredictor {
                 ledgerValidTxs = ledgerValidTxs,
             )
             if (merchantResolution != null) {
-                return CategoryPrediction(
-                    targetLedgerId = targetLedgerId,
-                    primaryCategoryId = merchantResolution.primaryCategoryId,
-                    resolvedCategoryId = merchantResolution.resolvedCategoryId,
-                    resolvedLevel = merchantResolution.resolvedLevel,
-                    secondaryQuickPicks = merchantResolution.secondaryQuickPicks,
-                    predictedMerchantId = matchedMerchant.id,
-                    predictedAccountId = accountId,
-                    predictedTargetAccountId = null,
-                    confidenceLevel = merchantResolution.confidenceLevel,
+                val usedWithMerchant = ledgerValidTxs
+                    .filter { it.merchantId == matchedMerchant.id }
+                    .mapNotNullTo(HashSet()) { it.categoryId }
+                return prediction(
+                    rootId = merchantResolution.primaryCategoryId,
+                    resolvedId = merchantResolution.resolvedCategoryId,
+                    quickPicks = merchantResolution.secondaryQuickPicks,
+                    candidates = candidatesWithin(
+                        rootId = merchantResolution.primaryCategoryId,
+                        resolvedId = merchantResolution.resolvedCategoryId,
+                        preferred = merchantResolution.secondaryQuickPicks.filter { it in usedWithMerchant },
+                    ),
+                    confidence = merchantResolution.confidenceLevel,
                     reason = merchantResolution.reason,
                 )
             }
@@ -279,95 +299,61 @@ object CategoryPredictor {
                 preferredNames = listOf("退款", "refunds", "refund"),
             )
             if (refundPrimary != null) {
-                val quickPicks = rankSecondaryQuickPicks(
-                    activeChildren = activeChildrenByParent[refundPrimary.id].orEmpty(),
-                    merchantTxsUnderPrimary = emptyList(),
-                    ledgerTxsUnderPrimary = txsUnderPrimary(ledgerValidTxs, refundPrimary.id, allCategoryById),
-                )
-                return CategoryPrediction(
-                    targetLedgerId = targetLedgerId,
-                    primaryCategoryId = refundPrimary.id,
-                    resolvedCategoryId = refundPrimary.id,
-                    resolvedLevel = 1,
-                    secondaryQuickPicks = quickPicks,
-                    predictedMerchantId = matchedMerchant?.id,
-                    predictedAccountId = accountId,
-                    predictedTargetAccountId = null,
-                    confidenceLevel = PredictionConfidence.MEDIUM,
+                return prediction(
+                    rootId = refundPrimary.id,
+                    resolvedId = refundPrimary.id,
+                    quickPicks = quickPicksUnder(refundPrimary.id),
+                    candidates = candidatesWithin(refundPrimary.id, refundPrimary.id, emptyList()),
+                    confidence = PredictionConfidence.MEDIUM,
                     reason = PredictionReason.REFUND_CATEGORY_FALLBACK,
                 )
             }
         }
 
-        // 3. 回退本地中英双语关键词词典匹配目标账本未归档一级分类
-        val dictPrimary = BilingualCategoryDictionary.matchPrimary(
+        // 3. 本地中英双语关键词词典：先找名称对应的二级分类，再退回一级分类
+        val fromDictionary = BilingualCategoryDictionary.match(
             event = event,
             expectedType = expectedCategoryType,
             activePrimaries = activePrimaries,
+            activeChildren = activePrimaries.flatMap { activeChildrenByParent[it.id].orEmpty() },
         )
-        if (dictPrimary != null) {
-            val quickPicks = rankSecondaryQuickPicks(
-                activeChildren = activeChildrenByParent[dictPrimary.id].orEmpty(),
-                merchantTxsUnderPrimary = emptyList(),
-                ledgerTxsUnderPrimary = txsUnderPrimary(ledgerValidTxs, dictPrimary.id, allCategoryById),
-            )
-            return CategoryPrediction(
-                targetLedgerId = targetLedgerId,
-                primaryCategoryId = dictPrimary.id,
-                resolvedCategoryId = dictPrimary.id,
-                resolvedLevel = 1,
-                secondaryQuickPicks = quickPicks,
-                predictedMerchantId = matchedMerchant?.id,
-                predictedAccountId = accountId,
-                predictedTargetAccountId = null,
-                confidenceLevel = PredictionConfidence.MEDIUM,
-                reason = PredictionReason.KEYWORD_DICTIONARY_PRIMARY,
+        if (fromDictionary != null) {
+            val rootId = fromDictionary.parentId ?: fromDictionary.id
+            return prediction(
+                rootId = rootId,
+                resolvedId = fromDictionary.id,
+                quickPicks = quickPicksUnder(rootId),
+                candidates = candidatesWithin(rootId, fromDictionary.id, emptyList()),
+                confidence = PredictionConfidence.MEDIUM,
+                reason = if (fromDictionary.parentId == null) {
+                    PredictionReason.KEYWORD_DICTIONARY_PRIMARY
+                } else {
+                    PredictionReason.KEYWORD_DICTIONARY_SECONDARY
+                },
             )
         }
 
-        // 4. 仅用本机历史（同账户 + 时段 + 金额档 → 最近 30 天最常用）兜底，前面三步命中时完全不会走到这里
-        val history = HistoryFallbackPredictor.resolve(
-            occurredAt = event.occurredAt,
-            amountMinor = event.amount,
-            ledgerValidTxs = ledgerValidTxs,
-            activeCategoryById = activeCategoryById,
-            allCategoryById = allCategoryById,
-            predictedAccountId = accountId,
-            zone = zone,
-            nowMs = nowMs,
+        // 4. 仅用本机历史打分，前面三步命中时完全不会走到这里
+        val history = HistoryScorePredictor.resolve(ranking)
+        return prediction(
+            rootId = history?.rootId,
+            resolvedId = history?.categoryId,
+            quickPicks = history?.let { quickPicksUnder(it.rootId) }.orEmpty(),
+            candidates = listOfNotNull(history?.categoryId) + ranking.map { it.categoryId },
+            confidence = history?.confidence ?: PredictionConfidence.NONE,
+            reason = history?.reason ?: PredictionReason.UNRESOLVED,
         )
-        if (history != null) {
-            val quickPicks = rankSecondaryQuickPicks(
-                activeChildren = activeChildrenByParent[history.primaryCategoryId].orEmpty(),
-                merchantTxsUnderPrimary = emptyList(),
-                ledgerTxsUnderPrimary = txsUnderPrimary(ledgerValidTxs, history.primaryCategoryId, allCategoryById),
-            )
-            return CategoryPrediction(
-                targetLedgerId = targetLedgerId,
-                primaryCategoryId = history.primaryCategoryId,
-                resolvedCategoryId = history.primaryCategoryId,
-                resolvedLevel = 1,
-                secondaryQuickPicks = quickPicks,
-                predictedMerchantId = matchedMerchant?.id,
-                predictedAccountId = accountId,
-                predictedTargetAccountId = null,
-                confidenceLevel = history.confidence,
-                reason = history.reason,
-            )
-        }
+    }
 
-        return CategoryPrediction(
-            targetLedgerId = targetLedgerId,
-            primaryCategoryId = null,
-            resolvedCategoryId = null,
-            resolvedLevel = 0,
-            secondaryQuickPicks = emptyList(),
-            predictedMerchantId = matchedMerchant?.id,
-            predictedAccountId = accountId,
-            predictedTargetAccountId = null,
-            confidenceLevel = PredictionConfidence.NONE,
-            reason = PredictionReason.UNRESOLVED,
-        )
+    /** 一级分类按近期账单数排序，没有历史的按分类排序补在后面。 */
+    private fun frequentPrimaryIds(
+        ranking: List<HistoryScorePredictor.CategoryScore>,
+        activePrimaries: List<Category>,
+    ): List<String> {
+        val bills = ranking.groupBy { it.rootId }.mapValues { (_, entries) -> entries.sumOf { it.bills } }
+        return activePrimaries
+            .sortedWith(compareByDescending<Category> { bills[it.id] ?: 0 }.thenBy { it.sortOrder })
+            .map { it.id }
     }
 
     private fun resolveTargetLedger(
@@ -399,34 +385,10 @@ object CategoryPredictor {
         if (eligibleAccounts.isEmpty()) return null to null
         val eligibleById = eligibleAccounts.associateBy { it.id }
 
-        fun lookupMapping(channelKey: String?): Account? {
-            if (channelKey.isNullOrBlank()) return null
-            val mapping = input.channelAccountMappings
-                .filter {
-                    it.channelKey.equals(channelKey, ignoreCase = true) &&
-                        it.currency.equals(targetCurrency, ignoreCase = true)
-                }
-                .maxByOrNull { it.updatedAt }
-                ?: return null
-            return eligibleById[mapping.accountId]
-        }
-
-        fun resolvePrimarySourceMapping(): Account? {
-            lookupMapping(event.channelKey)?.let { return it }
-            val cardLast4 = event.cardLast4?.takeIf { it.isNotBlank() }
-            if (cardLast4 != null) {
-                val cardKey = ParsedPaymentEvent.bankCardChannelKey(cardLast4)
-                if (!cardKey.equals(event.channelKey, ignoreCase = true) &&
-                    !cardKey.equals(event.targetChannelKey, ignoreCase = true)
-                ) {
-                    lookupMapping(cardKey)?.let { return it }
-                }
-            }
-            return null
-        }
+        fun lookupMapping(channelKey: String?): Account? = mappedAccount(channelKey, targetCurrency, input)
 
         if (event.type != TransactionType.TRANSFER) {
-            val resolved = resolvePrimarySourceMapping()
+            val resolved = mappedSourceAccount(event, targetCurrency, input)
                 ?: input.lastUsedAccountId?.let { eligibleById[it] }
                 ?: eligibleAccounts.firstOrNull()
             return resolved?.id to null
@@ -464,6 +426,34 @@ object CategoryPredictor {
         }
 
         return source?.id to target?.id
+    }
+
+    /** 渠道在映射表中明确对应的账户（未归档、币种一致）；没有映射时为 null。 */
+    private fun mappedAccount(channelKey: String?, targetCurrency: String, input: PredictionInput): Account? {
+        if (channelKey.isNullOrBlank()) return null
+        val mapping = input.channelAccountMappings
+            .filter {
+                it.channelKey.equals(channelKey, ignoreCase = true) &&
+                    it.currency.equals(targetCurrency, ignoreCase = true)
+            }
+            .maxByOrNull { it.updatedAt }
+            ?: return null
+        return input.accounts.firstOrNull {
+            it.id == mapping.accountId && !it.isArchived && it.currency.equals(targetCurrency, ignoreCase = true)
+        }
+    }
+
+    /** 付款渠道（或通知里的卡尾号）映射到的账户。 */
+    private fun mappedSourceAccount(event: ParsedPaymentEvent, targetCurrency: String, input: PredictionInput): Account? {
+        mappedAccount(event.channelKey, targetCurrency, input)?.let { return it }
+        val cardLast4 = event.cardLast4?.takeIf { it.isNotBlank() } ?: return null
+        val cardKey = ParsedPaymentEvent.bankCardChannelKey(cardLast4)
+        if (cardKey.equals(event.channelKey, ignoreCase = true) ||
+            cardKey.equals(event.targetChannelKey, ignoreCase = true)
+        ) {
+            return null
+        }
+        return mappedAccount(cardKey, targetCurrency, input)
     }
 
     private fun inferAccountByChannelHeuristic(
@@ -757,14 +747,17 @@ object CategoryPredictor {
 }
 
 /**
- * 本地离线中英双语关键词词典：当未命中已有商家时，将商户名或脱敏提示词映射到目标账本的未归档一级分类。
+ * 本地离线中英双语关键词词典：当未命中已有商家时，将商户名或脱敏提示词映射到目标账本的未归档分类。
+ * 用户常把“咖啡”“打车”建成二级分类，因此同一个名称先看一级、再看二级；规则里的名称由具体到笼统排列，
+ * 所以“咖啡”作为餐饮的二级分类时会先于“餐饮”命中。
  */
 internal object BilingualCategoryDictionary {
 
     private data class KeywordRule(
         val type: CategoryType,
         val keywords: List<String>,
-        val preferredPrimaryNames: List<String>,
+        /** 目标分类名，由具体到笼统。 */
+        val preferredNames: List<String>,
     )
 
     private val RULES: List<KeywordRule> = listOf(
@@ -778,7 +771,7 @@ internal object BilingualCategoryDictionary {
                 "starbucks", "luckin", "cotti", "manner", "seesaw", "costa", "tims", "peet", "blue bottle",
                 "coffee", "cafe", "café", "espresso", "latte", "boba", "tea house",
             ),
-            preferredPrimaryNames = listOf("咖啡", "coffee", "饮品", "餐饮", "food", "dining"),
+            preferredNames = listOf("咖啡", "coffee", "饮品", "餐饮", "food", "dining"),
         ),
         // 餐饮 / 外卖 / 餐厅
         KeywordRule(
@@ -792,7 +785,7 @@ internal object BilingualCategoryDictionary {
                 "mcdonald", "kfc", "pizza hut", "burger king", "subway", "domino", "restaurant",
                 "bistro", "bakery", "diner", "sushi", "ramen", "noodle", "bbq", "hotpot", "canteen", "food",
             ),
-            preferredPrimaryNames = listOf("餐饮", "food", "dining", "meal"),
+            preferredNames = listOf("餐饮", "food", "dining", "meal"),
         ),
         // 生鲜 / 买菜 / 水果
         KeywordRule(
@@ -802,7 +795,7 @@ internal object BilingualCategoryDictionary {
                 "生鲜", "菜市场", "买菜", "水果", "蔬菜",
                 "fresh", "produce", "grocery", "groceries", "whole foods", "trader joe",
             ),
-            preferredPrimaryNames = listOf("生鲜", "groceries", "购物", "shopping", "餐饮", "food"),
+            preferredNames = listOf("生鲜", "groceries", "购物", "shopping", "餐饮", "food"),
         ),
         // 超市 / 便利店
         KeywordRule(
@@ -814,7 +807,7 @@ internal object BilingualCategoryDictionary {
                 "familymart", "lawson", "7-eleven", "7eleven", "walmart", "costco", "sam's club",
                 "aldi", "carrefour", "supermarket", "convenience", "mart", "target",
             ),
-            preferredPrimaryNames = listOf("购物", "shopping", "日用", "household", "生鲜", "groceries"),
+            preferredNames = listOf("购物", "shopping", "日用", "household", "生鲜", "groceries"),
         ),
         // 汽车 / 加油 / 停车 / 高速
         KeywordRule(
@@ -824,7 +817,7 @@ internal object BilingualCategoryDictionary {
                 "高速", "洗车", "车险", "4s店", "汽车",
                 "shell", "chevron", "exxon", "parking", "toll", "etc", "fuel", "gas station", "supercharger",
             ),
-            preferredPrimaryNames = listOf("汽车", "car", "交通", "transport", "transit"),
+            preferredNames = listOf("汽车", "car", "交通", "transport", "transit"),
         ),
         // 交通 / 打车 / 地铁 / 公交
         KeywordRule(
@@ -835,7 +828,7 @@ internal object BilingualCategoryDictionary {
                 "出租车", "网约车", "交通",
                 "didi", "uber", "lyft", "grab", "taxi", "metro", "transit", "bus", "rail", "commute",
             ),
-            preferredPrimaryNames = listOf("交通", "transport", "transit", "出行"),
+            preferredNames = listOf("交通", "transport", "transit", "出行"),
         ),
         // 旅行 / 机票 / 高铁 / 酒店
         KeywordRule(
@@ -847,7 +840,7 @@ internal object BilingualCategoryDictionary {
                 "airbnb", "booking", "expedia", "trip.com", "marriott", "hilton", "hyatt",
                 "airline", "airways", "flight", "hotel", "resort", "travel",
             ),
-            preferredPrimaryNames = listOf("旅行", "travel", "交通", "transport"),
+            preferredNames = listOf("旅行", "travel", "交通", "transport"),
         ),
         // 医疗 / 医院 / 药房
         KeywordRule(
@@ -858,7 +851,7 @@ internal object BilingualCategoryDictionary {
                 "美团买药", "京东健康", "阿里健康", "医保", "医疗", "疫苗",
                 "hospital", "clinic", "pharmacy", "drugstore", "medical", "dental", "health", "cvs", "walgreens",
             ),
-            preferredPrimaryNames = listOf("医疗", "medical", "health", "healthcare"),
+            preferredNames = listOf("医疗", "medical", "health", "healthcare"),
         ),
         // 通讯 / 话费 / 宽带
         KeywordRule(
@@ -867,7 +860,7 @@ internal object BilingualCategoryDictionary {
                 "中国移动", "中国联通", "中国电信", "中国广电", "话费", "流量", "宽带", "通讯", "通信",
                 "china mobile", "china unicom", "china telecom", "verizon", "at&t", "t-mobile", "telecom", "mobile",
             ),
-            preferredPrimaryNames = listOf("通讯", "phone", "telecom", "通信"),
+            preferredNames = listOf("通讯", "phone", "telecom", "通信"),
         ),
         // 数码 / 电子
         KeywordRule(
@@ -877,7 +870,7 @@ internal object BilingualCategoryDictionary {
                 "数码", "电脑", "电子", "app store",
                 "apple", "xiaomi", "huawei", "dji", "sony", "lenovo", "dell", "best buy", "electronics",
             ),
-            preferredPrimaryNames = listOf("数码", "electronics", "devices", "购物", "shopping"),
+            preferredNames = listOf("数码", "electronics", "devices", "购物", "shopping"),
         ),
         // 订阅 / 会员 / 云服务
         KeywordRule(
@@ -888,7 +881,7 @@ internal object BilingualCategoryDictionary {
                 "netflix", "spotify", "youtube", "icloud", "chatgpt", "openai", "claude", "github",
                 "dropbox", "notion", "microsoft 365", "adobe", "subscription",
             ),
-            preferredPrimaryNames = listOf("订阅", "subscriptions", "娱乐", "entertainment"),
+            preferredNames = listOf("订阅", "subscriptions", "娱乐", "entertainment"),
         ),
         // 娱乐 / 电影 / 游戏 / 演出
         KeywordRule(
@@ -899,7 +892,7 @@ internal object BilingualCategoryDictionary {
                 "steam", "nintendo", "playstation", "xbox", "cinema", "movie", "theater", "disney",
                 "ticketmaster", "entertainment", "gaming",
             ),
-            preferredPrimaryNames = listOf("娱乐", "entertainment", "movie"),
+            preferredNames = listOf("娱乐", "entertainment", "movie"),
         ),
         // 水电 / 燃气
         KeywordRule(
@@ -908,7 +901,7 @@ internal object BilingualCategoryDictionary {
                 "国家电网", "南方电网", "自来水", "燃气", "煤气", "水费", "电费", "水电", "供暖", "暖气",
                 "utilities", "electric", "water bill", "power",
             ),
-            preferredPrimaryNames = listOf("水电", "utilities", "居住", "housing", "home"),
+            preferredNames = listOf("水电", "utilities", "居住", "housing", "home"),
         ),
         // 住房 / 房租 / 物业
         KeywordRule(
@@ -918,7 +911,7 @@ internal object BilingualCategoryDictionary {
                 "房贷", "按揭", "住房", "居住",
                 "rent", "housing", "mortgage", "property", "apartment", "hoa",
             ),
-            preferredPrimaryNames = listOf("居住", "housing", "home", "住房"),
+            preferredNames = listOf("居住", "housing", "home", "住房"),
         ),
         // 服饰
         KeywordRule(
@@ -927,7 +920,7 @@ internal object BilingualCategoryDictionary {
                 "优衣库", "耐克", "阿迪达斯", "迪卡侬", "无印良品", "服饰", "服装", "鞋服", "男装", "女装",
                 "uniqlo", "zara", "h&m", "nike", "adidas", "lululemon", "decathlon", "muji", "clothing", "apparel",
             ),
-            preferredPrimaryNames = listOf("服饰", "clothing", "购物", "shopping"),
+            preferredNames = listOf("服饰", "clothing", "购物", "shopping"),
         ),
         // 电商 / 综合购物
         KeywordRule(
@@ -937,7 +930,7 @@ internal object BilingualCategoryDictionary {
                 "商场", "旗舰店", "购物",
                 "taobao", "tmall", "jd.com", "pinduoduo", "amazon", "ikea", "shopping", "mall", "store",
             ),
-            preferredPrimaryNames = listOf("购物", "shopping", "日用", "household"),
+            preferredNames = listOf("购物", "shopping", "日用", "household"),
         ),
         // 快递 / 物流
         KeywordRule(
@@ -946,7 +939,7 @@ internal object BilingualCategoryDictionary {
                 "顺丰", "中通", "圆通", "申通", "韵达", "极兔", "京东物流", "菜鸟", "邮政", "快递", "寄件",
                 "sf express", "fedex", "ups", "dhl", "usps", "ems", "shipping", "delivery",
             ),
-            preferredPrimaryNames = listOf("快递", "shipping", "日用", "household", "购物", "shopping"),
+            preferredNames = listOf("快递", "shipping", "日用", "household", "购物", "shopping"),
         ),
         // 教育 / 图书
         KeywordRule(
@@ -955,7 +948,7 @@ internal object BilingualCategoryDictionary {
                 "新华书店", "西西弗", "当当", "得到", "极客时间", "书店", "学费", "培训", "课程", "教育",
                 "bookstore", "kindle", "udemy", "coursera", "tuition", "education", "course",
             ),
-            preferredPrimaryNames = listOf("教育", "education", "学习"),
+            preferredNames = listOf("教育", "education", "学习"),
         ),
         // 运动 / 健身
         KeywordRule(
@@ -964,7 +957,7 @@ internal object BilingualCategoryDictionary {
                 "乐刻", "超级猩猩", "威尔士", "健身", "瑜伽", "普拉提", "游泳", "羽毛球", "球馆", "运动",
                 "gym", "fitness", "yoga", "pilates", "sport", "keep",
             ),
-            preferredPrimaryNames = listOf("运动", "fitness", "sports", "娱乐", "entertainment"),
+            preferredNames = listOf("运动", "fitness", "sports", "娱乐", "entertainment"),
         ),
         // 宠物
         KeywordRule(
@@ -973,71 +966,73 @@ internal object BilingualCategoryDictionary {
                 "瑞鹏", "宠物", "猫粮", "狗粮", "动物医院", "宠物店",
                 "pet", "petsmart", "petco", "vet", "veterinary",
             ),
-            preferredPrimaryNames = listOf("宠物", "pets"),
+            preferredNames = listOf("宠物", "pets"),
         ),
 
         // ===== 收入类 =====
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("代发工资", "工资", "薪资", "发薪", "月薪", "薪酬", "salary", "payroll", "wage"),
-            preferredPrimaryNames = listOf("工资", "salary"),
+            preferredNames = listOf("工资", "salary"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("年终奖", "奖金", "绩效", "bonus"),
-            preferredPrimaryNames = listOf("奖金", "bonus", "工资", "salary"),
+            preferredNames = listOf("奖金", "bonus", "工资", "salary"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("报销", "差旅报销", "reimbursement", "reimburse"),
-            preferredPrimaryNames = listOf("报销", "reimbursement"),
+            preferredNames = listOf("报销", "reimbursement"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("退款", "退货", "退费", "refund", "refunded"),
-            preferredPrimaryNames = listOf("退款", "refunds", "refund"),
+            preferredNames = listOf("退款", "refunds", "refund"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("结息", "利息", "interest"),
-            preferredPrimaryNames = listOf("利息", "interest", "理财", "investments"),
+            preferredNames = listOf("利息", "interest", "理财", "investments"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("分红", "股息", "dividend"),
-            preferredPrimaryNames = listOf("分红", "dividends", "理财", "investments"),
+            preferredNames = listOf("分红", "dividends", "理财", "investments"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("基金", "理财", "收益", "investment"),
-            preferredPrimaryNames = listOf("理财", "investments"),
+            preferredNames = listOf("理财", "investments"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("租金", "房租", "rental", "rent"),
-            preferredPrimaryNames = listOf("租金", "rental income", "rent"),
+            preferredNames = listOf("租金", "rental income", "rent"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("闲鱼", "转转", "二手", "resale", "secondhand"),
-            preferredPrimaryNames = listOf("二手出售", "resale", "其他收入", "other income"),
+            preferredNames = listOf("二手出售", "resale", "其他收入", "other income"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("兼职", "劳务", "外包", "freelance", "side job"),
-            preferredPrimaryNames = listOf("兼职", "side job"),
+            preferredNames = listOf("兼职", "side job"),
         ),
         KeywordRule(
             type = CategoryType.INCOME,
             keywords = listOf("补贴", "补助", "津贴", "退税", "subsidy", "allowance"),
-            preferredPrimaryNames = listOf("补贴", "allowances", "其他收入", "other income"),
+            preferredNames = listOf("补贴", "allowances", "其他收入", "other income"),
         ),
     )
 
-    fun matchPrimary(
+    /** @return 命中的一级或二级分类；都没有时为 null。 */
+    fun match(
         event: ParsedPaymentEvent,
         expectedType: CategoryType,
         activePrimaries: List<Category>,
+        activeChildren: List<Category>,
     ): Category? {
         if (activePrimaries.isEmpty()) return null
 
@@ -1050,16 +1045,44 @@ internal object BilingualCategoryDictionary {
 
         for (rule in RULES) {
             if (rule.type != expectedType) continue
-            val matched = searchTexts.any { text ->
-                rule.keywords.any { keyword -> containsKeyword(text, keyword) }
-            }
-            if (matched) {
-                CategoryPredictor.findPrimaryByPreferredNames(activePrimaries, rule.preferredPrimaryNames)
-                    ?.let { return it }
+            val matchedKeywords = rule.keywords.filter { keyword -> searchTexts.any { containsKeyword(it, keyword) } }
+            if (matchedKeywords.isEmpty()) continue
+            // 关键词本身就是用户的分类名（“停车”“水果”），比规则的目标名更具体。
+            findByName(matchedKeywords, activePrimaries, activeChildren, rule.preferredNames)?.let { return it }
+            // 逐个目标名：同名一级 → 同名二级 → 名称相近的一级（如“日常餐饮”）→ 以它开头的二级（如“咖啡奶茶”）。
+            // 二级只认开头，避免“Fast food”“网上购物”这类笼统包含的名称抢走一级分类。
+            for (name in rule.preferredNames) {
+                findByName(listOf(name), activePrimaries, activeChildren, rule.preferredNames)?.let { return it }
+                CategoryPredictor.findPrimaryByPreferredNames(activePrimaries, listOf(name))?.let { return it }
+                activeChildren.firstOrNull { nameKey(it.name).startsWith(nameKey(name)) }?.let { return it }
             }
         }
         return null
     }
+
+    /**
+     * 按名称精确查找，同名时一级优先于二级（“旅行 / 餐饮”不应抢走“餐饮”）；
+     * 有多个同名二级时，取所属一级符合规则目标名的那个。
+     */
+    private fun findByName(
+        names: List<String>,
+        primaries: List<Category>,
+        children: List<Category>,
+        preferredRootNames: List<String>,
+    ): Category? {
+        val preferredRoots = preferredRootNames.map(::nameKey)
+        for (name in names.map(::nameKey)) {
+            primaries.firstOrNull { nameKey(it.name) == name }?.let { return it }
+            val sameName = children.filter { nameKey(it.name) == name }
+            sameName.minByOrNull { child ->
+                val rootName = primaries.firstOrNull { it.id == child.parentId }?.let { nameKey(it.name) }
+                preferredRoots.indexOf(rootName).takeIf { it >= 0 } ?: Int.MAX_VALUE
+            }?.let { return it }
+        }
+        return null
+    }
+
+    private fun nameKey(name: String): String = MerchantNameNormalizer.nameKey(name)
 
     private fun containsKeyword(text: String, keyword: String): Boolean {
         val lowerText = text.lowercase(Locale.ROOT)

@@ -5,6 +5,11 @@ import io.github.twc528491.betterledger.domain.model.Transaction
 import java.time.Instant
 import java.time.ZoneId
 
+/*
+ * 0.7.0 的历史兜底算法，原样保留在测试源码中，只作为 [PredictionBacktest] 的对照基线。
+ * 正式实现见 [HistoryScorePredictor]。
+ */
+
 /**
  * 一天中的时段（按用户本地时区）：早 05–10、午 10–14、下午 14–17、晚 17–21、夜 21–05。
  */
@@ -68,13 +73,12 @@ enum class AmountBand {
  * 交易表里没有保存支付渠道，因此用「渠道映射到的账户」作为渠道的代理；一级分类优先，
  * 已归档分类绝不返回。
  */
-internal object HistoryFallbackPredictor {
+internal object LegacyHistoryPredictor {
 
     const val MIN_SUPPORT_COUNT = 2
     const val MIN_SUPPORT_PERCENT = 40
     const val RECENT_WINDOW_DAYS = 30
     const val RECENT_MIN_COUNT = 3
-    const val FREQUENT_LIMIT = 6
 
     private const val MEDIUM_MIN_COUNT = 3
     private const val MEDIUM_MIN_PERCENT = 60
@@ -134,30 +138,6 @@ internal object HistoryFallbackPredictor {
         val top = rank(recent).firstOrNull() ?: return null
         if (top.count < RECENT_MIN_COUNT) return null
         return Result(top.rootId, PredictionReason.RECENT_FREQUENT, PredictionConfidence.LOW)
-    }
-
-    /**
-     * 近期使用最多的一级分类（未归档、类型匹配），[firstId] 排最前，不足 [FREQUENT_LIMIT] 时按分类排序补齐。
-     */
-    fun frequentPrimaryIds(
-        ledgerValidTxs: List<Transaction>,
-        activeCategoryById: Map<String, Category>,
-        allCategoryById: Map<String, Category>,
-        activePrimaries: List<Category>,
-        firstId: String?,
-        limit: Int = FREQUENT_LIMIT,
-    ): List<String> {
-        val entries = ledgerValidTxs.mapNotNull { tx ->
-            val rootId = activeRootId(tx.categoryId, activeCategoryById, allCategoryById) ?: return@mapNotNull null
-            Entry(rootId, tx, TimeBucket.NOON, AmountBand.UNDER_10)
-        }
-        val ordered = LinkedHashSet<String>()
-        if (firstId != null && activeCategoryById[firstId]?.parentId == null && firstId in activeCategoryById) {
-            ordered += firstId
-        }
-        rank(entries).forEach { ordered += it.rootId }
-        activePrimaries.sortedBy { it.sortOrder }.forEach { ordered += it.id }
-        return ordered.take(limit)
     }
 
     private data class Ranked(val rootId: String, val count: Int, val latest: Long)

@@ -708,7 +708,7 @@ class SensingCoordinator(
         private const val STARTUP_REBIND_DELAY_MS = 3_000L
         private const val MIN_AUTO_REBIND_INTERVAL_MS = 10_000L
         private const val IN_MEMORY_META_TTL_MS = 10L * 60L * 1000L
-        private const val RECENT_TX_PREDICTION_LIMIT = 300
+        private const val RECENT_TX_PREDICTION_LIMIT = 1000
 
         /**
          * 当新建待确认记录（未合并到已有 `PENDING` 行）时计算最终 `flags` 与 `mergedSourceSummary`：

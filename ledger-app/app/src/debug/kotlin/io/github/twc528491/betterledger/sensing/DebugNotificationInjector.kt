@@ -24,6 +24,9 @@ object DebugNotificationInjector {
     const val EXTRA_BIG_TEXT = "big_text"
     const val EXTRA_SUB_TEXT = "sub_text"
     const val EXTRA_POST_TIME = "post_time"
+
+    /** 其余文字字段（多行文本 / 消息 / 摘要）：`adb shell am broadcast … --esa lines "第一行,第二行"`。 */
+    const val EXTRA_LINES = "lines"
     const val SOURCE_TAG_DEBUG = "debug_injector"
 
     private const val THIRTY_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
@@ -364,6 +367,7 @@ class DebugNotificationBroadcastReceiver : BroadcastReceiver() {
                 ),
                 notificationKey = null,
                 sourceTag = DebugNotificationInjector.SOURCE_TAG_DEBUG,
+                extraLines = intent.getStringArrayExtra(DebugNotificationInjector.EXTRA_LINES)?.toList().orEmpty(),
             )
             DebugNotificationInjector.inject(context, signal)
         }

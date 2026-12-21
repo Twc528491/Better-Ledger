@@ -2,6 +2,7 @@ package io.github.twc528491.betterledger.sensing
 
 import android.app.Notification
 import android.content.Context
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import io.github.twc528491.betterledger.domain.sensing.NotificationSourceCategory
@@ -222,7 +223,33 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 postTime = sbn.postTime,
                 notificationKey = sbn.key,
                 sourceTag = sbn.tag,
+                extraLines = extras?.let(::extraLinesOf).orEmpty(),
             )
         }
+
+        /**
+         * 多行文本、消息列表与摘要。各厂商填写不规范，读取失败时当作没有这些字段。
+         * 消息保留“发送者: 内容”的形式，使微信聊天检查对它同样有效。
+         */
+        private fun extraLinesOf(extras: Bundle): List<String> = runCatching {
+            buildList {
+                extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { add(it?.toString()) }
+                @Suppress("DEPRECATION")
+                extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.forEach { message ->
+                    val bundle = message as? Bundle ?: return@forEach
+                    val text = bundle.getCharSequence("text")?.toString() ?: return@forEach
+                    val sender = bundle.getCharSequence("sender")?.toString()?.trim().orEmpty()
+                    add(if (sender.isEmpty()) text else "$sender: $text")
+                }
+                add(extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString())
+            }
+                .filterNotNull()
+                .filter { it.isNotBlank() }
+                .takeLast(MAX_EXTRA_LINES)
+                .map { it.take(MAX_EXTRA_LINE_LENGTH) }
+        }.getOrDefault(emptyList())
+
+        private const val MAX_EXTRA_LINES = 20
+        private const val MAX_EXTRA_LINE_LENGTH = 500
     }
 }

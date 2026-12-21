@@ -254,7 +254,15 @@ object SamplePrefilter {
         """(?i)\b(?:paid|payment|charged|purchase|spent|refund|refunded|received|transfer|transferred|withdrawal|withdrew|deposit|deposited|debited|credited|transaction)\b""",
     )
 
+    /** 先看标题与正文；仅当它们内容不足时才看其余字段（见 [SignalSupplement]）。 */
     fun evaluate(signal: RawPaymentSignal): PrefilterDecision {
+        val decision = evaluateBody(signal)
+        if (decision.accepted || !SignalSupplement.canRescue(decision.rejectionReason)) return decision
+        val supplemented = SignalSupplement.merge(signal) ?: return decision
+        return evaluateBody(supplemented).takeIf { it.accepted } ?: decision
+    }
+
+    private fun evaluateBody(signal: RawPaymentSignal): PrefilterDecision {
         val category = NotificationWhitelist.classify(signal.packageName)
             ?: return PrefilterDecision(
                 accepted = false,
@@ -575,5 +583,6 @@ object SampleSanitizer {
         subText = sanitizeText(signal.subText),
         sourceTag = sanitizeText(signal.sourceTag),
         notificationKey = null,
+        extraLines = emptyList(),
     )
 }

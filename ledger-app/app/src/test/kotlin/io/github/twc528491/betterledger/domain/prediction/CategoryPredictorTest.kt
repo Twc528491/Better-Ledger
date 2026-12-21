@@ -317,7 +317,7 @@ class CategoryPredictorTest {
         )
 
         val cases = listOf(
-            event(rawMerchant = "瑞幸咖啡(徐家汇店)") to catFood.id,
+            event(rawMerchant = "麦当劳(徐家汇店)") to catFood.id,
             event(rawMerchant = "滴滴出行") to catTransit.id,
             event(rawMerchant = "全家便利店") to catShopping.id,
             event(rawMerchant = "Apple Store") to catDevices.id,
@@ -337,6 +337,62 @@ class CategoryPredictorTest {
             assertEquals(PredictionReason.KEYWORD_DICTIONARY_PRIMARY, res.reason)
             assertNull(res.predictedMerchantId)
         }
+    }
+
+    private fun dictionary(rawMerchant: String, categories: List<Category> = baseCategories) = CategoryPredictor.predict(
+        event(rawMerchant = rawMerchant),
+        PredictionInput(
+            currentLedgerId = ledgerCny.id,
+            ledgers = listOf(ledgerCny),
+            categories = categories,
+            merchants = emptyList(),
+            accounts = baseAccounts,
+        ),
+    )
+
+    private fun child(id: String, name: String, parent: Category) =
+        Category(id, "ledger-cny", name, CategoryType.EXPENSE, parent.id, 9, false)
+
+    @Test
+    fun `词典先落到名称对应的二级分类`() {
+        val coffee = dictionary("瑞幸咖啡(徐家汇店)")
+        assertEquals(catFood.id, coffee.primaryCategoryId)
+        assertEquals(catFoodCoffee.id, coffee.resolvedCategoryId)
+        assertEquals(2, coffee.resolvedLevel)
+        assertEquals(PredictionReason.KEYWORD_DICTIONARY_SECONDARY, coffee.reason)
+        assertEquals(PredictionConfidence.MEDIUM, coffee.confidenceLevel)
+        assertEquals(catFoodCoffee.id, coffee.candidateCategoryIds.first())
+
+        // 用户自己的叫法：以目标名开头即可
+        val renamed = baseCategories - catFoodCoffee + child("c-drink", "咖啡奶茶", catFood)
+        assertEquals("c-drink", dictionary("瑞幸咖啡", renamed).resolvedCategoryId)
+
+        // 已归档的二级分类不参与，退回一级
+        val archived = baseCategories - catFoodCoffee + catFoodCoffee.copy(isArchived = true)
+        val fallback = dictionary("瑞幸咖啡", archived)
+        assertEquals(catFood.id, fallback.resolvedCategoryId)
+        assertEquals(PredictionReason.KEYWORD_DICTIONARY_PRIMARY, fallback.reason)
+    }
+
+    @Test
+    fun `关键词本身就是二级分类名时直接使用`() {
+        val parking = child("c-parking", "停车", catTransit)
+        assertEquals(parking.id, dictionary("某某停车场", baseCategories + parking).resolvedCategoryId)
+        assertEquals(catTransit.id, dictionary("某某停车场").resolvedCategoryId)
+    }
+
+    @Test
+    fun `同名时一级分类优先，且不被笼统包含的二级分类抢走`() {
+        val travel = Category("c-travel", "ledger-cny", "旅行", CategoryType.EXPENSE, null, 0, false)
+        val categories = baseCategories + travel +
+            child("c-travel-food", "餐饮", travel) + child("c-travel-transit", "交通", travel) +
+            child("c-online", "网上购物", catShopping)
+        assertEquals(catFood.id, dictionary("麦当劳", categories).resolvedCategoryId)
+        assertEquals(catTransit.id, dictionary("滴滴出行", categories).resolvedCategoryId)
+        assertEquals(catShopping.id, dictionary("沃尔玛", categories).resolvedCategoryId)
+        // 两个一级下有同名二级：取符合规则目标的一级
+        val both = categories + child("c-travel-parking", "停车", travel) + child("c-parking", "停车", catTransit)
+        assertEquals("c-parking", dictionary("机场停车", both).resolvedCategoryId)
     }
 
     @Test
@@ -531,6 +587,34 @@ class CategoryPredictorTest {
         val res = CategoryPredictor.predict(event(rawMerchant = "星巴克"), input)
         assertNull(res.predictedMerchantId)
         assertEquals(catFood.id, res.primaryCategoryId)
-        assertEquals(PredictionReason.KEYWORD_DICTIONARY_PRIMARY, res.reason)
+        // 商家已归档，由词典给出；词典能落到“咖啡”二级分类
+        assertEquals(catFoodCoffee.id, res.resolvedCategoryId)
+        assertEquals(PredictionReason.KEYWORD_DICTIONARY_SECONDARY, res.reason)
+    }
+
+    @Test
+    fun `商家路径的候选以预选项开头，随后是该商家用过的二级分类`() {
+        val merchant = Merchant("m-starbucks", "ledger-cny", "星巴克", 1L, false)
+        val res = CategoryPredictor.predict(
+            event(),
+            PredictionInput(
+                currentLedgerId = ledgerCny.id,
+                ledgers = listOf(ledgerCny),
+                categories = baseCategories,
+                merchants = listOf(merchant),
+                recentTransactions = listOf(
+                    tx("t3", catFoodSnack.id, time = 300L),
+                    tx("t2", catFoodCoffee.id, time = 200L),
+                    tx("t1", catFoodCoffee.id, time = 100L),
+                ),
+                accounts = baseAccounts,
+            ),
+        )
+        assertEquals(catFood.id, res.resolvedCategoryId)
+        assertEquals(
+            listOf(catFood.id, catFoodCoffee.id, catFoodSnack.id, catFoodMeal.id, catTransit.id),
+            res.candidateCategoryIds,
+        )
+        assertEquals(CategoryPredictor.MAX_CANDIDATES, res.candidateCategoryIds.size)
     }
 }

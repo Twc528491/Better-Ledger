@@ -357,7 +357,7 @@ class QuickAddViewModel(
             categoryId = resolvedCategoryId,
             selectedRootId = selectedRootId,
             secondaryQuickPicks = secondaryPicks,
-            frequentCategories = buildFrequentCategories(activeCatsForType, prediction.frequentCategoryIds),
+            frequentCategories = buildFrequentCategories(activeCatsForType, prediction.candidateCategoryIds),
             predictionReason = prediction.reason,
             merchantId = candidateMerchantId,
             merchantText = initialMerchantText,

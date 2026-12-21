@@ -52,7 +52,30 @@ class PaymentParser(
 ) {
     private val sortedRules: List<PaymentParseRule> = rules.sortedBy { it.priority }
 
+    /**
+     * 先按标题与正文解析。正文内容不足、或解析出付款但没有商户名时，再并入通知的其余文字试一次：
+     * 补充结果只有在金额、方向、币种与渠道都和正文一致时才采用，不会改变已经识别出的付款。
+     */
     fun parse(signal: RawPaymentSignal): PaymentParseResult {
+        val main = parseBody(signal.copy(extraLines = emptyList()))
+        if (signal.extraLines.isEmpty()) return main
+        val needsMore = when (main) {
+            is PaymentParseResult.Parsed -> main.event.rawMerchant == null
+            is PaymentParseResult.Ignored -> SignalSupplement.canRescue(main.prefilterReason)
+        }
+        if (!needsMore) return main
+        val retry = SignalSupplement.merge(signal)?.let(::parseBody) as? PaymentParseResult.Parsed ?: return main
+        return when (main) {
+            is PaymentParseResult.Ignored -> retry
+            is PaymentParseResult.Parsed -> if (retry.event.isSamePayment(main.event)) retry else main
+        }
+    }
+
+    private fun ParsedPaymentEvent.isSamePayment(other: ParsedPaymentEvent): Boolean =
+        amount == other.amount && currency == other.currency && type == other.type &&
+            isRefund == other.isRefund && channelKey == other.channelKey
+
+    private fun parseBody(signal: RawPaymentSignal): PaymentParseResult {
         val prefilter = SamplePrefilter.evaluate(signal)
         if (!prefilter.accepted || prefilter.category == null) {
             return PaymentParseResult.Ignored(
@@ -380,6 +403,15 @@ internal object PaymentTextExtractor {
         }
 
         return null
+    }
+
+    /** 文本中出现的全部金额（先剔除余额、额度与优惠），用于判断两段文字说的是不是同一笔付款。 */
+    fun allAmounts(text: String): Set<Long> {
+        val cleaned = stripNonTransactionAmounts(text)
+        val numbers = PREFIX_AMOUNT_REGEX.findAll(cleaned).map { it.groupValues[2] } +
+            SUFFIX_AMOUNT_REGEX.findAll(cleaned).map { it.groupValues[1] } +
+            CANONICAL_DECIMAL_REGEX.findAll(cleaned).map { it.groupValues[1] }
+        return numbers.mapNotNull(::parseMinorExact).toSet()
     }
 
     /**
