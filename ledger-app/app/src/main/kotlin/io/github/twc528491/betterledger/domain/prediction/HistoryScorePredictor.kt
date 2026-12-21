@@ -16,7 +16,7 @@ import kotlin.math.pow
  *
  * 每笔历史账单按与本次付款的相似度得到一个权重，累加到它所记的分类（一级或二级）：
  * 金额 × 时刻 × 新近程度 × 工作日/周末是否一致 × 账户是否一致。
- * 权重取自所有者真实账单上的回测（docs/DATA_MODEL.md 第 6 节、`PredictionBacktest`）。
+ * 权重取自所有者真实账单上的回测（docs/DESIGN_NOTES.md“分类预测”、`PredictionBacktest`）。
  *
  * 权重是相似度，不是金额，因此使用浮点；金额本身始终是整数。
  */

@@ -39,6 +39,8 @@ initialBalanceTime
 createdAt
 updatedAt
 isArchived
+isInterestBearing（v0.7.1 / 数据库 v7，默认 false）
+annualRateBps?（v0.7.1 / 数据库 v7，万分之一为单位的整数，1–10000）
 ```
 
 账户不属于任何账本（v0.6 / 数据库 v5 起）：
@@ -67,6 +69,29 @@ OTHER
 - 负数表示负债。
 - `CREDIT_CARD`、`LOAN` 通常以负余额表示欠款。
 - 资产 / 负债分组按余额正负：`balance >= 0` 为资产，`balance < 0` 为负债；账户类型只表示账户性质，不决定分组。
+
+生息账户（`isInterestBearing`）只影响两件事：校准时多出的差额默认记为利息；填了 `annualRateBps` 时显示未入账收益的估算。关闭生息账户时利率一并清空。
+
+---
+
+### BalanceCheckpoint（v0.7.1 / 数据库 v7）
+
+```text
+id
+accountId   → Account，级联删除
+balance     实际余额，最小货币单位，可为负
+time
+note?
+createdAt
+updatedAt
+```
+
+余额校准点，含义是“在 `time` 时刻，账户余额就是 `balance`”。索引 `(accountId, time)`。
+
+- 不存差额：差额由账单实时算出，因此事后补记校准之前的账单不会再次改动余额。
+- 不放进 `transaction` 表：账户是全局实体，而交易必须属于某个账本。
+- `time` 不得早于账户的 `initialBalanceTime`，也不得晚于当前时间；已归档账户不能校准。
+- 可以删除，不能修改；删除后余额恢复为按上一个校准点（或初始余额）计算。
 
 ---
 
@@ -288,6 +313,7 @@ categoryId != null  → 分类预算（该分类树当月支出）
 
 ```text
 Account（全局，所有账本共享）
+└─ BalanceCheckpoint*
 
 Ledger
 ├─ Category
@@ -346,14 +372,22 @@ Ledger.baseCurrency
 
 ## 5. 账户余额
 
-账户余额由原始交易计算，汇总**全部账本**中涉及该账户（作为账户或转入账户）的未删除交易：
+账户余额由校准点与原始交易计算，汇总**全部账本**中涉及该账户（作为账户或转入账户）的未删除交易：
 
 ```text
-initialBalance
-+ initialBalanceTime 之后的收入
-- initialBalanceTime 之后的支出
-± 转账
+有校准点：最近校准点的 balance + 晚于该校准点 time 的收入 - 支出 ± 转账
+无校准点：initialBalance       + 全部收入                 - 支出 ± 转账
 ```
+
+- 只有 `transactionTime > checkpoint.time` 才算校准之后；时间相同算校准之前。
+- “最近”按 `time` 判断，同一时刻有多个时取最后创建的一个。
+- 转账两端各按自己账户的校准点判断：只校准过一端时，同一笔转账可以只影响另一端。
+- 校准差额 = 校准余额 − 按该时刻之前的账单与更早校准点算出的余额，实时计算，不存库。
+- 资产页、账户详情和合并账户使用同一个查询（`BalanceCheckpointDao`），不在界面层另行累加。
+
+校准时把差额记为利息：在同一事务里写入一笔收入（时间为校准时刻之前 1 毫秒）和校准点，收入走 `TransactionRepository` 的全部校验。补记账单不创建校准点，因为账单本身已补上差额。
+
+未入账收益估算 = 当前账面余额 × `annualRateBps` ÷ 10000 ÷ 365 × 距上次校准的天数，四舍五入到分。只用于显示，不进余额、净资产、统计和预算。
 
 账户之间的转账可以记在任一账本中，不计入任何账本的收入 / 支出统计。
 
@@ -383,14 +417,15 @@ Tag
 - 历史交易仍显示原名称。
 - 历史统计仍正常按原实体计算。
 - 归档可恢复（取消归档），恢复后重新出现在新增交易选择列表。
-- 已归档实体可由用户主动“彻底删除”（物理删除）：标签 / 商家清除引用；分类须先把引用迁移到同类型替代分类；账户连同所有账本中涉及它的账单与定时扣款一起删除；账本删除其全部数据，但保留全局账户（这些账户的余额会因该账本账单被删除而变化）。不可恢复，默认先自动备份。
+- 已归档实体可由用户主动“彻底删除”（物理删除）：标签 / 商家清除引用；分类须先把引用迁移到同类型替代分类；账户连同所有账本中涉及它的账单、定时扣款与校准点一起删除；账本删除其全部数据，但保留全局账户及其校准点（只有晚于最近校准点的账单被删除才会改变这些账户的余额）。不可恢复，默认先自动备份。
 - 账户归档为全局归档（所有账本均不再提供）。
 
 合并账户（“合并到…”）：
 
 - 只能合并到同币种、未归档的另一个账户；源账户可以是已归档账户。
 - 源账户的全部交易（所有账本、含回收站，作为账户或转入账户）与定时扣款改用目标账户。
-- 目标 `initialBalance += 源 initialBalance`，`initialBalanceTime = min(两者)`；随后删除源账户。
+- 两个账户都没有校准过时：目标 `initialBalance += 源 initialBalance`。任一账户校准过时，由两者当前余额之和反推合并后的 `initialBalance`，并删除两边的校准点。两种情况下合并前后的当前余额之和都不变。
+- `initialBalanceTime = min(两者)`；随后删除源账户。
 - 源与目标之间的转账合并后会成为自己转给自己（净额为零），直接删除。
 - 单个数据库事务内完成，不可撤销，默认先自动备份。
 
@@ -425,7 +460,9 @@ Category.type 创建后不可修改
 
 交易时间不得早于所属账户 initialBalanceTime
 TRANSFER 时间不得早于任一账户 initialBalanceTime
-修改账户 initialBalanceTime 不得使其晚于该账户已有交易时间
+修改账户 initialBalanceTime 不得使其晚于该账户已有交易时间或校准时间
+initialBalanceTime <= BalanceCheckpoint.time <= 当前时间
+annualRateBps != null → isInterestBearing = true
 
 V1 所有金额币种必须等于 Ledger.baseCurrency
 

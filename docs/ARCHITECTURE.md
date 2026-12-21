@@ -115,6 +115,7 @@ UI
 ```text
 TransactionRepository
 AccountRepository（账户全局共享，余额跨账本聚合）
+BalanceCheckpointRepository（余额校准点；余额与差额统一由 BalanceCheckpointDao 计算）
 AccountMergeRepository（合并账户）
 CategoryRepository
 BudgetRepository
