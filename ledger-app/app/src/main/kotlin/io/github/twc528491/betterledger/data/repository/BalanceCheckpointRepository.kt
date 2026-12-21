@@ -4,7 +4,11 @@ import androidx.room.withTransaction
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.local.entity.BalanceCheckpointEntity
+import io.github.twc528491.betterledger.domain.calc.CalibrationRules
 import io.github.twc528491.betterledger.domain.model.BalanceCheckpoint
+import io.github.twc528491.betterledger.domain.model.Category
+import io.github.twc528491.betterledger.domain.model.CategoryType
+import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
@@ -17,6 +21,13 @@ import java.util.UUID
 data class InterestTarget(
     val ledgerId: String,
     val categoryId: String,
+)
+
+/** 利息可以记到哪里：账户所用币种的账本、其中可选的收入分类，以及默认的“利息”分类（没有时由用户选）。 */
+data class InterestDestination(
+    val ledger: Ledger,
+    val categories: List<Category>,
+    val defaultCategoryId: String?,
 )
 
 /** 一次校准：[accountId] 在 [time] 时刻的实际余额为 [balance]。 */
@@ -48,6 +59,20 @@ class BalanceCheckpointRepository(
         val ids = accountIds.distinct()
         if (ids.isEmpty()) return emptyList()
         return dao.latestTimesBetween(ids, TimeUtils.dayStartMs(billTime), TimeUtils.nextDayStartMs(billTime))
+    }
+
+    /** 币种为 [currency] 的账户，利息记到哪个账本和分类；没有同币种账本时返回 null。 */
+    suspend fun interestDestination(currency: String, currentLedgerId: String?): InterestDestination? {
+        val ledgers = database.ledgerDao().getAll().map { it.toDomain() }
+        val ledger = CalibrationRules.entryLedger(currency, currentLedgerId, ledgers) ?: return null
+        val income = database.categoryDao().getByLedger(ledger.id).map { it.toDomain() }
+            .filter { it.type == CategoryType.INCOME && !it.isArchived }
+        val ids = income.mapTo(mutableSetOf()) { it.id }
+        val usable = income.filter { it.parentId == null || it.parentId in ids }
+        val seedId = DefaultSeed.categoryId(ledger.id, CategoryType.INCOME, INTEREST_SEED)
+        val default = usable.firstOrNull { it.id == seedId }
+            ?: usable.sortedBy { it.parentId != null }.firstOrNull { it.name.trim().lowercase() in INTEREST_NAMES }
+        return InterestDestination(ledger, usable, default?.id)
     }
 
     /** 校准一个账户；记为利息时收入账单与校准点在同一事务内写入。 */
@@ -110,5 +135,10 @@ class BalanceCheckpointRepository(
         throw e
     } catch (e: Exception) {
         Result.failure(e)
+    }
+
+    private companion object {
+        const val INTEREST_SEED = "利息"
+        val INTEREST_NAMES = setOf(INTEREST_SEED, "interest")
     }
 }

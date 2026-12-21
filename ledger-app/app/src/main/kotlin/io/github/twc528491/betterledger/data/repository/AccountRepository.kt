@@ -49,6 +49,10 @@ class AccountRepository(database: AppDatabase) {
         lastCheckpointTime = checkpointTime,
     )
 
+    /** 这些账户是否都在 [time] 或之后校准过：是则那时的账单与初始时间变动都不影响当前余额。 */
+    suspend fun areCalibratedAfter(ids: Collection<String>, time: Long): Boolean =
+        ids.all { id -> checkpointDao.getBalance(id)?.checkpointTime?.let { it >= time } == true }
+
     /** 涉及某账户的正常交易（全部账本，不含回收站），按时间倒序。 */
     fun observeAccountTransactions(accountId: String): Flow<List<Transaction>> =
         transactionDao.observeByAccount(accountId).map { list -> list.map { it.toDomain() } }

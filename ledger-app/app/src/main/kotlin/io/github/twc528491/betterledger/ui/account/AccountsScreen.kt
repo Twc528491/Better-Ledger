@@ -143,7 +143,16 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
                 }
             }
 
-            item { AccountSectionHeader(stringResource(R.string.account_assets)) }
+            item {
+                AccountSectionHeader(
+                    stringResource(R.string.account_assets),
+                    actionLabel = stringResource(R.string.account_calibrate).takeIf { state.hasActiveAccounts },
+                    onAction = {
+                        hapticNavigation()
+                        navController.navigate(Routes.CALIBRATION)
+                    },
+                )
+            }
             if (state.assets.isEmpty()) {
                 item {
                     SectionEmptyCard(
@@ -243,9 +252,11 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
 }
 
 @Composable
-private fun AccountSectionHeader(title: String) {
+private fun AccountSectionHeader(title: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     LedgerSectionHeader(
         title = title,
+        actionLabel = actionLabel,
+        onAction = onAction,
         modifier = Modifier.padding(
             start = LedgerSpacing.xxs,
             top = LedgerSpacing.lg,

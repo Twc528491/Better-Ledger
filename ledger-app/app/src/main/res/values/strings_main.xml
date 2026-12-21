@@ -74,6 +74,11 @@
     <string name="add_move_start_account">“%1$s”从 %2$s开始记账，这笔账是 %3$s的。</string>
     <string name="add_move_start_effect">保存时会把起始日期提前到 %1$s，初始余额不变，账户当前余额会计入这笔账。</string>
     <string name="add_move_start_confirm">提前并保存</string>
+    <string name="add_move_start_account_same_day">“%1$s”从 %2$s %3$s 开始记账，这笔账早于这个时间。</string>
+    <string name="add_move_start_effect_calibrated">保存时会把起始日期提前到 %1$s，初始余额不变。账户在这之后校准过，当前余额不受影响。</string>
+    <string name="add_before_calibration">这笔在校准之前已经发生</string>
+    <string name="add_before_calibration_on">当前余额不变</string>
+    <string name="add_before_calibration_off">当天校准过余额；关闭时，这笔会改变当前余额</string>
 
     <plurals name="tx_recycle_restored">
         <item quantity="other">已恢复 %1$d 笔</item>
@@ -225,6 +230,54 @@
     <string name="account_merge_confirm">合并</string>
     <string name="account_merge_failed">合并失败</string>
     <string name="account_merge_backup_failed">备份失败，未执行合并：%1$s</string>
+    <string name="account_merge_balance_note">合并前后，两个账户的当前余额之和不变。</string>
+    <plurals name="account_merge_checkpoints">
+        <item quantity="other">两个账户的 %1$d 条余额校准记录会一并删除。</item>
+    </plurals>
+
+    <!-- 余额校准与生息账户 -->
+    <string name="account_calibrate">校准余额</string>
+    <string name="account_calibrate_book">%1$s · 账面余额 %2$s</string>
+    <string name="account_calibrate_actual">现在的实际余额</string>
+    <string name="account_calibrate_toggle_sign">切换正负号</string>
+    <string name="account_calibrate_more">比账面多 %1$s</string>
+    <string name="account_calibrate_less">比账面少 %1$s</string>
+    <string name="account_calibrate_equal">与账面一致</string>
+    <string name="account_calibrate_interest">记为利息 / 收益</string>
+    <string name="account_calibrate_interest_hint">计入收入统计</string>
+    <string name="account_calibrate_only">只校准余额</string>
+    <string name="account_calibrate_only_hint">不影响收支统计和预算</string>
+    <string name="account_calibrate_add_bill">补记一笔账单</string>
+    <string name="account_calibrate_add_bill_hint">带着差额打开记账页</string>
+    <string name="account_calibrate_no_ledger">没有使用 %1$s 的账本，差额不能记为利息或补记成账单。</string>
+    <string name="account_calibrate_category">分类：%1$s</string>
+    <string name="account_calibrate_category_pick">选择收入分类</string>
+    <string name="account_calibrate_ledger">记入账本“%1$s”</string>
+    <string name="account_calibrate_confirm">校准</string>
+    <string name="account_calibrate_open_add">去记账</string>
+    <string name="account_calibrate_failed">校准失败</string>
+    <string name="account_calibrate_all">逐个校准</string>
+    <string name="account_calibrate_all_hint">填入各账户现在的实际余额，没填的不动。</string>
+    <string name="account_calibrate_book_short">账面 %1$s</string>
+    <string name="account_calibrate_input">%1$s现在的实际余额</string>
+    <string name="account_calibrate_blank">未填</string>
+    <plurals name="account_calibrate_count">
+        <item quantity="other">校准 %1$d 个账户</item>
+    </plurals>
+    <string name="account_calibrate_nothing">填入余额后校准</string>
+    <string name="account_last_calibrated">上次校准：%1$s</string>
+    <string name="account_checkpoint">余额校准 %1$s</string>
+    <string name="account_checkpoint_difference">差额 %1$s</string>
+    <string name="account_checkpoint_no_difference">与账单一致</string>
+    <string name="account_checkpoint_delete">删除这次校准？</string>
+    <string name="account_checkpoint_delete_hint">删除后，余额恢复为按账单计算（更早校准过时，从上一次校准算起）。校准时记下的利息账单会保留。</string>
+    <string name="account_checkpoint_delete_failed">删除校准失败</string>
+    <string name="account_estimate">估算约 %1$s（含未入账收益约 %2$s）</string>
+    <string name="account_interest_bearing">生息账户</string>
+    <string name="account_interest_bearing_hint">余额会因利息或收益自己增长。校准时多出的部分默认记为利息。</string>
+    <string name="account_annual_rate">年化利率（%，选填）</string>
+    <string name="account_annual_rate_hint">只用来估算收益，不计入余额。</string>
+    <string name="account_opening_calibrated_note">这个账户校准过余额，修改初始余额不会改变当前余额。</string>
 
     <string name="stats_title">统计</string>
     <string name="stats_month_expense">%1$s支出</string>
@@ -314,14 +367,23 @@
     <string name="notif_payment_channel_desc">检测到支付动账时发送带锁屏隐私遮罩的快捷记账提醒</string>
     <string name="notif_payment_public_title">Better Ledger</string>
     <string name="notif_payment_public_text">检测到一笔新账单，解锁后查看</string>
-    <string name="notif_payment_action_quick_confirm">直接按预测记账</string>
     <string name="notif_payment_action_open_quick_add">打开小窗确认</string>
+    <string name="notif_payment_action_record">记为 %1$s</string>
+    <string name="notif_payment_action_choose_category">选择分类</string>
     <string name="notif_payment_action_dismiss">忽略</string>
     <string name="notif_payment_flag_duplicate">疑似重复</string>
     <string name="notif_payment_flag_merged">跨源合并</string>
     <string name="notif_payment_flag_refund">退款</string>
     <string name="notif_payment_needs_review_text">需人工核对，请点开记账小窗确认</string>
-    <string name="notif_payment_tap_to_edit">点击打开记账小窗</string>
+    <string name="prediction_category">预测：%1$s</string>
+    <string name="prediction_none">未能预测分类</string>
+    <string name="prediction_reason_merchant">根据这个商户以前的分类</string>
+    <string name="prediction_reason_keyword">根据付款信息里的关键词</string>
+    <string name="prediction_reason_amount_time">根据相近金额和时段</string>
+    <string name="prediction_reason_time">根据相近时段</string>
+    <string name="prediction_reason_amount">根据相近金额</string>
+    <string name="prediction_reason_recent">根据近期常用分类</string>
+    <string name="prediction_reason_refund">识别为退款</string>
 
     <string name="quick_add_title">快速记账</string>
     <string name="quick_add_more">更多</string>
@@ -374,4 +436,6 @@
     <string name="home_auto_off_banner_title">已授予通知使用权，但实时记账还没开启</string>
     <string name="home_auto_off_banner_subtitle">点此打开，付款通知才会被识别</string>
     <string name="home_auto_off_banner_dismiss">不再提示</string>
+    <string name="notif_payment_action_quick_confirm">直接按预测记账</string>
+    <string name="notif_payment_tap_to_edit">点击打开记账小窗</string>
 </resources>

@@ -24,7 +24,10 @@ data class AccountsUiState(
     val otherCurrencies: List<AccountWithBalance> = emptyList(),
     /** 已归档账户（不计入资产 / 负债分组，可进入详情恢复或彻底删除）。 */
     val archived: List<AccountWithBalance> = emptyList(),
-)
+) {
+    val hasActiveAccounts: Boolean
+        get() = assets.isNotEmpty() || liabilities.isNotEmpty() || otherCurrencies.isNotEmpty()
+}
 
 /** 资产页：账户全局共享，展示全部账户（全局净资产），余额汇总全部账本的账单。 */
 class AccountsViewModel(

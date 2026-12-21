@@ -53,4 +53,44 @@ class CalibrationRulesTest {
         assertEquals("a", CalibrationRules.entryLedger("CNY", "old", ledgers)?.id)
         assertNull(CalibrationRules.entryLedger("EUR", "a", ledgers))
     }
+
+    @Test
+    fun `差额的默认处理：生息账户多出来记为利息，其余只校准余额`() {
+        val interest = CalibrationChoice.INTEREST
+        val only = CalibrationChoice.BALANCE_ONLY
+        val bill = CalibrationChoice.ADD_BILL
+        assertEquals(listOf(interest, only, bill), CalibrationRules.choices(341L, isInterestBearing = true))
+        assertEquals(listOf(only, interest, bill), CalibrationRules.choices(341L, isInterestBearing = false))
+        assertEquals(listOf(only, bill), CalibrationRules.choices(-3_650L, isInterestBearing = true))
+        assertEquals(emptyList<CalibrationChoice>(), CalibrationRules.choices(0L, isInterestBearing = true))
+    }
+
+    @Test
+    fun `校准当天的开关默认关闭，时间可信的账单如实显示`() {
+        val day = SameDayCalibration(checkpoints = listOf(1_000L))
+        assertTrue(day.isVisible)
+        assertFalse(SameDayCalibration().isVisible)
+
+        // 新账单：时刻只是记账时刻，默认算在校准之后
+        assertFalse(day.isBefore(billTime = 500L, isTimeKnown = false))
+        assertEquals(1_001L, day.resolve(500L, isTimeKnown = false))
+        assertEquals(2_000L, day.resolve(2_000L, isTimeKnown = false))
+
+        // 打开后置于校准之前
+        val before = day.copy(choice = true)
+        assertTrue(before.isBefore(2_000L, isTimeKnown = false))
+        assertEquals(999L, before.resolve(2_000L, isTimeKnown = false))
+
+        // 已保存的账单或支付通知：按真实时间显示，不拨动就不改时间
+        assertTrue(day.isBefore(1_000L, isTimeKnown = true))
+        assertEquals(1_000L, day.resolve(1_000L, isTimeKnown = true))
+        assertFalse(day.isBefore(1_500L, isTimeKnown = true))
+        assertEquals(1_001L, day.copy(choice = false).resolve(500L, isTimeKnown = true))
+    }
+
+    @Test
+    fun `没有涉及已校准账户时账单时间不变`() {
+        assertEquals(500L, SameDayCalibration().resolve(500L, isTimeKnown = false))
+        assertEquals(500L, SameDayCalibration(choice = true).resolve(500L, isTimeKnown = false))
+    }
 }

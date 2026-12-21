@@ -74,6 +74,11 @@
     <string name="add_move_start_account">“%1$s” starts on %2$s, but this transaction is dated %3$s.</string>
     <string name="add_move_start_effect">Saving moves the start date back to %1$s. The opening balance stays the same, and the current balance will include this transaction.</string>
     <string name="add_move_start_confirm">Move and save</string>
+    <string name="add_move_start_account_same_day">“%1$s” starts at %3$s on %2$s, after this transaction.</string>
+    <string name="add_move_start_effect_calibrated">Saving moves the start date back to %1$s and keeps the opening balance. The account was calibrated later, so its current balance doesn’t change.</string>
+    <string name="add_before_calibration">This happened before the calibration</string>
+    <string name="add_before_calibration_on">The current balance stays the same</string>
+    <string name="add_before_calibration_off">The balance was calibrated that day. When off, this changes the current balance</string>
 
     <plurals name="tx_recycle_restored">
         <item quantity="one">Restored %1$d transaction</item>
@@ -240,6 +245,56 @@
     <string name="account_merge_confirm">Merge</string>
     <string name="account_merge_failed">Couldn\'t merge</string>
     <string name="account_merge_backup_failed">Backup failed, nothing was merged: %1$s</string>
+    <string name="account_merge_balance_note">The combined current balance of the two accounts stays the same.</string>
+    <plurals name="account_merge_checkpoints">
+        <item quantity="one">%1$d balance calibration of these accounts is removed.</item>
+        <item quantity="other">%1$d balance calibrations of these accounts are removed.</item>
+    </plurals>
+
+    <!-- 余额校准与生息账户 -->
+    <string name="account_calibrate">Calibrate balance</string>
+    <string name="account_calibrate_book">%1$s · Recorded balance %2$s</string>
+    <string name="account_calibrate_actual">Actual balance now</string>
+    <string name="account_calibrate_toggle_sign">Switch between positive and negative</string>
+    <string name="account_calibrate_more">%1$s more than recorded</string>
+    <string name="account_calibrate_less">%1$s less than recorded</string>
+    <string name="account_calibrate_equal">Matches the recorded balance</string>
+    <string name="account_calibrate_interest">Record as interest</string>
+    <string name="account_calibrate_interest_hint">Counts as income</string>
+    <string name="account_calibrate_only">Adjust the balance only</string>
+    <string name="account_calibrate_only_hint">Leaves statistics and budgets unchanged</string>
+    <string name="account_calibrate_add_bill">Add a missing transaction</string>
+    <string name="account_calibrate_add_bill_hint">Opens the entry page with the difference filled in</string>
+    <string name="account_calibrate_no_ledger">No ledger uses %1$s, so the difference can’t be recorded as interest or a transaction.</string>
+    <string name="account_calibrate_category">Category: %1$s</string>
+    <string name="account_calibrate_category_pick">Choose an income category</string>
+    <string name="account_calibrate_ledger">Goes to the ledger “%1$s”</string>
+    <string name="account_calibrate_confirm">Calibrate</string>
+    <string name="account_calibrate_open_add">Continue</string>
+    <string name="account_calibrate_failed">Calibration failed</string>
+    <string name="account_calibrate_all">Calibrate accounts</string>
+    <string name="account_calibrate_all_hint">Enter what each account actually holds now. Blank ones stay as they are.</string>
+    <string name="account_calibrate_book_short">Recorded %1$s</string>
+    <string name="account_calibrate_input">Actual balance of %1$s now</string>
+    <string name="account_calibrate_blank">Blank</string>
+    <plurals name="account_calibrate_count">
+        <item quantity="one">Calibrate %1$d account</item>
+        <item quantity="other">Calibrate %1$d accounts</item>
+    </plurals>
+    <string name="account_calibrate_nothing">Enter a balance to calibrate</string>
+    <string name="account_last_calibrated">Last calibrated: %1$s</string>
+    <string name="account_checkpoint">Balance set to %1$s</string>
+    <string name="account_checkpoint_difference">Difference %1$s</string>
+    <string name="account_checkpoint_no_difference">Matches transactions</string>
+    <string name="account_checkpoint_delete">Delete this calibration?</string>
+    <string name="account_checkpoint_delete_hint">The balance goes back to being worked out from transactions, starting from the previous calibration if there is one. Interest recorded while calibrating is kept.</string>
+    <string name="account_checkpoint_delete_failed">Couldn’t delete the calibration</string>
+    <string name="account_estimate">About %1$s (including about %2$s of unrecorded interest)</string>
+    <string name="account_interest_bearing">Earns interest</string>
+    <string name="account_interest_bearing_hint">The balance grows by itself. Extra found when calibrating is recorded as interest by default.</string>
+    <string name="account_annual_rate">Annual rate (%, optional)</string>
+    <string name="account_annual_rate_hint">Only used for estimates. Not added to the balance.</string>
+    <string name="account_opening_calibrated_note">This account has been calibrated. Changing the opening balance won’t change the current balance.</string>
 
     <string name="stats_title">Statistics</string>
     <string name="stats_month_expense">Spent in %1$s</string>
@@ -330,14 +385,23 @@
     <string name="notif_payment_channel_desc">Shows lock-screen-private quick-add reminders when a payment notification is detected</string>
     <string name="notif_payment_public_title">Better Ledger</string>
     <string name="notif_payment_public_text">New bill detected. Unlock to view</string>
-    <string name="notif_payment_action_quick_confirm">Quick record</string>
     <string name="notif_payment_action_open_quick_add">Open quick add</string>
+    <string name="notif_payment_action_record">Record as %1$s</string>
+    <string name="notif_payment_action_choose_category">Choose category</string>
     <string name="notif_payment_action_dismiss">Dismiss</string>
     <string name="notif_payment_flag_duplicate">Possible duplicate</string>
     <string name="notif_payment_flag_merged">Cross-source merged</string>
     <string name="notif_payment_flag_refund">Refund</string>
     <string name="notif_payment_needs_review_text">Needs review. Tap to confirm in Quick Add</string>
-    <string name="notif_payment_tap_to_edit">Tap to open Quick Add</string>
+    <string name="prediction_category">Predicted: %1$s</string>
+    <string name="prediction_none">No category predicted</string>
+    <string name="prediction_reason_merchant">From how this merchant was categorized before</string>
+    <string name="prediction_reason_keyword">From keywords in the payment</string>
+    <string name="prediction_reason_amount_time">From similar amounts and times of day</string>
+    <string name="prediction_reason_time">From similar times of day</string>
+    <string name="prediction_reason_amount">From similar amounts</string>
+    <string name="prediction_reason_recent">From categories used recently</string>
+    <string name="prediction_reason_refund">Recognized as a refund</string>
 
     <string name="quick_add_more">More</string>
     <string name="quick_add_less">Less</string>
@@ -394,4 +458,6 @@
     <string name="home_auto_off_banner_title">Notification access is on, but live bookkeeping is off</string>
     <string name="home_auto_off_banner_subtitle">Tap to turn it on so payments can be detected</string>
     <string name="home_auto_off_banner_dismiss">Dismiss</string>
+    <string name="notif_payment_action_quick_confirm">Quick record</string>
+    <string name="notif_payment_tap_to_edit">Tap to open Quick Add</string>
 </resources>

@@ -466,4 +466,34 @@ class BalanceCheckpointTest {
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
     }
+
+    @Test
+    fun interestGoesToTheInterestCategoryOfAMatchingLedger() = runTest {
+        val l = ledger()
+        val found = checkpoints.interestDestination("CNY", l)!!
+        assertEquals(l, found.ledger.id)
+        val interest = found.categories.first { it.id == found.defaultCategoryId }
+        assertEquals("利息", interest.name)
+        assertTrue(found.categories.all { it.type == CategoryType.INCOME && !it.isArchived })
+
+        // 改名后仍认得预置分类；归档后没有默认，由用户选择
+        db.categoryDao().update(db.categoryDao().getById(interest.id)!!.copy(name = "零钱收益"))
+        assertEquals(interest.id, checkpoints.interestDestination("CNY", l)!!.defaultCategoryId)
+        db.categoryDao().update(db.categoryDao().getById(interest.id)!!.copy(isArchived = true))
+        val none = checkpoints.interestDestination("CNY", l)!!
+        assertNull(none.defaultCategoryId)
+        assertTrue(none.categories.isNotEmpty())
+
+        assertNull(checkpoints.interestDestination("USD", l))
+    }
+
+    @Test
+    fun knowsWhetherAnEarlierBillCanStillChangeTheBalance() = runTest {
+        val a = account("甲")
+        val b = account("乙")
+        calibrate(a.id, 100)
+        assertTrue(accountRepo.areCalibratedAfter(listOf(a.id), calibratedAt))
+        assertTrue(!accountRepo.areCalibratedAfter(listOf(a.id), calibratedAt + 1))
+        assertTrue(!accountRepo.areCalibratedAfter(listOf(a.id, b.id), calibratedAt - 1))
+    }
 }

@@ -11,6 +11,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.Switch
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import io.github.twc528491.betterledger.domain.calc.InterestEstimate
+import io.github.twc528491.betterledger.domain.model.AccountWithBalance
+import io.github.twc528491.betterledger.domain.model.BalanceCheckpoint
+import io.github.twc528491.betterledger.domain.model.Transaction
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -118,11 +133,15 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val txList by remember(accountId) { container.accountRepository.observeAccountTransactions(accountId) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val checkpoints by remember(accountId) { container.balanceCheckpointRepository.observeForAccount(accountId) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     val ledgers by container.ledgerRepository.ledgers.collectAsStateWithLifecycle(initialValue = emptyList())
     val currentLedger by container.ledgerRepository.currentLedger.collectAsStateWithLifecycle(initialValue = null)
 
     var showEdit by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showCalibrate by remember { mutableStateOf(false) }
+    var checkpointToDelete by remember { mutableStateOf<BalanceCheckpoint?>(null) }
     var showMergePicker by remember { mutableStateOf(false) }
     // 合并 / 彻底删除会删除当前账户：对话框使用打开时的账户快照，
     // 避免账户流先变为 null 导致对话框（及其协程）提前退出而未能返回。
@@ -139,7 +158,11 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
     val ledgerNameOf = remember(ledgers) { ledgers.associate { it.id to it.name } }
     // 余额始终汇总全部账本；筛选只影响列表。
     val balance = accountWithBalance?.balance ?: 0L
-    val txs = if (onlyCurrentLedger) txList.filter { it.ledgerId == currentLedgerId } else txList
+    // 校准属于账户而不是某个账本，只在“全部账本”下与账单按时间排在一起。
+    val entries = remember(txList, checkpoints, onlyCurrentLedger, currentLedgerId) {
+        if (onlyCurrentLedger) txList.filter { it.ledgerId == currentLedgerId }.map(AccountEntry::Bill)
+        else AccountEntry.merge(txList, checkpoints)
+    }
 
     Scaffold(
         topBar = {
@@ -196,7 +219,22 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                 LedgerCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AccountBadge(type = acc?.type ?: AccountType.OTHER, sizeDp = 40)
-                        Column(modifier = Modifier.padding(start = LedgerSpacing.sm)) {
+                        // 点余额即可校准；归档账户不能再校准。
+                        val canCalibrate = acc != null && !acc.isArchived
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable(
+                                    enabled = canCalibrate,
+                                    role = Role.Button,
+                                    onClickLabel = stringResource(R.string.account_calibrate),
+                                ) {
+                                    hapticNavigation()
+                                    showCalibrate = true
+                                }
+                                .padding(start = LedgerSpacing.sm),
+                        ) {
                             Text(
                                 stringResource(R.string.account_current_balance),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -208,6 +246,34 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                                 prominent = true,
                             )
                         }
+                        if (canCalibrate) {
+                            TextButton(onClick = {
+                                hapticNavigation()
+                                showCalibrate = true
+                            }) { Text(stringResource(R.string.account_calibrate_confirm)) }
+                        }
+                    }
+                    val today = LocalDate.now()
+                    accountWithBalance?.accruedInterest(today)?.let { accrued ->
+                        Text(
+                            stringResource(
+                                R.string.account_estimate,
+                                signedMoney(balance + accrued, currency, explicitPlus = false),
+                                Money.formatWithCurrency(accrued, currency),
+                            ),
+                            style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    accountWithBalance?.lastCheckpointTime?.let { time ->
+                        Text(
+                            stringResource(
+                                R.string.account_last_calibrated,
+                                DateLabels.shortDate(TimeUtils.localDateOf(time), today, locale),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     Text(
                         stringResource(
@@ -287,7 +353,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                     )
                 }
             }
-            if (txs.isEmpty()) {
+            if (entries.isEmpty()) {
                 item {
                     Surface(
                         shape = MaterialTheme.shapes.large,
@@ -310,8 +376,18 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                     }
                 }
             }
-            val count = txs.size
-            itemsIndexed(txs, key = { _, tx -> tx.id }) { index, tx ->
+            val count = entries.size
+            itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
+                if (entry is AccountEntry.Checkpoint) {
+                    LedgerGroupItem(index = index, count = count) {
+                        CheckpointRow(entry.checkpoint, currency, locale) {
+                            hapticLight()
+                            checkpointToDelete = entry.checkpoint
+                        }
+                    }
+                    return@itemsIndexed
+                }
+                val tx = (entry as AccountEntry.Bill).transaction
                 val outgoingTransfer = tx.type == TransactionType.TRANSFER && tx.accountId == accountId
                 val dateText = DateLabels.monthDay(TimeUtils.localDateOf(tx.transactionTime), locale)
                 // 非当前账本的账单标出账本名；点击可直接编辑（按账单所属账本加载分类等）。
@@ -362,6 +438,32 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
     }
 
     val account = acc
+    val calibrating = accountWithBalance
+    if (showCalibrate && calibrating != null) {
+        CalibrateBalanceSheet(
+            container = container,
+            target = calibrating,
+            onAddBill = {
+                showCalibrate = false
+                navController.navigate(Routes.add(it))
+            },
+            onDismiss = { showCalibrate = false },
+        )
+    }
+
+    checkpointToDelete?.let { checkpoint ->
+        DeleteCheckpointDialog(
+            onConfirm = {
+                container.balanceCheckpointRepository.delete(checkpoint.id)
+                    .onSuccess {
+                        hapticConfirm()
+                        checkpointToDelete = null
+                    }.onFailure { hapticReject() }
+            },
+            onDismiss = { checkpointToDelete = null },
+        )
+    }
+
     if (showMergePicker && account != null) {
         val candidates = remember(account, allAccounts) { AccountRules.mergeCandidates(account, allAccounts) }
         EntryPickerSheet(
@@ -438,10 +540,12 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
     if (showEdit && account != null) {
         EditAccountDialog(
             account = account,
-            onConfirm = { name, type, initialMinor, initialTime, archived ->
+            isCalibrated = accountWithBalance?.lastCheckpointTime != null,
+            onConfirm = { edit ->
                 scope.launch {
                     container.accountRepository.updateAccount(
-                        account, name, type, initialMinor, initialTime, archived,
+                        account, edit.name, edit.type, edit.initialBalance, edit.initialTime, edit.isArchived,
+                        edit.isInterestBearing, edit.annualRateBps,
                     ).onSuccess {
                         hapticConfirm()
                         showEdit = false
@@ -502,15 +606,110 @@ private fun AccountMergeDialog(
         onDone = onMerged,
         action = { container.accountMergeRepository.merge(source.id, targetId).map { } },
         extra = {
-            if (p != null && p.selfTransfers > 0) {
-                Text(
-                    pluralStringResource(R.plurals.account_merge_self_transfers, p.selfTransfers, p.selfTransfers),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            if (p != null) {
+                val notes = buildList {
+                    if (p.selfTransfers > 0) {
+                        add(pluralStringResource(R.plurals.account_merge_self_transfers, p.selfTransfers, p.selfTransfers))
+                    }
+                    add(stringResource(R.string.account_merge_balance_note))
+                    if (p.removedCheckpoints > 0) {
+                        add(pluralStringResource(R.plurals.account_merge_checkpoints, p.removedCheckpoints, p.removedCheckpoints))
+                    }
+                }
+                notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         },
     )
 }
+
+/** 账户详情列表的一行：账单，或一次余额校准。 */
+internal sealed interface AccountEntry {
+    val time: Long
+    val key: String
+
+    data class Bill(val transaction: Transaction) : AccountEntry {
+        override val time get() = transaction.transactionTime
+        override val key get() = transaction.id
+    }
+
+    data class Checkpoint(val checkpoint: BalanceCheckpoint) : AccountEntry {
+        override val time get() = checkpoint.time
+        override val key get() = "checkpoint_" + checkpoint.id
+    }
+
+    companion object {
+        /** 合并两个按时间倒序的列表；同一时刻的账单算在校准之前，因此排在校准下面。 */
+        fun merge(bills: List<Transaction>, checkpoints: List<BalanceCheckpoint>): List<AccountEntry> =
+            (checkpoints.map(::Checkpoint) + bills.map(::Bill)).sortedByDescending { it.time }
+    }
+}
+
+/** 距上次校准的未入账收益估算；没有利率、没校准过或当天刚校准时为 null。只用于显示。 */
+private fun AccountWithBalance.accruedInterest(today: LocalDate): Long? {
+    val since = lastCheckpointTime ?: return null
+    if (!account.isInterestBearing) return null
+    val days = ChronoUnit.DAYS.between(TimeUtils.localDateOf(since), today)
+    return InterestEstimate.accrued(balance, account.annualRateBps, days)
+}
+
+@Composable
+private fun CheckpointRow(checkpoint: BalanceCheckpoint, currency: String, locale: Locale, onClick: () -> Unit) {
+    val date = DateLabels.monthDay(TimeUtils.localDateOf(checkpoint.time), locale)
+    val difference = if (checkpoint.difference == 0L) {
+        stringResource(R.string.account_checkpoint_no_difference)
+    } else {
+        stringResource(R.string.account_checkpoint_difference, signedMoney(checkpoint.difference, currency))
+    }
+    LedgerListRow(
+        title = stringResource(
+            R.string.account_checkpoint, signedMoney(checkpoint.balance, currency, explicitPlus = false),
+        ),
+        subtitle = "$date · $difference",
+        trailing = {
+            Icon(
+                Icons.Outlined.DeleteOutline,
+                contentDescription = stringResource(R.string.action_delete),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun DeleteCheckpointDialog(onConfirm: suspend () -> Unit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.account_checkpoint_delete)) },
+        text = { Text(stringResource(R.string.account_checkpoint_delete_hint)) },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        onConfirm()
+                        busy = false
+                    }
+                },
+            ) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+private data class AccountEdit(
+    val name: String,
+    val type: AccountType,
+    val initialBalance: Long,
+    val initialTime: Long,
+    val isArchived: Boolean,
+    val isInterestBearing: Boolean,
+    val annualRateBps: Int?,
+)
 
 @Composable
 private fun typeLabelOf(t: TransactionType) = stringResource(
@@ -524,8 +723,9 @@ private fun typeLabelOf(t: TransactionType) = stringResource(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditAccountDialog(
-    account: io.github.twc528491.betterledger.domain.model.Account,
-    onConfirm: (name: String, type: AccountType, initialMinor: Long, initialTime: Long, archived: Boolean) -> Unit,
+    account: Account,
+    isCalibrated: Boolean,
+    onConfirm: (AccountEdit) -> Unit,
     onDismiss: () -> Unit,
     error: String?,
 ) {
@@ -535,6 +735,11 @@ private fun EditAccountDialog(
     var initialTime by remember { mutableStateOf(account.initialBalanceTime) }
     var showDatePicker by remember { mutableStateOf(false) }
     var archived by remember { mutableStateOf(account.isArchived) }
+    var interestBearing by remember { mutableStateOf(account.isInterestBearing) }
+    var rateText by remember {
+        mutableStateOf(account.annualRateBps?.let(InterestEstimate::formatPercent).orEmpty())
+    }
+    var rateInvalid by remember { mutableStateOf(false) }
     var nameError by remember { mutableStateOf<String?>(null) }
     val hapticLight = rememberHapticLight()
     val hapticNavigation = rememberHapticNavigation()
@@ -555,6 +760,14 @@ private fun EditAccountDialog(
                 nameError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = initialText, onValueChange = { initialText = it }, label = { Text(stringResource(R.string.account_opening_balance)) }, singleLine = true)
+                if (isCalibrated) {
+                    Text(
+                        stringResource(R.string.account_opening_calibrated_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     stringResource(R.string.account_type),
@@ -582,6 +795,44 @@ private fun EditAccountDialog(
                     }) {
                         Text(DateLabels.monthDay(TimeUtils.localDateOf(initialTime), LocalConfiguration.current.locales[0]))
                     }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = interestBearing, role = Role.Switch) {
+                            hapticLight()
+                            interestBearing = it
+                            rateInvalid = false
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(stringResource(R.string.account_interest_bearing), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.account_interest_bearing_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = interestBearing, onCheckedChange = null)
+                }
+                if (interestBearing) {
+                    OutlinedTextField(
+                        value = rateText,
+                        onValueChange = { rateText = it; rateInvalid = false },
+                        label = { Text(stringResource(R.string.account_annual_rate)) },
+                        supportingText = {
+                            Text(
+                                stringResource(
+                                    if (rateInvalid) R.string.err_annual_rate_invalid else R.string.account_annual_rate_hint,
+                                ),
+                            )
+                        },
+                        isError = rateInvalid,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(
@@ -611,7 +862,14 @@ private fun EditAccountDialog(
                     hapticReject()
                     return@Button
                 }
-                onConfirm(name.trim(), type, minor, initialTime, archived)
+                val rate = rateText.takeIf { interestBearing && it.isNotBlank() }?.let {
+                    InterestEstimate.parsePercent(it) ?: run {
+                        hapticReject()
+                        rateInvalid = true
+                        return@Button
+                    }
+                }
+                onConfirm(AccountEdit(name.trim(), type, minor, initialTime, archived, interestBearing, rate))
             }) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {

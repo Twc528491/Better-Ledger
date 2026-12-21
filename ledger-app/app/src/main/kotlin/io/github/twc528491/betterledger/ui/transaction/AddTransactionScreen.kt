@@ -114,6 +114,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import io.github.twc528491.betterledger.navigation.AddPrefill
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.key
@@ -129,7 +132,12 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddTransactionScreen(container: AppContainer, navController: NavHostController, txId: String?) {
+fun AddTransactionScreen(
+    container: AppContainer,
+    navController: NavHostController,
+    txId: String?,
+    prefill: AddPrefill? = null,
+) {
     val vm: AddTransactionViewModel = viewModel {
         AddTransactionViewModel(
             container.ledgerRepository,
@@ -138,6 +146,7 @@ fun AddTransactionScreen(container: AppContainer, navController: NavHostControll
             container.merchantRepository,
             container.tagRepository,
             container.transactionRepository,
+            container.balanceCheckpointRepository,
             container.settings,
         )
     }
@@ -166,7 +175,7 @@ fun AddTransactionScreen(container: AppContainer, navController: NavHostControll
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     // 键盘尺寸只取决于屏幕与字号，与弹层 / 输入法无关，整页布局因此保持稳定。
     val keyboardKeyHeight = if (screenHeightDp < 720 || fontScale > 1.3f) 48.dp else 52.dp
-    LaunchedEffect(txId) { vm.load(txId) }
+    LaunchedEffect(txId) { vm.load(txId, prefill) }
 
     LaunchedEffect(state.saved) {
         if (state.saved) {
@@ -177,7 +186,8 @@ fun AddTransactionScreen(container: AppContainer, navController: NavHostControll
     if (state.accountsStartingLater.isNotEmpty()) {
         MoveAccountStartDialog(
             accounts = state.accountsStartingLater,
-            transactionTime = state.time,
+            transactionTime = state.pendingBillTime,
+            keepsBalance = state.startMoveKeepsBalance,
             onConfirm = vm::confirmMoveAccountStart,
             onDismiss = vm::dismissMoveAccountStart,
         )
@@ -482,6 +492,9 @@ fun AddTransactionScreen(container: AppContainer, navController: NavHostControll
                     }
                 }
             }
+            if (state.sameDayCalibration.isVisible) {
+                BeforeCalibrationSwitch(state.isBeforeCalibration, vm::setBeforeCalibration)
+            }
             state.merchantNotice?.let {
                 Text(it.asString(), color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelMedium)
@@ -657,6 +670,7 @@ private fun dateLabel(ms: Long): String {
 private fun MoveAccountStartDialog(
     accounts: List<Account>,
     transactionTime: Long,
+    keepsBalance: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -669,15 +683,62 @@ private fun MoveAccountStartDialog(
         title = { Text(stringResource(R.string.add_move_start_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                accounts.forEach {
-                    Text(stringResource(R.string.add_move_start_account, it.name, dateLabel(it.initialBalanceTime), transactionDate))
-                }
-                Text(stringResource(R.string.add_move_start_effect, transactionDate))
+                accounts.forEach { Text(accountStartsLaterText(it, transactionTime)) }
+                Text(
+                    stringResource(
+                        if (keepsBalance) R.string.add_move_start_effect_calibrated else R.string.add_move_start_effect,
+                        transactionDate,
+                    ),
+                )
             }
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.add_move_start_confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+/** “X 从某日开始记账，这笔账是某日的”；同一天时改为写明时刻。 */
+@Composable
+internal fun accountStartsLaterText(account: Account, transactionTime: Long): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val today = LocalDate.now()
+    val startDate = TimeUtils.localDateOf(account.initialBalanceTime)
+    val billDate = TimeUtils.localDateOf(transactionTime)
+    val start = DateLabels.shortDate(startDate, today, locale)
+    return if (startDate == billDate) {
+        val time = Instant.ofEpochMilli(account.initialBalanceTime).atZone(ZoneId.systemDefault())
+        stringResource(
+            R.string.add_move_start_account_same_day, account.name, start,
+            "%02d:%02d".format(time.hour, time.minute),
+        )
+    } else {
+        stringResource(R.string.add_move_start_account, account.name, start, DateLabels.shortDate(billDate, today, locale))
+    }
+}
+
+/** 账单日期就是校准当天时出现：记账页没有时分输入，由用户说明这笔在校准之前还是之后。 */
+@Composable
+internal fun BeforeCalibrationSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(cardColor())
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.add_before_calibration), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(if (checked) R.string.add_before_calibration_on else R.string.add_before_calibration_off),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }
 
 /** 顶栏内的类型切换：胶囊分段，选中项为白底浮起块。 */

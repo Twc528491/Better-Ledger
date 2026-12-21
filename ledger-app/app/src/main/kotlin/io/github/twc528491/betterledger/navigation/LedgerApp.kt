@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.navigation
 
+import android.net.Uri
+import android.os.Bundle
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -46,8 +51,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.ui.account.AccountDetailScreen
 import io.github.twc528491.betterledger.ui.account.AccountsScreen
+import io.github.twc528491.betterledger.ui.account.CalibrationListScreen
 import io.github.twc528491.betterledger.ui.common.cardColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberHapticStrong
@@ -69,6 +76,14 @@ import io.github.twc528491.betterledger.ui.transaction.PendingPaymentsScreen
 import io.github.twc528491.betterledger.ui.transaction.RecycleBinScreen
 import io.github.twc528491.betterledger.ui.transaction.TransactionsScreen
 
+/** 带着已知内容打开记账页（校准余额时“补记一笔账单”）。[ledgerId] 为空时用当前账本。 */
+data class AddPrefill(
+    val type: TransactionType,
+    val amount: Long,
+    val accountId: String,
+    val ledgerId: String? = null,
+)
+
 object Routes {
     const val HOME = "home"
     const val TRANSACTIONS = "transactions"
@@ -76,7 +91,7 @@ object Routes {
     const val ACCOUNTS = "accounts"
     const val SETTINGS = "settings"
     const val BOOKKEEPING_SETTINGS = "bookkeeping_settings"
-    const val ADD = "add?txId={txId}"
+    const val ADD = "add?txId={txId}&type={type}&amount={amount}&accountId={accountId}&ledgerId={ledgerId}"
     const val RECYCLE = "recycle"
     const val CATEGORIES = "categories"
     const val BUDGETS = "budgets"
@@ -89,8 +104,25 @@ object Routes {
     const val NOTIFICATION_SAMPLES = "notification_samples"
     const val PENDING_PAYMENTS = "pending_payments"
     const val ACCOUNT_DETAIL = "account/{accountId}"
+    const val CALIBRATION = "calibration"
+
+    /** [ADD] 的可选参数：缺省时按新建空白账单处理。 */
+    val ADD_ARGUMENTS = listOf("txId", "type", "amount", "accountId", "ledgerId").map {
+        navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null }
+    }
 
     fun add(txId: String? = null) = if (txId == null) "add?txId=" else "add?txId=$txId"
+    fun add(prefill: AddPrefill) = "add?type=${prefill.type.name}&amount=${prefill.amount}" +
+        "&accountId=${Uri.encode(prefill.accountId)}" +
+        prefill.ledgerId?.let { "&ledgerId=${Uri.encode(it)}" }.orEmpty()
+
+    fun addPrefill(arguments: Bundle?): AddPrefill? {
+        val type = TransactionType.entries.firstOrNull { it.name == arguments?.getString("type") } ?: return null
+        val amount = arguments?.getString("amount")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val accountId = arguments.getString("accountId") ?: return null
+        return AddPrefill(type, amount, accountId, arguments.getString("ledgerId"))
+    }
+
     fun accountDetail(accountId: String) = "account/$accountId"
 }
 
@@ -214,9 +246,10 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.NOTIFICATION_SAMPLES) { NotificationSamplesScreen(container, navController) }
             composable(Routes.PENDING_PAYMENTS) { PendingPaymentsScreen(container, navController) }
             composable(Routes.BOOKKEEPING_SETTINGS) { BookkeepingSettingsScreen(container, navController) }
-            composable(Routes.ADD) { entry ->
+            composable(Routes.ADD, arguments = Routes.ADD_ARGUMENTS) { entry ->
                 val txId = entry.arguments?.getString("txId")?.ifEmpty { null }
-                AddTransactionScreen(container, navController, txId)
+                val prefill = remember(entry) { Routes.addPrefill(entry.arguments) }
+                AddTransactionScreen(container, navController, txId, prefill)
             }
             composable(Routes.RECYCLE) { RecycleBinScreen(container, navController) }
             composable(Routes.CATEGORIES) { CategoriesScreen(container, navController) }
@@ -225,6 +258,7 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.BACKUPS) { BackupsScreen(container, navController) }
             composable(Routes.MERCHANTS) { MerchantsScreen(container, navController) }
             composable(Routes.TAGS) { TagsScreen(container, navController) }
+            composable(Routes.CALIBRATION) { CalibrationListScreen(container, navController) }
             composable(Routes.ACCOUNT_DETAIL) { entry ->
                 val id = entry.arguments?.getString("accountId").orEmpty()
                 AccountDetailScreen(container, navController, id)
