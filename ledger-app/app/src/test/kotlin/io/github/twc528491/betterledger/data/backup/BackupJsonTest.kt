@@ -1,6 +1,7 @@
 package io.github.twc528491.betterledger.data.backup
 
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
+import io.github.twc528491.betterledger.data.local.entity.BalanceCheckpointEntity
 import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
 import io.github.twc528491.betterledger.data.local.entity.ChannelAccountMappingEntity
 import io.github.twc528491.betterledger.data.local.entity.LedgerEntity
@@ -297,11 +298,59 @@ class BackupJsonTest {
         val encoded = strictJson.encodeToString(BackupFile.serializer(), backup)
         val decoded = strictJson.decodeFromString(BackupFile.serializer(), encoded)
 
-        assertEquals(6, BackupConstants.FORMAT_VERSION)
-        assertEquals(6, decoded.backupFormatVersion)
+        assertEquals(BackupConstants.FORMAT_VERSION, decoded.backupFormatVersion)
         assertFalse(encoded.contains("pendingPayment"))
         assertFalse(encoded.contains("pending_payment"))
         assertEquals(listOf(alias), decoded.data.merchantAliases.map { it.toEntity() })
         assertEquals(listOf(mapping), decoded.data.channelAccountMappings.map { it.toEntity() })
+    }
+
+    @Test
+    fun versionSevenRoundTripsCheckpointsAndInterestSettings() {
+        val strictJson = Json { prettyPrint = true; ignoreUnknownKeys = false; encodeDefaults = true }
+        val account = AccountEntity(
+            "a1", "零钱通", AccountType.WECHAT, "CNY", 100L, 1L, 1L, 2L, false,
+            isInterestBearing = true, annualRateBps = 185,
+        )
+        val checkpoint = BalanceCheckpointEntity("k1", "a1", -250L, 1_500L, null, 1_500L, 1_600L)
+        val backup = BackupFile(
+            exportedAt = 1L,
+            appVersion = "0.7.1",
+            data = BackupData(accounts = listOf(account.toDto()), balanceCheckpoints = listOf(checkpoint.toDto())),
+        )
+        val decoded = strictJson.decodeFromString(
+            BackupFile.serializer(),
+            strictJson.encodeToString(BackupFile.serializer(), backup),
+        )
+
+        assertEquals(7, BackupConstants.FORMAT_VERSION)
+        assertEquals(7, decoded.backupFormatVersion)
+        assertEquals(account, decoded.data.accounts.single().toEntity())
+        assertEquals(listOf(checkpoint), decoded.data.balanceCheckpoints.map { it.toEntity() })
+    }
+
+    @Test
+    fun versionSixBackupDefaultsToNoCheckpointsAndOrdinaryAccounts() {
+        val versionSix = """
+            {"backupFormatVersion":6,"exportedAt":1,"appVersion":"0.7.0","data":{
+              "accounts":[{"id":"a1","name":"零钱","type":"WECHAT","currency":"CNY","initialBalance":0,
+                "initialBalanceTime":1,"createdAt":1,"updatedAt":1,"isArchived":false}],
+              "merchantAliases":[],"channelAccountMappings":[]
+            }}
+        """.trimIndent()
+        val decoded = Json { ignoreUnknownKeys = false }.decodeFromString(BackupFile.serializer(), versionSix)
+        assertTrue(decoded.data.balanceCheckpoints.isEmpty())
+        val account = decoded.data.accounts.single().toEntity()
+        assertFalse(account.isInterestBearing)
+        assertNull(account.annualRateBps)
+    }
+
+    @Test
+    fun invalidAnnualRateIsDroppedInsteadOfBlockingRestore() {
+        val dto = AccountEntity("a1", "卡", AccountType.BANK, "CNY", 0L, 1L, 1L, 1L, false).toDto()
+        assertNull(dto.copy(isInterestBearing = true, annualRateBps = 0).toEntity().annualRateBps)
+        assertNull(dto.copy(isInterestBearing = true, annualRateBps = 99_999).toEntity().annualRateBps)
+        assertNull(dto.copy(isInterestBearing = false, annualRateBps = 200).toEntity().annualRateBps)
+        assertEquals(200, dto.copy(isInterestBearing = true, annualRateBps = 200).toEntity().annualRateBps)
     }
 }

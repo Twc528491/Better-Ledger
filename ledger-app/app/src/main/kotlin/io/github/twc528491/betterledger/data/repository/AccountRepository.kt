@@ -1,10 +1,10 @@
 package io.github.twc528491.betterledger.data.repository
 
 import io.github.twc528491.betterledger.R
-import io.github.twc528491.betterledger.data.local.dao.AccountDao
-import io.github.twc528491.betterledger.data.local.dao.TransactionDao
+import io.github.twc528491.betterledger.data.local.dao.AccountBalance
+import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
-import io.github.twc528491.betterledger.domain.calc.BalanceCalculator
+import io.github.twc528491.betterledger.domain.calc.InterestEstimate
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.AccountWithBalance
@@ -12,18 +12,19 @@ import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 /**
  * 账户（全局实体，所有账本共享）。
- * 余额 = 初始余额 + 全部账本中涉及该账户的正常交易（作为账户或转入账户）。
+ * 余额由 [io.github.twc528491.betterledger.data.local.dao.BalanceCheckpointDao] 统一计算：
+ * 最近校准点的余额 + 其后的账单增减；没有校准过时为初始余额 + 全部账单增减。
  */
-class AccountRepository(
-    private val accountDao: AccountDao,
-    private val transactionDao: TransactionDao,
-) {
+class AccountRepository(database: AppDatabase) {
+
+    private val accountDao = database.accountDao()
+    private val transactionDao = database.transactionDao()
+    private val checkpointDao = database.balanceCheckpointDao()
 
     /** 全部账户（含已归档）。 */
     fun observeAll(): Flow<List<Account>> =
@@ -37,20 +38,16 @@ class AccountRepository(
 
     /** 全部账户 + 实时余额（由全部账本的原始交易在数据库中聚合计算）。 */
     fun observeWithBalances(): Flow<List<AccountWithBalance>> =
-        combine(
-            accountDao.observeAll(),
-            transactionDao.observeAccountTotals(),
-        ) { accounts, totals ->
-            val deltaOf = totals.groupBy({ it.accountId }) {
-                BalanceCalculator.deltaForTotal(it.type, it.incoming, it.total)
-            }
-            accounts.map { acc ->
-                AccountWithBalance(
-                    account = acc.toDomain(),
-                    balance = BalanceCalculator.compute(acc.initialBalance, deltaOf[acc.id].orEmpty()),
-                )
-            }
-        }
+        checkpointDao.observeBalances().map { list -> list.map { it.toDomain() } }
+
+    fun observeWithBalance(id: String): Flow<AccountWithBalance?> =
+        checkpointDao.observeBalance(id).map { it?.toDomain() }
+
+    private fun AccountBalance.toDomain() = AccountWithBalance(
+        account = account.toDomain(),
+        balance = balance,
+        lastCheckpointTime = checkpointTime,
+    )
 
     /** 涉及某账户的正常交易（全部账本，不含回收站），按时间倒序。 */
     fun observeAccountTransactions(accountId: String): Flow<List<Transaction>> =
@@ -88,7 +85,8 @@ class AccountRepository(
 
     /**
      * 修改账户。约束（DATA_MODEL.md 第 7 节）：
-     * 修改 initialBalanceTime 不得使其晚于该账户已有交易时间（全部账本，含回收站）。
+     * 修改 initialBalanceTime 不得使其晚于该账户已有交易时间（全部账本，含回收站）与已有校准时刻。
+     * 关闭生息时一并清除年化利率。
      */
     suspend fun updateAccount(
         account: Account,
@@ -97,6 +95,8 @@ class AccountRepository(
         newInitialBalance: Long,
         newInitialBalanceTime: Long,
         newIsArchived: Boolean = account.isArchived,
+        newIsInterestBearing: Boolean = account.isInterestBearing,
+        newAnnualRateBps: Int? = account.annualRateBps,
     ): Result<Account> {
         val entity = accountDao.getById(account.id)
             ?: return Result.failure(UserFacingException(R.string.err_account_not_found))
@@ -104,12 +104,22 @@ class AccountRepository(
         if (earliestTx != null && newInitialBalanceTime > earliestTx) {
             return Result.failure(UserFacingException(R.string.err_initial_time_after_transactions))
         }
+        val earliestCheckpoint = checkpointDao.earliestTime(entity.id)
+        if (earliestCheckpoint != null && newInitialBalanceTime > earliestCheckpoint) {
+            return Result.failure(UserFacingException(R.string.err_initial_time_after_checkpoint))
+        }
+        val rate = newAnnualRateBps.takeIf { newIsInterestBearing }
+        if (rate != null && rate !in InterestEstimate.RATE_BPS_RANGE) {
+            return Result.failure(UserFacingException(R.string.err_annual_rate_invalid))
+        }
         val updated = entity.copy(
             name = newName.trim(),
             type = newType,
             initialBalance = newInitialBalance,
             initialBalanceTime = newInitialBalanceTime,
             isArchived = newIsArchived,
+            isInterestBearing = newIsInterestBearing,
+            annualRateBps = rate,
             updatedAt = TimeUtils.now(),
         )
         return try {

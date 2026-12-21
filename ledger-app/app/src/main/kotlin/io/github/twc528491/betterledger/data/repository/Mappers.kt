@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.data.repository
 
+import io.github.twc528491.betterledger.data.local.dao.CheckpointWithDifference
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
 import io.github.twc528491.betterledger.data.local.entity.BudgetEntity
 import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
@@ -8,6 +9,7 @@ import io.github.twc528491.betterledger.data.local.entity.MerchantEntity
 import io.github.twc528491.betterledger.data.local.entity.TagEntity
 import io.github.twc528491.betterledger.data.local.entity.TransactionEntity
 import io.github.twc528491.betterledger.domain.model.Account
+import io.github.twc528491.betterledger.domain.model.BalanceCheckpoint
 import io.github.twc528491.betterledger.domain.model.Budget
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.Ledger
@@ -36,6 +38,16 @@ fun AccountEntity.toDomain() = Account(
     createdAt = createdAt,
     updatedAt = updatedAt,
     isArchived = isArchived,
+    isInterestBearing = isInterestBearing,
+    annualRateBps = annualRateBps,
+)
+
+fun CheckpointWithDifference.toDomain() = BalanceCheckpoint(
+    id = checkpoint.id,
+    accountId = checkpoint.accountId,
+    balance = checkpoint.balance,
+    time = checkpoint.time,
+    difference = difference,
 )
 
 fun TransactionEntity.toDomain() = Transaction(

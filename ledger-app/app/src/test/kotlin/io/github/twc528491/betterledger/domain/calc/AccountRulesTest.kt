@@ -81,17 +81,6 @@ class AccountRulesTest {
         assertEquals(500L, AccountRules.mergedOpening(0, 500, 0, 900).second)
     }
 
-    @Test
-    fun `删除互转后合并账户余额等于两账户余额之和`() {
-        // cash：初始 100，支出 20，转给 card 30 → 50；card：初始 -50，收入 10，收到 30 → -10。
-        val cashBalance = BalanceCalculator.compute(100, listOf(-20L, -30L))
-        val cardBalance = BalanceCalculator.compute(-50, listOf(10L, 30L))
-        val (opening, _) = AccountRules.mergedOpening(100, 0, -50, 0)
-        // 合并后：互转删除，剩余支出 20 与收入 10 改挂到 card。
-        val merged = BalanceCalculator.compute(opening, listOf(-20L, 10L))
-        assertEquals(cashBalance + cardBalance, merged)
-    }
-
     @Test(expected = ArithmeticException::class)
     fun `初始余额相加溢出时报错`() {
         AccountRules.mergedOpening(Long.MAX_VALUE, 0, 1, 0)

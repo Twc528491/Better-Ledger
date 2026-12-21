@@ -232,3 +232,33 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         )
     }
 }
+
+/**
+ * v7：余额校准点与生息账户。
+ * - `balance_checkpoint`：账户在某一时刻的实际余额（`accountId` CASCADE）；
+ * - `account` 新增 `isInterestBearing`（默认 0）与 `annualRateBps`（默认空）。
+ * 升级时没有任何校准点，所有账户仍按“初始余额 + 全部账单”计算，余额不变。
+ */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `account` ADD COLUMN `isInterestBearing` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `account` ADD COLUMN `annualRateBps` INTEGER")
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS `balance_checkpoint` (
+                `id` TEXT NOT NULL,
+                `accountId` TEXT NOT NULL,
+                `balance` INTEGER NOT NULL,
+                `time` INTEGER NOT NULL,
+                `note` TEXT,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`accountId`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_balance_checkpoint_accountId_time` " +
+                "ON `balance_checkpoint` (`accountId`, `time`)",
+        )
+    }
+}

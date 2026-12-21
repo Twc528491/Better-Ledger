@@ -1,6 +1,7 @@
 package io.github.twc528491.betterledger.data.backup
 
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
+import io.github.twc528491.betterledger.data.local.entity.BalanceCheckpointEntity
 import io.github.twc528491.betterledger.data.local.entity.BudgetEntity
 import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
 import io.github.twc528491.betterledger.data.local.entity.ChannelAccountMappingEntity
@@ -13,6 +14,7 @@ import io.github.twc528491.betterledger.data.local.entity.TransactionEntity
 import io.github.twc528491.betterledger.data.local.entity.TransactionTagEntity
 import io.github.twc528491.betterledger.data.local.entity.RecurringChargeEntity
 import io.github.twc528491.betterledger.data.local.entity.RecurringOccurrenceEntity
+import io.github.twc528491.betterledger.domain.calc.InterestEstimate
 import io.github.twc528491.betterledger.domain.calc.SharedAccountNames
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -20,7 +22,7 @@ import kotlinx.serialization.Serializable
 
 /** 备份格式常量。格式版本用于兼容性判断（ARCHITECTURE.md 第 8 节）。 */
 object BackupConstants {
-    const val FORMAT_VERSION = 6
+    const val FORMAT_VERSION = 7
     const val FILE_PREFIX = "ledger-backup-"
     const val MIME_JSON = "application/json"
     const val MIME_CSV = "text/csv"
@@ -57,6 +59,8 @@ data class BackupData(
     /** v6 新增：商家别名映射与支付渠道默认账户映射；v1–v5 备份缺省为空列表。 */
     val merchantAliases: List<MerchantAliasDto> = emptyList(),
     val channelAccountMappings: List<ChannelAccountMappingDto> = emptyList(),
+    /** v7 新增：余额校准点；v1–v6 备份缺省为空列表。 */
+    val balanceCheckpoints: List<BalanceCheckpointDto> = emptyList(),
 )
 
 @Serializable
@@ -87,6 +91,9 @@ data class AccountDto(
     val createdAt: Long,
     val updatedAt: Long,
     val isArchived: Boolean,
+    /** v7 新增：生息账户与年化利率（万分之一）；旧备份缺省为普通账户。 */
+    val isInterestBearing: Boolean = false,
+    val annualRateBps: Int? = null,
 )
 
 @Serializable
@@ -210,12 +217,24 @@ data class ChannelAccountMappingDto(
     val updatedAt: Long,
 )
 
+@Serializable
+data class BalanceCheckpointDto(
+    val id: String,
+    val accountId: String,
+    val balance: Long,
+    val time: Long,
+    val note: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
 // ---------- Entity ↔ DTO 映射 ----------
 
 fun LedgerEntity.toDto() = LedgerDto(id, name, baseCurrency, createdAt, updatedAt, isArchived)
 fun AccountEntity.toDto() = AccountDto(
     id = id, name = name, type = type.name, currency = currency, initialBalance = initialBalance,
     initialBalanceTime = initialBalanceTime, createdAt = createdAt, updatedAt = updatedAt, isArchived = isArchived,
+    isInterestBearing = isInterestBearing, annualRateBps = annualRateBps,
 )
 fun CategoryEntity.toDto() = CategoryDto(id, ledgerId, name, type.name, parentId, sortOrder, isArchived, iconKey)
 fun MerchantEntity.toDto() = MerchantDto(id, ledgerId, name, createdAt, isArchived)
@@ -233,12 +252,16 @@ fun MerchantAliasEntity.toDto() = MerchantAliasDto(
     id, ledgerId, patternKey, rawSample, merchantId, hitCount, lastUsedAt, createdAt, updatedAt,
 )
 fun ChannelAccountMappingEntity.toDto() = ChannelAccountMappingDto(channelKey, currency, accountId, updatedAt)
+fun BalanceCheckpointEntity.toDto() = BalanceCheckpointDto(id, accountId, balance, time, note, createdAt, updatedAt)
 
 fun LedgerDto.toEntity() = LedgerEntity(id, name, baseCurrency, createdAt, updatedAt, isArchived)
 fun AccountDto.toEntity() = AccountEntity(
     id, name,
     io.github.twc528491.betterledger.domain.model.AccountType.valueOf(type),
     currency, initialBalance, initialBalanceTime, createdAt, updatedAt, isArchived,
+    isInterestBearing,
+    // 利率只用于估算显示：非法值不阻断恢复，按未填写处理。
+    annualRateBps.takeIf { isInterestBearing && it != null && it in InterestEstimate.RATE_BPS_RANGE },
 )
 fun CategoryDto.toEntity() = CategoryEntity(
     id, ledgerId, name,
@@ -265,6 +288,8 @@ fun MerchantAliasDto.toEntity() = MerchantAliasEntity(
     id, ledgerId, patternKey, rawSample, merchantId, hitCount, lastUsedAt, createdAt, updatedAt,
 )
 fun ChannelAccountMappingDto.toEntity() = ChannelAccountMappingEntity(channelKey, currency, accountId, updatedAt)
+fun BalanceCheckpointDto.toEntity() =
+    BalanceCheckpointEntity(id, accountId, balance, time, note, createdAt, updatedAt)
 
 /** Reconstruct libraries from old backups without assigning every old merchant to every category. */
 internal fun deriveLegacyMerchantCategories(data: BackupData): List<MerchantCategoryDto> {

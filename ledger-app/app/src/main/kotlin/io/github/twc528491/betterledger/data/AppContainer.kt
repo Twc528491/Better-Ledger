@@ -5,6 +5,7 @@ import io.github.twc528491.betterledger.data.backup.BackupRepository
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.repository.AccountMergeRepository
 import io.github.twc528491.betterledger.data.repository.AccountRepository
+import io.github.twc528491.betterledger.data.repository.BalanceCheckpointRepository
 import io.github.twc528491.betterledger.data.repository.BudgetRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
@@ -38,8 +39,9 @@ class AppContainer(context: Context) {
     val categoryRepository = CategoryRepository(database, textResolver)
     val merchantRepository = MerchantRepository(database)
     val tagRepository = TagRepository(database.tagDao())
-    val accountRepository = AccountRepository(database.accountDao(), database.transactionDao())
+    val accountRepository = AccountRepository(database)
     val transactionRepository = TransactionRepository(database)
+    val balanceCheckpointRepository = BalanceCheckpointRepository(database, transactionRepository)
     val recurringChargeRepository = RecurringChargeRepository(database, transactionRepository, textResolver)
     val budgetRepository = BudgetRepository(
         database = database,

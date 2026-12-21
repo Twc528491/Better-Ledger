@@ -151,7 +151,7 @@ class PurgeRepository(private val database: AppDatabase) {
 
     /**
      * 彻底删除已归档账户：同时删除全部账本中涉及它的交易（作为账户或转入账户，含回收站）、
-     * 这些交易的标签关联与定时扣款执行记录，以及使用该账户的定时扣款规则。
+     * 这些交易的标签关联与定时扣款执行记录、使用该账户的定时扣款规则，以及它的校准记录。
      * 转账被删除后，转账另一端账户的余额会随之变化。
      */
     suspend fun purgeAccount(accountId: String): Result<Unit> = purgeResult {
@@ -165,6 +165,7 @@ class PurgeRepository(private val database: AppDatabase) {
                 dao.deleteTagLinksForAccount(accountId)
                 dao.deleteTransactionsForAccount(accountId)
                 dao.deleteChannelMappingsForAccount(accountId)
+                dao.deleteCheckpointsForAccount(accountId)
                 dao.deleteAccount(accountId)
             }
         }
@@ -176,7 +177,8 @@ class PurgeRepository(private val database: AppDatabase) {
 
     /**
      * 彻底删除已归档账本及其全部数据，顺序与整库恢复的清空顺序一致（先子表后父表）。
-     * 账户为全局共享，不随账本删除；但该账本的账单被删除后，相关账户的余额会随之变化。
+     * 账户为全局共享，不随账本删除；但该账本的账单被删除后，相关账户的余额会随之变化
+     * （已校准账户只受校准时刻之后的账单影响）。
      * 至少保留一个未归档账本。调用方随后应回退失效的当前账本设置。
      */
     suspend fun purgeLedger(ledgerId: String): Result<Unit> = purgeResult {

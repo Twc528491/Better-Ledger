@@ -59,7 +59,6 @@ import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.repository.AccountMergePlan
 import io.github.twc528491.betterledger.data.repository.AccountPurgeImpact
 import io.github.twc528491.betterledger.domain.calc.AccountRules
-import io.github.twc528491.betterledger.domain.calc.BalanceCalculator
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.TransactionType
@@ -112,8 +111,9 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
-    val acc by remember(accountId) { container.accountRepository.observeAccount(accountId) }
+    val accountWithBalance by remember(accountId) { container.accountRepository.observeWithBalance(accountId) }
         .collectAsStateWithLifecycle(initialValue = null)
+    val acc = accountWithBalance?.account
     val allAccounts by remember { container.accountRepository.observeAll() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val txList by remember(accountId) { container.accountRepository.observeAccountTransactions(accountId) }
@@ -138,12 +138,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
     val currentLedgerId = currentLedger?.id
     val ledgerNameOf = remember(ledgers) { ledgers.associate { it.id to it.name } }
     // 余额始终汇总全部账本；筛选只影响列表。
-    val balance = acc?.let { a ->
-        val deltas = txList.mapNotNull {
-            BalanceCalculator.deltaFor(it.type, it.amount, it.accountId, it.targetAccountId, a.id)
-        }
-        BalanceCalculator.compute(a.initialBalance, deltas)
-    } ?: 0L
+    val balance = accountWithBalance?.balance ?: 0L
     val txs = if (onlyCurrentLedger) txList.filter { it.ledgerId == currentLedgerId } else txList
 
     Scaffold(

@@ -43,6 +43,12 @@
     <string name="err_root_category_ledger_mismatch">一级分类与账本不匹配或已删除</string>
     <string name="err_tag_duplicate">已存在同名标签</string>
     <string name="err_initial_time_after_transactions">初始时间不能晚于已有交易时间</string>
+    <string name="err_initial_time_after_checkpoint">初始时间不能晚于已有校准时间</string>
+    <string name="err_annual_rate_invalid">年化利率需在 0.01% 到 100% 之间，最多两位小数</string>
+    <string name="err_checkpoint_before_account_start">校准时间不能早于账户初始时间</string>
+    <string name="err_checkpoint_in_future">校准时间不能晚于现在</string>
+    <string name="err_checkpoint_not_found">校准记录不存在</string>
+    <string name="err_interest_not_positive">余额没有增加，不能记为利息</string>
     <string name="err_budget_amount_positive">预算金额必须大于 0</string>
     <string name="err_month_format">月份格式错误</string>
     <string name="err_budget_expense_only">预算只能关联支出分类</string>
@@ -96,6 +102,9 @@
     <string name="err_sqlite_v3_missing">SQLite v3 备份缺少商家分类关联表</string>
     <string name="err_sqlite_v4_missing">SQLite v4 备份缺少分类图标字段</string>
     <string name="err_sqlite_v5_mismatch">SQLite v5 备份的账户表结构不正确</string>
+    <string name="err_sqlite_v7_missing">SQLite v7 备份缺少余额校准数据表或字段</string>
+    <string name="err_backup_checkpoint_dup_id">余额校准 ID 重复</string>
+    <string name="err_backup_checkpoint_account">余额校准缺少所属账户</string>
     <string name="err_backup_recurring_dup_id">定时扣款 ID 重复</string>
     <string name="err_backup_tx_dup_id">交易 ID 重复</string>
     <string name="err_backup_recurring_invalid_rule">定时扣款规则包含无效频率、日期或时区</string>

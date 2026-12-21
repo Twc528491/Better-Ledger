@@ -48,7 +48,7 @@ class RecurringChargeRepositoryTest {
             .build()
         val settings = SettingsRepository(context)
         ledgerRepository = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
-        accountRepository = AccountRepository(db.accountDao(), db.transactionDao())
+        accountRepository = AccountRepository(db)
         categoryRepository = CategoryRepository(db)
         transactionRepository = TransactionRepository(db)
         recurringRepository = RecurringChargeRepository(db, transactionRepository)

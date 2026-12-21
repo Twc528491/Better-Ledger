@@ -9,6 +9,8 @@ import io.github.twc528491.betterledger.data.local.database.MIGRATION_2_3
 import io.github.twc528491.betterledger.data.local.database.MIGRATION_3_4
 import io.github.twc528491.betterledger.data.local.database.MIGRATION_4_5
 import io.github.twc528491.betterledger.data.local.database.MIGRATION_5_6
+import io.github.twc528491.betterledger.data.local.database.MIGRATION_6_7
+import kotlinx.coroutines.flow.first
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -435,5 +437,107 @@ class MigrationTest {
             org.junit.Assert.assertFalse(cursor.moveToFirst())
         }
         migrated.close()
+    }
+
+    /** v6→v7：每个账户的余额都与升级前（初始余额 + 全部账单）相等，新字段取默认值。 */
+    @Test
+    fun migrateVersion6ToVersion7KeepsEveryAccountBalance() {
+        val name = "migration-v6-to-v7"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        val oldDb = helper.createDatabase(name, 6)
+        oldDb.execSQL("INSERT INTO ledger VALUES ('l1', '账本', 'CNY', 1, 1, 0)")
+        oldDb.execSQL("INSERT INTO ledger VALUES ('l2', '旅行', 'CNY', 2, 2, 1)")
+        oldDb.execSQL("INSERT INTO category VALUES ('e', 'l1', '餐饮', 'EXPENSE', NULL, 0, 0, NULL)")
+        oldDb.execSQL("INSERT INTO category VALUES ('i', 'l1', '工资', 'INCOME', NULL, 0, 0, NULL)")
+        oldDb.execSQL("INSERT INTO category VALUES ('e2', 'l2', '餐饮', 'EXPENSE', NULL, 0, 0, NULL)")
+        listOf("cash" to 10_000L, "bank" to 0L, "card" to -5_000L, "idle" to 77L).forEachIndexed { index, (id, initial) ->
+            oldDb.execSQL(
+                "INSERT INTO account (id, name, type, currency, initialBalance, initialBalanceTime, createdAt, " +
+                    "updatedAt, isArchived) VALUES ('$id', '$id', 'BANK', 'CNY', $initial, 1, $index, 1, ${index % 2})",
+            )
+        }
+        // 固定种子生成收支、互转与回收站账单。
+        val random = java.util.Random(7)
+        val ids = listOf("cash", "bank", "card")
+        repeat(200) { n ->
+            val from = ids[random.nextInt(ids.size)]
+            val to = ids.filter { it != from }[random.nextInt(ids.size - 1)]
+            val ledger = if (random.nextBoolean()) "l1" else "l2"
+            val (type, target, category) = when (random.nextInt(3)) {
+                0 -> Triple("TRANSFER", "'$to'", "NULL")
+                1 -> Triple("INCOME", "NULL", "'i'")
+                else -> Triple("EXPENSE", "NULL", if (ledger == "l1") "'e'" else "'e2'")
+            }
+            oldDb.execSQL(
+                "INSERT INTO `transaction` (id, ledgerId, type, amount, currency, accountId, targetAccountId, " +
+                    "categoryId, merchantId, note, transactionTime, createdAt, updatedAt, isDeleted) VALUES " +
+                    "('t$n', '$ledger', '$type', ${1 + random.nextInt(99_999)}, 'CNY', '$from', $target, " +
+                    "$category, NULL, NULL, ${1_000 + n}, $n, $n, ${if (random.nextInt(8) == 0) 1 else 0})",
+            )
+        }
+        // 0.7.0 的余额规则，写在测试里作为对照。
+        val before = mutableMapOf<String, Long>()
+        oldDb.query(
+            "SELECT a.id, a.initialBalance + " +
+                "COALESCE((SELECT SUM(CASE type WHEN 'INCOME' THEN amount ELSE -amount END) FROM `transaction` " +
+                "WHERE accountId = a.id AND isDeleted = 0), 0) + " +
+                "COALESCE((SELECT SUM(amount) FROM `transaction` " +
+                "WHERE targetAccountId = a.id AND type = 'TRANSFER' AND isDeleted = 0), 0) FROM account a",
+        ).use { cursor -> while (cursor.moveToNext()) before[cursor.getString(0)] = cursor.getLong(1) }
+        org.junit.Assert.assertEquals(4, before.size)
+        oldDb.close()
+
+        helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7).use { migrated ->
+            migrated.query("SELECT COUNT(*) FROM account WHERE isInterestBearing = 0 AND annualRateBps IS NULL").use {
+                org.junit.Assert.assertTrue(it.moveToFirst())
+                org.junit.Assert.assertEquals(4, it.getInt(0))
+            }
+            migrated.query("SELECT COUNT(*) FROM balance_checkpoint").use {
+                org.junit.Assert.assertTrue(it.moveToFirst())
+                org.junit.Assert.assertEquals(0, it.getInt(0))
+            }
+        }
+
+        val room = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        try {
+            val after = kotlinx.coroutines.runBlocking {
+                room.balanceCheckpointDao().observeBalances().first().associate { it.account.id to it.balance }
+            }
+            org.junit.Assert.assertEquals(before, after)
+            // 删除账户时级联删除其校准点。
+            room.openHelper.writableDatabase.execSQL(
+                "INSERT INTO balance_checkpoint VALUES ('k', 'idle', 80, 5, NULL, 5, 5)",
+            )
+            room.openHelper.writableDatabase.execSQL("DELETE FROM account WHERE id = 'idle'")
+            org.junit.Assert.assertTrue(
+                kotlinx.coroutines.runBlocking { room.balanceCheckpointDao().getAll() }.isEmpty(),
+            )
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun migrateVersion1ThroughVersion7KeepsLegacyAccount() {
+        val name = "migration-v1-to-v7"
+        val oldDb = helper.createDatabase(name, 1)
+        oldDb.execSQL("INSERT INTO ledger VALUES ('legacy', 'old', 'CNY', 1, 1, 0)")
+        oldDb.execSQL(
+            "INSERT INTO account (id, ledgerId, name, type, currency, initialBalance, initialBalanceTime, " +
+                "createdAt, updatedAt, isArchived) VALUES ('cash', 'legacy', '现金', 'CASH', 'CNY', 500, 1, 1, 1, 0)",
+        )
+        oldDb.close()
+        helper.runMigrationsAndValidate(
+            name, 7, true,
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+        ).use { migrated ->
+            migrated.query("SELECT initialBalance, isInterestBearing FROM account WHERE id = 'cash'").use { cursor ->
+                org.junit.Assert.assertTrue(cursor.moveToFirst())
+                org.junit.Assert.assertEquals(500L, cursor.getLong(0))
+                org.junit.Assert.assertEquals(0, cursor.getInt(1))
+            }
+        }
     }
 }

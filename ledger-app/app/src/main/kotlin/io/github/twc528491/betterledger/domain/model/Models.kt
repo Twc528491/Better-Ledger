@@ -24,12 +24,28 @@ data class Account(
     val createdAt: Long,
     val updatedAt: Long,
     val isArchived: Boolean,
+    /** 生息账户：余额会因利息自行增长。 */
+    val isInterestBearing: Boolean = false,
+    /** 年化利率，单位为万分之一；仅用于估算显示。 */
+    val annualRateBps: Int? = null,
 )
 
-/** 账户 + 由原始交易（全部账本）计算得出的当前余额（最小货币单位）。 */
+/** 账户 + 由原始交易（全部账本）与校准点计算得出的当前余额（最小货币单位）。 */
 data class AccountWithBalance(
     val account: Account,
     val balance: Long,
+    /** 最近一次校准的时刻；未校准过时为 null。 */
+    val lastCheckpointTime: Long? = null,
+)
+
+/** 余额校准点：在 [time] 时刻账户余额就是 [balance]。 */
+data class BalanceCheckpoint(
+    val id: String,
+    val accountId: String,
+    val balance: Long,
+    val time: Long,
+    /** 校准余额 − 按该时刻及之前账单算出的余额；实时计算，不存库。 */
+    val difference: Long,
 )
 
 /** 交易。amount 始终为正整数，方向由 type 决定。 */

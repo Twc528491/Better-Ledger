@@ -79,6 +79,7 @@ class BackupRepository(
                 recurringOccurrences = database.recurringChargeDao().getAllOccurrences().map { it.toDto() },
                 merchantAliases = database.merchantAliasDao().getAll().map { it.toDto() },
                 channelAccountMappings = database.channelAccountMappingDao().getAll().map { it.toDto() },
+                balanceCheckpoints = database.balanceCheckpointDao().getAll().map { it.toDto() },
             )
         }
         val file = BackupFile(
@@ -182,6 +183,7 @@ class BackupRepository(
             }
             validateMerchantAliases(backup.data)
             validateChannelAccountMappings(backup.data, accounts)
+            validateBalanceCheckpoints(backup.data)
             RecurringDatabaseGate.mutex.withLock {
                 backupBeforeRestoreOrThrow()
                 database.withTransaction {
@@ -198,11 +200,13 @@ class BackupRepository(
                     database.merchantDao().deleteAll()
                     database.tagDao().deleteAll()
                     database.categoryDao().deleteAll()
+                    database.balanceCheckpointDao().deleteAll()
                     database.accountDao().deleteAll()
                     database.ledgerDao().deleteAll()
 
                     backup.data.ledgers.forEach { database.ledgerDao().insert(it.toEntity()) }
                     accounts.forEach { database.accountDao().insert(it.toEntity()) }
+                    backup.data.balanceCheckpoints.forEach { database.balanceCheckpointDao().insert(it.toEntity()) }
                     // 图标仅用于显示：非法 key 不阻断恢复，回退为“自动”（按名称匹配）。
                     backup.data.categories.forEach {
                         val icon = it.iconKey?.trim()?.takeIf(CategoryIconKeys::isValid)
@@ -475,7 +479,15 @@ class BackupRepository(
             if (version >= 6 && !tables.containsAll(setOf("merchant_alias", "channel_account_mapping", "pending_payment"))) {
                 throw UserFacingException(R.string.err_sqlite_missing_tables)
             }
-            // v1–v5 备份替换后由 Room 在下次打开时按显式 Migration 升级到当前版本
+            // v7：新增 balance_checkpoint 表与 account 的生息字段。
+            if (version >= 7 && (
+                    "balance_checkpoint" !in tables ||
+                        !columnsOf(sqlite, "account").containsAll(setOf("isInterestBearing", "annualRateBps"))
+                    )
+            ) {
+                throw UserFacingException(R.string.err_sqlite_v7_missing)
+            }
+            // v1–v6 备份替换后由 Room 在下次打开时按显式 Migration 升级到当前版本
             // （4→5 时同样处理跨账本同名账户）。
         } finally {
             sqlite.close()
@@ -608,6 +620,19 @@ class BackupRepository(
                 ?: throw UserFacingException(R.string.err_account_not_found)
             if (account.currency != mapping.currency) {
                 throw UserFacingException(R.string.err_account_currency_mismatch)
+            }
+        }
+    }
+
+    private fun validateBalanceCheckpoints(data: BackupData) {
+        val accountIds = data.accounts.mapTo(mutableSetOf()) { it.id }
+        val ids = mutableSetOf<String>()
+        data.balanceCheckpoints.forEach { checkpoint ->
+            if (checkpoint.id.isBlank() || !ids.add(checkpoint.id)) {
+                throw UserFacingException(R.string.err_backup_checkpoint_dup_id)
+            }
+            if (checkpoint.accountId !in accountIds) {
+                throw UserFacingException(R.string.err_backup_checkpoint_account)
             }
         }
     }

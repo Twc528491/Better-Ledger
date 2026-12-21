@@ -15,14 +15,6 @@ data class TypeSum(
     val total: Long,
 )
 
-/** 某账户某方向的交易合计：incoming 为 true 表示作为转账转入方。 */
-data class AccountFlowTotal(
-    val accountId: String,
-    val type: TransactionType,
-    val incoming: Boolean,
-    val total: Long,
-)
-
 /** 按分类聚合的金额。 */
 data class CategorySum(
     val categoryId: String,
@@ -82,20 +74,6 @@ interface TransactionDao {
             "WHERE accountId = :accountId OR targetAccountId = :accountId"
     )
     suspend fun earliestTimeForAccount(accountId: String): Long?
-
-    /**
-     * 全部账户的余额增减汇总（全部账本，不含回收站）：
-     * 每个账户作为“账户”按类型聚合（incoming = 0），作为转账转入方另聚合（incoming = 1）。
-     */
-    @Query(
-        "SELECT accountId AS accountId, type AS type, 0 AS incoming, SUM(amount) AS total " +
-            "FROM `transaction` WHERE isDeleted = 0 GROUP BY accountId, type " +
-            "UNION ALL " +
-            "SELECT targetAccountId AS accountId, type AS type, 1 AS incoming, SUM(amount) AS total " +
-            "FROM `transaction` WHERE isDeleted = 0 AND type = 'TRANSFER' AND targetAccountId IS NOT NULL " +
-            "GROUP BY targetAccountId"
-    )
-    fun observeAccountTotals(): Flow<List<AccountFlowTotal>>
 
     @Query(
         "SELECT type, SUM(amount) AS total FROM `transaction` " +

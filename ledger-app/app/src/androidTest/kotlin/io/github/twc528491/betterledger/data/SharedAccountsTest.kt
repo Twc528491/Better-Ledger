@@ -60,7 +60,7 @@ class SharedAccountsTest {
             .build()
         settings = SettingsRepository(context)
         ledgerRepo = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
-        accountRepo = AccountRepository(db.accountDao(), db.transactionDao())
+        accountRepo = AccountRepository(db)
         txRepo = TransactionRepository(db)
         tagRepo = TagRepository(db.tagDao())
         recurringRepo = RecurringChargeRepository(db, txRepo)

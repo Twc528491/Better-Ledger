@@ -8,6 +8,7 @@ import androidx.room.TypeConverters
 import io.github.twc528491.betterledger.data.local.Converters
 import io.github.twc528491.betterledger.data.local.dao.AccountDao
 import io.github.twc528491.betterledger.data.local.dao.AccountMergeDao
+import io.github.twc528491.betterledger.data.local.dao.BalanceCheckpointDao
 import io.github.twc528491.betterledger.data.local.dao.BudgetDao
 import io.github.twc528491.betterledger.data.local.dao.CategoryDao
 import io.github.twc528491.betterledger.data.local.dao.ChannelAccountMappingDao
@@ -22,6 +23,7 @@ import io.github.twc528491.betterledger.data.local.dao.TagDao
 import io.github.twc528491.betterledger.data.local.dao.TransactionDao
 import io.github.twc528491.betterledger.data.local.dao.TransactionTagDao
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
+import io.github.twc528491.betterledger.data.local.entity.BalanceCheckpointEntity
 import io.github.twc528491.betterledger.data.local.entity.BudgetEntity
 import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
 import io.github.twc528491.betterledger.data.local.entity.ChannelAccountMappingEntity
@@ -36,12 +38,13 @@ import io.github.twc528491.betterledger.data.local.entity.TagEntity
 import io.github.twc528491.betterledger.data.local.entity.TransactionEntity
 import io.github.twc528491.betterledger.data.local.entity.TransactionTagEntity
 
-const val DATABASE_VERSION = 6
+const val DATABASE_VERSION = 7
 
 @Database(
     entities = [
         LedgerEntity::class,
         AccountEntity::class,
+        BalanceCheckpointEntity::class,
         CategoryEntity::class,
         MerchantEntity::class,
         MerchantCategoryEntity::class,
@@ -63,6 +66,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun ledgerDao(): LedgerDao
     abstract fun accountDao(): AccountDao
+    abstract fun balanceCheckpointDao(): BalanceCheckpointDao
     abstract fun categoryDao(): CategoryDao
     abstract fun merchantDao(): MerchantDao
     abstract fun merchantCategoryDao(): MerchantCategoryDao
@@ -93,6 +97,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                 ).build().also { instance = it }
             }
 

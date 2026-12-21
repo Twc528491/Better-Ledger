@@ -28,6 +28,10 @@ object TimeUtils {
     fun dayStartMs(epochMs: Long): Long =
         localDateOf(epochMs).atStartOfDay(zone).toInstant().toEpochMilli()
 
+    /** [epochMs] 次日 0 点毫秒（当天结束边界，不含）。 */
+    fun nextDayStartMs(epochMs: Long): Long =
+        localDateOf(epochMs).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
     fun localDateOf(epochMs: Long): LocalDate =
         Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
 

@@ -6,7 +6,10 @@ import androidx.room.Query
 /** 账本删除前的数据量统计。 */
 data class LedgerPurgeCounts(
     val transactions: Int,
-    /** 账户全局共享、不随账本删除；这是余额会因删除该账本账单而变化的账户数（仅计正常账单）。 */
+    /**
+     * 账户全局共享、不随账本删除；这是余额会因删除该账本账单而变化的账户数。
+     * 只计正常账单，且不计早于（或等于）账户校准时刻的账单：它们消失不影响当前余额。
+     */
     val affectedAccounts: Int,
     val categories: Int,
     val merchants: Int,
@@ -116,6 +119,9 @@ interface PurgeDao {
     @Query("DELETE FROM `transaction` WHERE accountId = :accountId OR targetAccountId = :accountId")
     suspend fun deleteTransactionsForAccount(accountId: String)
 
+    @Query("DELETE FROM balance_checkpoint WHERE accountId = :accountId")
+    suspend fun deleteCheckpointsForAccount(accountId: String)
+
     @Query("DELETE FROM channel_account_mapping WHERE accountId = :accountId")
     suspend fun deleteChannelMappingsForAccount(accountId: String)
 
@@ -127,10 +133,11 @@ interface PurgeDao {
     @Query(
         "SELECT " +
             "(SELECT COUNT(*) FROM `transaction` WHERE ledgerId = :ledgerId) AS transactions, " +
-            "(SELECT COUNT(*) FROM account WHERE id IN (" +
-            "SELECT accountId FROM `transaction` WHERE ledgerId = :ledgerId AND isDeleted = 0 " +
-            "UNION SELECT targetAccountId FROM `transaction` " +
-            "WHERE ledgerId = :ledgerId AND isDeleted = 0 AND targetAccountId IS NOT NULL)) AS affectedAccounts, " +
+            "(SELECT COUNT(*) FROM account a WHERE EXISTS (" +
+            "SELECT 1 FROM `transaction` t WHERE t.ledgerId = :ledgerId AND t.isDeleted = 0 " +
+            "AND (t.accountId = a.id OR t.targetAccountId = a.id) " +
+            "AND NOT EXISTS (SELECT 1 FROM balance_checkpoint k " +
+            "WHERE k.accountId = a.id AND k.time >= t.transactionTime))) AS affectedAccounts, " +
             "(SELECT COUNT(*) FROM category WHERE ledgerId = :ledgerId) AS categories, " +
             "(SELECT COUNT(*) FROM merchant WHERE ledgerId = :ledgerId) AS merchants, " +
             "(SELECT COUNT(*) FROM tag WHERE ledgerId = :ledgerId) AS tags, " +

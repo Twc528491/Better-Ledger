@@ -62,7 +62,7 @@ class DataLayerTest {
             .build()
         settings = SettingsRepository(context)
         ledgerRepo = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
-        accountRepo = AccountRepository(db.accountDao(), db.transactionDao())
+        accountRepo = AccountRepository(db)
         categoryRepo = CategoryRepository(db)
         txRepo = TransactionRepository(db)
         budgetRepo = BudgetRepository(db, categoryRepo)
