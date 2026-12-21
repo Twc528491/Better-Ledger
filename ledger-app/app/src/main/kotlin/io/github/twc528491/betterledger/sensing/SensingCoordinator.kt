@@ -82,7 +82,7 @@ sealed interface FormalSignalOutcome {
 }
 
 /**
- * 通知快捷操作（「直接按预测记账」）执行结果。
+ * 通知快捷操作（“记为 …”）执行结果。
  */
 sealed interface QuickConfirmResult {
     data class Confirmed(val transactionId: String) : QuickConfirmResult
@@ -118,7 +118,7 @@ private data class SeenNotificationSignature(
  *   [PaymentNotificationListenerService]；
  * - 正式模式下执行 `PaymentParser → PaymentEventMatcher → pending_payment → CategoryPredictor → PaymentNotificationPresenter`
  *   闭环（零原始通知文本落盘、零包含原始通知的 Log）；
- * - 统一承载通知快捷操作（「直接按预测记账」/「忽略」）与记账后记忆回写（`merchant_alias`、`channel_account_mapping`）；
+ * - 统一承载通知快捷操作（“记为 …”/「忽略」）与记账后记忆回写（`merchant_alias`、`channel_account_mapping`）；
  * - 封装通知使用权、通知发送权、电池优化状态检测与系统设置页跳转 Intent。
  */
 class SensingCoordinator(
@@ -408,18 +408,34 @@ class SensingCoordinator(
      * 才用最新数据（含合并后的分类）弹出横幅；弹出后再复查一次，缩小与并发确认之间的空窗。
      */
     private suspend fun postBannerIfStillPending(paymentId: String) {
-        val latest = pendingPaymentRepository.getById(paymentId) ?: return
-        if (latest.status != PendingPaymentStatus.PENDING) return
-        val categoryName = resolveCategoryDisplayName(latest.ledgerId, latest.predictedCategoryId)
-        if (!paymentNotificationPresenter.showPendingPayment(latest, categoryName)) return
+        val validation = pendingPaymentRepository.validateForReview(paymentId, settings.lastUsedAccountId.first())
+            ?: return
+        if (validation.payment.status != PendingPaymentStatus.PENDING) return
+        if (!showNotification(validation.payment, PaymentNotificationKind.of(validation))) return
         val after = pendingPaymentRepository.getById(paymentId)
         if (after == null || after.status != PendingPaymentStatus.PENDING) {
             paymentNotificationPresenter.cancel(paymentId)
         }
     }
 
+    private suspend fun showNotification(
+        payment: PendingPayment,
+        kind: PaymentNotificationKind,
+        alertAgain: Boolean = true,
+    ): Boolean {
+        val categories = if (payment.predictedCategoryId == null) emptyList()
+            else categoryRepository.getByLedger(payment.ledgerId)
+        return paymentNotificationPresenter.show(
+            payment = payment,
+            kind = kind,
+            category = categories.firstOrNull { it.id == payment.predictedCategoryId },
+            categoryLabel = CategorySelection.label(categories, payment.predictedCategoryId),
+            alertAgain = alertAgain,
+        )
+    }
+
     /**
-     * 为指定支付事件执行「一级分类优先、高置信度二级落定」预测，供实时感应与小窗切换账本复用。
+     * 为指定支付事件预测账户与分类（证据充分时直接到二级），供实时感应与小窗切换账本复用。
      */
     suspend fun predictForEvent(
         event: ParsedPaymentEvent,
@@ -509,7 +525,7 @@ class SensingCoordinator(
     }
 
     /**
-     * 通知快捷动作「直接按预测记账」：
+     * 通知快捷动作“记为 …”：
      * - 严格先通过 [PendingPaymentRepository.validateForReview] 校验 `canAutoConfirm`；
      * - 任何需人工确认场景（早于账户起始时间、缺必填分类/转入账户、`SUSPECTED_DUPLICATE`、`CROSS_SOURCE_MERGED`、
      *   `REFUND`、失效/归档关联）绝不擅改账户起始时间或丢单，一律保持 `PENDING` 并更新通知引导打开小窗；
@@ -525,16 +541,14 @@ class SensingCoordinator(
             }
 
             val payment = validation.payment
-            val categoryName = resolveCategoryDisplayName(payment.ledgerId, payment.predictedCategoryId)
-
             if (!validation.canAutoConfirm) {
-                paymentNotificationPresenter.showNeedsManualReview(payment, categoryName)
+                showNotification(payment, PaymentNotificationKind.of(validation), alertAgain = false)
                 return@withLock QuickConfirmResult.RequiresManualReview
             }
 
             val accountId = payment.predictedAccountId
             if (accountId.isNullOrBlank()) {
-                paymentNotificationPresenter.showNeedsManualReview(payment, categoryName)
+                showNotification(payment, PaymentNotificationKind.REVIEW, alertAgain = false)
                 return@withLock QuickConfirmResult.RequiresManualReview
             }
 
@@ -590,7 +604,7 @@ class SensingCoordinator(
                     QuickConfirmResult.Confirmed(savedTx.id)
                 },
                 onFailure = {
-                    paymentNotificationPresenter.showNeedsManualReview(payment, categoryName)
+                    showNotification(payment, PaymentNotificationKind.REVIEW, alertAgain = false)
                     QuickConfirmResult.RequiresManualReview
                 },
             )
@@ -681,12 +695,6 @@ class SensingCoordinator(
     private fun cancelBanner(paymentId: String) {
         bannerScheduler.cancel(paymentId)
         paymentNotificationPresenter.cancel(paymentId)
-    }
-
-    private suspend fun resolveCategoryDisplayName(ledgerId: String, categoryId: String?): String? {
-        if (ledgerId.isBlank() || categoryId.isNullOrBlank()) return null
-        val categories = categoryRepository.getByLedger(ledgerId)
-        return CategorySelection.label(categories, categoryId)
     }
 
     private fun pruneInMemoryState(nowMs: Long) {

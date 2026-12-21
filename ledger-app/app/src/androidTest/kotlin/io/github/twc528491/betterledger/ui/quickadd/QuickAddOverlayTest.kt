@@ -5,7 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -21,6 +24,8 @@ import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
 import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.domain.calc.SameDayCalibration
+import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.domain.sensing.ParsedPaymentEvent
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
 import org.junit.Assert.assertEquals
@@ -64,7 +69,9 @@ class QuickAddOverlayTest {
         categoryId = "c-food",
         selectedRootId = "c-food",
         secondaryQuickPicks = listOf(coffee),
-        frequentCategories = listOf(food, transit, shopping),
+        candidateCategories = listOf(food, transit, shopping),
+        isCategoryPredicted = true,
+        predictionReason = PredictionReason.TIME_AMOUNT_HISTORY,
         accounts = listOf(account),
         expenseCategories = listOf(food, coffee, transit, shopping),
         time = 1_700_000_000_000L,
@@ -82,9 +89,15 @@ class QuickAddOverlayTest {
         override fun setTargetAccountId(id: String?) = Unit
         override fun selectPrimaryCategory(rootId: String) {
             primaryPicks += rootId
-            onState { it.copy(categoryId = rootId, selectedRootId = rootId, secondaryQuickPicks = emptyList()) }
+            onState {
+                it.copy(
+                    categoryId = rootId, selectedRootId = rootId, secondaryQuickPicks = emptyList(),
+                    isCategoryPredicted = false,
+                )
+            }
         }
-        override fun selectSecondaryCategory(categoryId: String) = Unit
+        val secondaryPicks = mutableListOf<String>()
+        override fun selectSecondaryCategory(categoryId: String) { secondaryPicks += categoryId }
         override fun setMerchantText(text: String) = Unit
         override fun clearMerchant() = Unit
         override fun pickExistingMerchant(merchantId: String) = Unit
@@ -93,6 +106,8 @@ class QuickAddOverlayTest {
         override fun addTag(name: String, onDone: (Result<Unit>) -> Unit) = Unit
         override fun setNote(note: String) = Unit
         override fun setTime(ms: Long) = Unit
+        val beforeCalibration = mutableListOf<Boolean>()
+        override fun setBeforeCalibration(before: Boolean) { beforeCalibration += before }
         override fun confirmMoveAccountStart() = Unit
         override fun dismissMoveAccountStart() = Unit
         override fun dismissPayment() { dismisses++ }
@@ -101,9 +116,9 @@ class QuickAddOverlayTest {
 
     private lateinit var actions: FakeActions
 
-    private fun show(startExpanded: Boolean = false) {
+    private fun show(startExpanded: Boolean = false, initial: QuickAddUiState = baseState()) {
         composeRule.setContent {
-            var state by androidx.compose.runtime.remember { mutableStateOf(baseState()) }
+            var state by androidx.compose.runtime.remember { mutableStateOf(initial) }
             actions = androidx.compose.runtime.remember { FakeActions { update -> state = update(state) } }
             LedgerTheme(mode = ThemeMode.LIGHT) {
                 QuickAddOverlay(state = state, actions = actions, onFinish = {}, startExpanded = startExpanded)
@@ -167,6 +182,60 @@ class QuickAddOverlayTest {
         assertEquals(listOf("c-transit"), actions.primaryPicks)
         // 改选「交通」后，分类标题变为「交通」，「餐饮」的二级候选消失。
         composeRule.onNodeWithText("咖啡").assertDoesNotExist()
+    }
+
+    @Test
+    fun prediction_isWrittenOut_untilTheUserPicksAnother() {
+        show()
+        val predicted = context.getString(R.string.prediction_category, "餐饮")
+        val reason = context.getString(R.string.prediction_reason_amount_time)
+        composeRule.onNodeWithText(predicted).assertIsDisplayed()
+        composeRule.onNodeWithText(reason).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(QuickAddTestTags.quickPick("c-transit")).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(predicted).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.prediction_category, "交通")).assertDoesNotExist()
+        composeRule.onNodeWithText(reason).assertDoesNotExist()
+    }
+
+    @Test
+    fun childCandidate_isShownByLeafName_andPicksTheChild() {
+        show(initial = baseState().copy(candidateCategories = listOf(food, coffee, transit)))
+        // 第一行已有「咖啡」，下一行不再重复
+        composeRule.onAllNodesWithText("咖啡").assertCountEquals(1)
+        composeRule.onNodeWithTag(QuickAddTestTags.quickPick("c-coffee")).performClick()
+        assertEquals(listOf("c-coffee"), actions.secondaryPicks)
+        assertEquals(emptyList<String>(), actions.primaryPicks)
+    }
+
+    @Test
+    fun noPrediction_saysSo() {
+        show(
+            initial = baseState().copy(
+                categoryId = null, selectedRootId = null, secondaryQuickPicks = emptyList(),
+                isCategoryPredicted = false, predictionReason = PredictionReason.UNRESOLVED,
+            ),
+        )
+        composeRule.onNodeWithText(context.getString(R.string.prediction_none)).assertIsDisplayed()
+    }
+
+    @Test
+    fun beforeCalibrationSwitch_onlyAppearsOnACalibrationDay() {
+        val title = context.getString(R.string.add_before_calibration)
+        show(
+            startExpanded = true,
+            initial = baseState().copy(sameDayCalibration = SameDayCalibration(checkpoints = listOf(1_700_000_100_000L))),
+        )
+        composeRule.onNodeWithText(title).performScrollTo().performClick()
+        assertEquals(listOf(true), actions.beforeCalibration)
+    }
+
+    @Test
+    fun beforeCalibrationSwitch_isHiddenOtherwise() {
+        show(startExpanded = true)
+        composeRule.onNodeWithText(context.getString(R.string.add_before_calibration)).assertDoesNotExist()
     }
 
     @Test

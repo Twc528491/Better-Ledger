@@ -118,7 +118,11 @@ import io.github.twc528491.betterledger.ui.common.transferContainerColor
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
+import io.github.twc528491.betterledger.domain.prediction.PredictionReason
+import io.github.twc528491.betterledger.ui.transaction.BeforeCalibrationSwitch
+import io.github.twc528491.betterledger.ui.transaction.accountStartsLaterText
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
+import androidx.annotation.StringRes
 import io.github.twc528491.betterledger.ui.transaction.DateWheelSheet
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerOption
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerSheet
@@ -523,22 +527,21 @@ internal fun QuickAddOverlay(
 
     // 补记早于账户初始时间：复用与 AddTransactionScreen 一致的确认弹窗。
     if (state.accountsStartingLater.isNotEmpty()) {
-        val billDate = DateLabels.fullDate(TimeUtils.localDateOf(state.time), locale)
-        val details = state.accountsStartingLater.joinToString("\n") { account ->
-            context.getString(
-                R.string.add_move_start_account,
-                account.name,
-                DateLabels.fullDate(TimeUtils.localDateOf(account.initialBalanceTime), locale),
-                billDate,
-            )
-        }
+        val billDate = DateLabels.fullDate(TimeUtils.localDateOf(state.pendingBillTime), locale)
         AlertDialog(
             onDismissRequest = actions::dismissMoveAccountStart,
             title = { Text(stringResource(R.string.add_move_start_title)) },
             text = {
-                Text(
-                    details + "\n\n" + stringResource(R.string.add_move_start_effect, billDate),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
+                    state.accountsStartingLater.forEach { Text(accountStartsLaterText(it, state.pendingBillTime)) }
+                    Text(
+                        stringResource(
+                            if (state.startMoveKeepsBalance) R.string.add_move_start_effect_calibrated
+                            else R.string.add_move_start_effect,
+                            billDate,
+                        ),
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = actions::confirmMoveAccountStart) {
@@ -587,14 +590,13 @@ private fun QuickAddSheetBody(
     val selectedTagSummary = remember(state.tags, state.selectedTagIds, tagSep) {
         state.tags.filter { it.id in state.selectedTagIds }.joinToString(tagSep) { it.name }
     }
-    // 快选行：预测 / 常用的一级分类；当前选中的一级分类若不在其中（例如从完整分类里选的）补到最前面。
-    val quickPickCategories = remember(state.frequentCategories, state.selectedRootId, roots) {
-        val selectedRoot = roots.firstOrNull { it.id == state.selectedRootId }
-        if (selectedRoot == null || state.frequentCategories.any { it.id == selectedRoot.id }) {
-            state.frequentCategories
-        } else {
-            (listOf(selectedRoot) + state.frequentCategories).take(6)
-        }
+    val firstRow = remember(state.candidateCategories, state.secondaryQuickPicks, state.categoryId, categoriesForType) {
+        QuickAddCategories.firstRow(
+            categoriesForType, state.candidateCategories, state.secondaryQuickPicks, state.categoryId,
+        )
+    }
+    val secondRow = remember(state.candidateCategories, state.secondaryQuickPicks) {
+        QuickAddCategories.secondRow(state.candidateCategories, state.secondaryQuickPicks)
     }
 
     Column(
@@ -723,19 +725,10 @@ private fun QuickAddSheetBody(
                 }
             }
 
-            // 分类：预测分类（已选中）+ 一行常用一级分类快选；选中的一级分类有子分类时同区域内直接给出二级候选。
+            // 分类：预测分类（已选中）+ 一行候选快选；选中的一级分类还有其他子分类时，下一行直接给出。
             if (state.type != TransactionType.TRANSFER) {
                 Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
-                    Text(
-                        text = CategorySelection.label(categoriesForType, state.categoryId)
-                            ?: stringResource(R.string.add_choose_root_category),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (state.categoryId != null) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+                    CategoryHeadline(state, CategorySelection.label(categoriesForType, state.categoryId))
                     if (roots.isEmpty()) {
                         Text(
                             text = stringResource(R.string.add_no_categories),
@@ -747,15 +740,20 @@ private fun QuickAddSheetBody(
                             horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
                             contentPadding = PaddingValues(vertical = 2.dp),
                         ) {
-                            items(quickPickCategories, key = { it.id }) { root ->
-                                PrimaryCategoryChip(
-                                    category = root,
-                                    selected = state.selectedRootId == root.id,
-                                    onClick = { actions.selectPrimaryCategory(root.id) },
-                                    modifier = Modifier.testTag(QuickAddTestTags.quickPick(root.id)),
+                            items(firstRow, key = { it.category.id }) { choice ->
+                                val category = choice.category
+                                CategoryChip(
+                                    category = category,
+                                    label = choice.label,
+                                    selected = state.categoryId == category.id,
+                                    onClick = {
+                                        if (category.parentId == null) actions.selectPrimaryCategory(category.id)
+                                        else actions.selectSecondaryCategory(category.id)
+                                    },
+                                    modifier = Modifier.testTag(QuickAddTestTags.quickPick(category.id)),
                                 )
                             }
-                            if (roots.size > quickPickCategories.size) {
+                            if (categoriesForType.size > firstRow.size) {
                                 item(key = "all_categories") {
                                     AssistChip(
                                         onClick = { onExpandedChange(true) },
@@ -765,20 +763,20 @@ private fun QuickAddSheetBody(
                             }
                         }
                     }
-                    // 横向二级分类候选栏：已锁定一级分类且存在子分类时展示，供一次点选细化。
-                    if (state.selectedRootId != null && state.secondaryQuickPicks.isNotEmpty()) {
+                    val selectedRootId = state.selectedRootId
+                    if (selectedRootId != null && secondRow.isNotEmpty()) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
                             contentPadding = PaddingValues(top = 2.dp),
                         ) {
                             item(key = "direct_root") {
                                 FilterChip(
-                                    selected = state.categoryId == state.selectedRootId,
-                                    onClick = { actions.selectSecondaryCategory(state.selectedRootId) },
+                                    selected = state.categoryId == selectedRootId,
+                                    onClick = { actions.selectPrimaryCategory(selectedRootId) },
                                     label = { Text(stringResource(R.string.add_direct_root)) },
                                 )
                             }
-                            items(state.secondaryQuickPicks, key = { it.id }) { child ->
+                            items(secondRow, key = { it.id }) { child ->
                                 FilterChip(
                                     selected = state.categoryId == child.id,
                                     onClick = { actions.selectSecondaryCategory(child.id) },
@@ -932,7 +930,7 @@ private fun QuickAddSheetBody(
                                 contentPadding = PaddingValues(vertical = 2.dp),
                             ) {
                                 items(roots, key = { it.id }) { root ->
-                                    PrimaryCategoryChip(
+                                    CategoryChip(
                                         category = root,
                                         selected = state.selectedRootId == root.id,
                                         onClick = { actions.selectPrimaryCategory(root.id) },
@@ -950,6 +948,9 @@ private fun QuickAddSheetBody(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = onOpenDatePicker,
                     )
+                    if (state.sameDayCalibration.isVisible) {
+                        BeforeCalibrationSwitch(state.isBeforeCalibration, actions::setBeforeCalibration)
+                    }
 
                     // 商家输入/选择区（严格遵守安全锁盲记规则）
                     if (state.type != TransactionType.TRANSFER) {
@@ -1119,12 +1120,62 @@ private fun FlagBanner(
     }
 }
 
+/** 当前分类：预测出来的写“预测：餐饮 / 午餐”并附依据的类别，用户改选后只写分类名。 */
 @Composable
-private fun PrimaryCategoryChip(
+private fun CategoryHeadline(state: QuickAddUiState, label: String?) {
+    val isUnresolved = label == null && state.predictionReason == PredictionReason.UNRESOLVED
+    val text = when {
+        label != null && state.isCategoryPredicted -> stringResource(R.string.prediction_category, label)
+        label != null -> label
+        isUnresolved -> stringResource(R.string.prediction_none)
+        else -> stringResource(R.string.add_choose_root_category)
+    }
+    Column {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (label != null) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        val reason = state.predictionReason?.takeIf { state.isCategoryPredicted }?.let(::reasonLabel)
+        if (reason != null) {
+            Text(
+                text = stringResource(reason),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 预测依据只写类别，绝不出现具体的历史账单。 */
+@StringRes
+private fun reasonLabel(reason: PredictionReason): Int? = when (reason) {
+    PredictionReason.MERCHANT_HISTORY_SECONDARY_CONFIRMED,
+    PredictionReason.MERCHANT_HISTORY_PRIMARY_ONLY,
+    PredictionReason.MERCHANT_LINK_PRIMARY_ONLY,
+    -> R.string.prediction_reason_merchant
+    PredictionReason.KEYWORD_DICTIONARY_PRIMARY,
+    PredictionReason.KEYWORD_DICTIONARY_SECONDARY,
+    -> R.string.prediction_reason_keyword
+    PredictionReason.TIME_AMOUNT_HISTORY -> R.string.prediction_reason_amount_time
+    PredictionReason.TIME_HISTORY -> R.string.prediction_reason_time
+    PredictionReason.AMOUNT_HISTORY -> R.string.prediction_reason_amount
+    PredictionReason.RECENT_FREQUENT -> R.string.prediction_reason_recent
+    PredictionReason.REFUND_CATEGORY_FALLBACK -> R.string.prediction_reason_refund
+    PredictionReason.TRANSFER_NO_CATEGORY, PredictionReason.UNRESOLVED -> null
+}
+
+@Composable
+private fun CategoryChip(
     category: Category,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    label: String = category.name,
 ) {
     Surface(
         onClick = onClick,
@@ -1146,7 +1197,7 @@ private fun PrimaryCategoryChip(
                 sizeDp = 24,
             )
             Text(
-                text = category.name,
+                text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer

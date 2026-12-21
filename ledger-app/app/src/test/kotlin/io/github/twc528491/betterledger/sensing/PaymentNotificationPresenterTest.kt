@@ -1,6 +1,10 @@
 package io.github.twc528491.betterledger.sensing
 
+import io.github.twc528491.betterledger.data.repository.PendingPaymentValidation
+import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.model.PendingPaymentFlags
+import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
+import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.sensing.CrossSourceMergeSuggestion
 import io.github.twc528491.betterledger.domain.sensing.PaymentEventFlag
 import io.github.twc528491.betterledger.domain.sensing.PaymentMatchAction
@@ -40,44 +44,80 @@ class PaymentNotificationPresenterTest {
             formattedAmount = "¥38.50",
             flagPrefix = "疑似重复",
             merchantDisplay = "星巴克",
-            categoryName = "餐饮 / 咖啡",
+            predictionText = "预测：餐饮 / 咖啡",
             channelLabel = "微信支付",
-            needsManualReview = false,
-            needsManualReviewHint = "需人工核对，请点开记账小窗确认",
-            tapHint = "点击打开记账小窗",
+            reviewHint = "需人工核对",
         )
 
         // 锁屏脱敏版本严禁出现金额、商户名或分类名
         assertEquals("Better Ledger", copy.publicTitle)
         assertEquals("检测到一笔新账单，解锁后查看", copy.publicText)
-        assertFalse(copy.publicText.contains("38.50"))
-        assertFalse(copy.publicText.contains("星巴克"))
-        assertFalse(copy.publicText.contains("咖啡"))
+        listOf("38.50", "星巴克", "咖啡").forEach { assertFalse(copy.publicText.contains(it)) }
 
-        // 解锁后展示完整预测摘要
+        // 解锁后展示完整预测摘要；需要核对时附说明
         assertEquals("疑似重复 · 支出 ¥38.50", copy.privateTitle)
-        assertTrue(copy.privateText.contains("星巴克"))
-        assertTrue(copy.privateText.contains("餐饮 / 咖啡"))
-        assertTrue(copy.privateText.contains("点击打开记账小窗"))
+        assertEquals("星巴克 · 预测：餐饮 / 咖啡 · 需人工核对", copy.privateText)
+    }
 
-        // 降级需人工核对模式应引导点开小窗
-        val reviewCopy = PaymentNotificationPresenter.composeNotificationCopy(
-            publicTitle = "Better Ledger",
-            publicText = "检测到一笔新账单，解锁后查看",
-            typeText = "支出",
-            formattedAmount = "¥52.00",
-            flagPrefix = null,
-            merchantDisplay = "盒马鲜生",
-            categoryName = null,
-            channelLabel = "云闪付",
-            needsManualReview = true,
-            needsManualReviewHint = "需人工核对，请点开记账小窗确认",
-            tapHint = "点击打开记账小窗",
+    private fun bodyOf(merchant: String?, prediction: String?) = PaymentNotificationPresenter.composeNotificationCopy(
+        publicTitle = "Better Ledger", publicText = "检测到一笔新账单，解锁后查看", typeText = "支出",
+        formattedAmount = "¥22.00", flagPrefix = null, merchantDisplay = merchant, predictionText = prediction,
+        channelLabel = "微信支付", reviewHint = null,
+    ).privateText
+
+    @Test
+    fun `正文写明预测，没有商户和分类时用来源兜底`() {
+        assertEquals("预测：餐饮 / 午餐", bodyOf(null, "预测：餐饮 / 午餐"))
+        assertEquals("未能预测分类", bodyOf(null, "未能预测分类"))
+        assertEquals("某某面馆 · 未能预测分类", bodyOf("某某面馆", "未能预测分类"))
+        assertEquals("微信支付", bodyOf(null, null))
+    }
+
+    private val payment = PendingPayment(
+        id = "p", ledgerId = "l", channelKey = "wechat_pay", rawMerchant = null,
+        predictedType = TransactionType.EXPENSE, amount = 2_200L, currency = "CNY", predictedAccountId = "a",
+        predictedTargetAccountId = null, predictedCategoryId = "c", predictedMerchantId = null, confidenceLevel = "LOW",
+        flags = emptySet(), dedupFingerprint = "f", mergedSourceSummary = null, status = PendingPaymentStatus.PENDING,
+        occurredAt = 1L, createdAt = 1L, updatedAt = 1L,
+    )
+
+    private fun kindOf(
+        payment: PendingPayment,
+        categoryCleared: Boolean = false,
+        early: Boolean = false,
+        accountFallback: Boolean = false,
+    ) = PaymentNotificationKind.of(
+        PendingPaymentValidation(
+            payment = payment, ledgerAvailable = true, ledgerFallbackApplied = false, currencyMatchesLedger = true,
+            accountFallbackApplied = accountFallback, targetAccountCleared = false, categoryCleared = categoryCleared,
+            merchantCleared = false, requiresEarlyTimeConfirmation = early,
+        ),
+    )
+
+    @Test
+    fun `按钮种类：齐全可直接记账，只差分类去选分类，其余要核对`() {
+        assertEquals(PaymentNotificationKind.CONFIRM, kindOf(payment))
+        assertEquals(PaymentNotificationKind.CHOOSE_CATEGORY, kindOf(payment.copy(predictedCategoryId = null)))
+        assertEquals(
+            PaymentNotificationKind.CHOOSE_CATEGORY,
+            kindOf(payment.copy(predictedCategoryId = null), categoryCleared = true),
         )
-        assertEquals("支出 ¥52.00", reviewCopy.privateTitle)
-        assertTrue(reviewCopy.privateText.contains("需人工核对"))
-        assertFalse(reviewCopy.publicText.contains("52.00"))
-        assertFalse(reviewCopy.publicText.contains("盒马"))
+        assertEquals(PaymentNotificationKind.REVIEW, kindOf(payment, early = true))
+        assertEquals(PaymentNotificationKind.REVIEW, kindOf(payment, accountFallback = true))
+        listOf(
+            PendingPaymentFlags.SUSPECTED_DUPLICATE, PendingPaymentFlags.CROSS_SOURCE_MERGED, PendingPaymentFlags.REFUND,
+        ).forEach { flag ->
+            assertEquals(PaymentNotificationKind.REVIEW, kindOf(payment.copy(flags = setOf(flag))))
+            // 缺分类但同时有需要核对的标记时，仍以核对为准
+            assertEquals(
+                PaymentNotificationKind.REVIEW,
+                kindOf(payment.copy(flags = setOf(flag), predictedCategoryId = null)),
+            )
+        }
+
+        val transfer = payment.copy(predictedType = TransactionType.TRANSFER, predictedCategoryId = null)
+        assertEquals(PaymentNotificationKind.REVIEW, kindOf(transfer))
+        assertEquals(PaymentNotificationKind.CONFIRM, kindOf(transfer.copy(predictedTargetAccountId = "b")))
     }
 
     @Test

@@ -436,6 +436,4 @@
     <string name="home_auto_off_banner_title">已授予通知使用权，但实时记账还没开启</string>
     <string name="home_auto_off_banner_subtitle">点此打开，付款通知才会被识别</string>
     <string name="home_auto_off_banner_dismiss">不再提示</string>
-    <string name="notif_payment_action_quick_confirm">直接按预测记账</string>
-    <string name="notif_payment_tap_to_edit">点击打开记账小窗</string>
 </resources>

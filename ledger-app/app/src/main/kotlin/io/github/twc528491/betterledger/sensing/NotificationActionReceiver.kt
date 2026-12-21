@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 支付感应通知快捷动作接收器（「直接按预测记账」与「忽略」）。
+ * 支付感应通知快捷动作接收器（“记为 …”与「忽略」）。
  *
  * 合规与安全红线：
  * 1. 所有快捷 Action 在 [PaymentNotificationPresenter] 侧均配置 `setAuthenticationRequired(true)`（Android 12+）；

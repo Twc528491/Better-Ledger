@@ -66,11 +66,10 @@ data class PendingPaymentValidation(
     val requiresEarlyTimeConfirmation: Boolean,
 ) {
     /**
-     * 是否满足后台快捷确认（「直接按预测记账」）的最低数据完整条件：
-     * 账本与币种有效、无失效/归档回退或置空、无疑似重复/跨源合并/退款标记、
-     * 无需提前账户起始时间确认、且账户与必填分类/转入账户齐全。
+     * 除分类（或转入账户）外，记录本身是否可以直接入账：账本与币种有效、无失效 / 归档回退或置空、
+     * 无疑似重复 / 跨源合并 / 退款标记、无需提前账户起始时间、账户齐全。
      */
-    val canAutoConfirm: Boolean
+    private val isOtherwiseReady: Boolean
         get() = payment.status == PendingPaymentStatus.PENDING &&
             payment.amount > 0L &&
             ledgerAvailable &&
@@ -78,20 +77,26 @@ data class PendingPaymentValidation(
             currencyMatchesLedger &&
             !accountFallbackApplied &&
             !targetAccountCleared &&
-            !categoryCleared &&
             !merchantCleared &&
             !requiresEarlyTimeConfirmation &&
             !payment.isSuspectedDuplicate &&
             !payment.isCrossSourceMerged &&
             !payment.isRefund &&
-            payment.predictedAccountId != null &&
-            when (payment.predictedType) {
-                TransactionType.TRANSFER ->
-                    payment.predictedTargetAccountId != null &&
-                        payment.predictedTargetAccountId != payment.predictedAccountId
-                TransactionType.EXPENSE, TransactionType.INCOME ->
-                    payment.predictedCategoryId != null
-            }
+            payment.predictedAccountId != null
+
+    /** 是否满足后台快捷确认（通知上的“记为 …”）的条件。 */
+    val canAutoConfirm: Boolean
+        get() = isOtherwiseReady && !categoryCleared && when (payment.predictedType) {
+            TransactionType.TRANSFER ->
+                payment.predictedTargetAccountId != null &&
+                    payment.predictedTargetAccountId != payment.predictedAccountId
+            TransactionType.EXPENSE, TransactionType.INCOME -> payment.predictedCategoryId != null
+        }
+
+    /** 只差一个分类：没猜出来，或猜到的分类已失效。 */
+    val lacksOnlyCategory: Boolean
+        get() = isOtherwiseReady && payment.predictedType != TransactionType.TRANSFER &&
+            payment.predictedCategoryId == null
 }
 
 /**

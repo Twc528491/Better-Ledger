@@ -358,27 +358,26 @@ private val CategoryHues = floatArrayOf(4f, 22f, 38f, 88f, 142f, 168f, 190f, 208
 private fun categoryHue(visualKey: String): Float =
     CategoryHues[Math.floorMod(visualKey.hashCode(), CategoryHues.size)]
 
-/** 分类圆标底色：同色相的浅色调（深色模式为低亮度色调）。 */
-@Composable
-fun categoryColor(visualKey: String): Color {
+/**
+ * 分类的底色与图标色：底色为同色相的浅色调（深色下为低亮度色调），图标更高饱和以保证识别度。
+ * 通知图标没有 Compose 主题可用，因此深浅色由调用方给出。
+ */
+internal fun categoryTones(visualKey: String, dark: Boolean): Pair<Color, Color> {
     val hue = categoryHue(visualKey)
-    return if (LocalLedgerDarkTheme.current) {
-        Color.hsv(hue, 0.34f, 0.30f)
+    return if (dark) {
+        Color.hsv(hue, 0.34f, 0.30f) to Color.hsv(hue, 0.40f, 0.95f)
     } else {
-        Color.hsv(hue, 0.12f, 0.97f)
+        Color.hsv(hue, 0.12f, 0.97f) to Color.hsv(hue, 0.70f, 0.60f)
     }
 }
 
-/** 分类圆标图标色：与底色同色相、更高饱和，保证识别度。 */
+/** 分类圆标底色。 */
 @Composable
-fun categoryIconColor(visualKey: String): Color {
-    val hue = categoryHue(visualKey)
-    return if (LocalLedgerDarkTheme.current) {
-        Color.hsv(hue, 0.40f, 0.95f)
-    } else {
-        Color.hsv(hue, 0.70f, 0.60f)
-    }
-}
+fun categoryColor(visualKey: String): Color = categoryTones(visualKey, LocalLedgerDarkTheme.current).first
+
+/** 分类圆标图标色。 */
+@Composable
+fun categoryIconColor(visualKey: String): Color = categoryTones(visualKey, LocalLedgerDarkTheme.current).second
 
 /** 分类列表的低强度底色；颜色与分类圆标同色相，便于快速扫读。 */
 @Composable

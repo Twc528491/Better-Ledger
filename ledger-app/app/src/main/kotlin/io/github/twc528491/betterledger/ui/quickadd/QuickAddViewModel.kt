@@ -7,6 +7,7 @@ import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.repository.PendingPaymentValidation
 import io.github.twc528491.betterledger.data.repository.TransactionDraft
 import io.github.twc528491.betterledger.domain.calc.AccountRules
+import io.github.twc528491.betterledger.domain.calc.SameDayCalibration
 import io.github.twc528491.betterledger.domain.calc.TransactionRules
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.Category
@@ -74,8 +75,11 @@ data class QuickAddUiState(
     val categoryId: String? = null,
     val selectedRootId: String? = null,
     val secondaryQuickPicks: List<Category> = emptyList(),
-    /** 小窗「常用分类」快选行：当前类型下近期最常用的一级分类（预测命中的排最前）。 */
-    val frequentCategories: List<Category> = emptyList(),
+    /** 快选行的候选分类（一级或二级，最多 5 个，预测命中的排最前）。 */
+    val candidateCategories: List<Category> = emptyList(),
+    /** 当前分类是预测出来的；用户改选任何分类后为 false，界面不再写“预测”。 */
+    val isCategoryPredicted: Boolean = false,
+    /** 预测依据的类别；与当前分类对不上时为空。 */
     val predictionReason: PredictionReason? = null,
     /** 仅在 blindMode == false 时可指向已有商家 ID。 */
     val merchantId: String? = null,
@@ -94,10 +98,22 @@ data class QuickAddUiState(
     val merchantOptions: List<Merchant> = emptyList(),
     val tags: List<Tag> = emptyList(),
     val accountsStartingLater: List<Account> = emptyList(),
+    /** 等待上述确认的账单时间，以及确认后这些账户的当前余额是否不变（之后校准过）。 */
+    val pendingBillTime: Long = 0L,
+    val startMoveKeepsBalance: Boolean = false,
+    val sameDayCalibration: SameDayCalibration = SameDayCalibration(),
     val isSaving: Boolean = false,
     val finished: Boolean = false,
     val error: UiText? = null,
-)
+) {
+    val involvedAccountIds: List<String>
+        get() = listOfNotNull(accountId, targetAccountId.takeIf { type == TransactionType.TRANSFER })
+
+    /** 没改过日期时，账单时间就是真实的付款时刻，可以直接判断在校准之前还是之后。 */
+    val isTimeKnown: Boolean get() = payment?.occurredAt == time
+
+    val isBeforeCalibration: Boolean get() = sameDayCalibration.isBefore(time, isTimeKnown)
+}
 
 /**
  * 小窗界面需要的全部操作（由 [QuickAddViewModel] 实现）。界面只依赖该接口，便于用假实现做 Compose 界面测试。
@@ -118,6 +134,7 @@ interface QuickAddActions {
     fun addTag(name: String, onDone: (Result<Unit>) -> Unit)
     fun setNote(note: String)
     fun setTime(ms: Long)
+    fun setBeforeCalibration(before: Boolean)
     fun confirmMoveAccountStart()
     fun dismissMoveAccountStart()
     fun dismissPayment()
@@ -197,6 +214,7 @@ class QuickAddViewModel(
                 )
                 if (generation != loadGeneration) return@launch
                 _uiState.value = loaded
+                refreshSameDayCalibration()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -236,6 +254,7 @@ class QuickAddViewModel(
                 )
                 if (generation != loadGeneration) return@launch
                 _uiState.value = loaded
+                refreshSameDayCalibration()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -357,8 +376,12 @@ class QuickAddViewModel(
             categoryId = resolvedCategoryId,
             selectedRootId = selectedRootId,
             secondaryQuickPicks = secondaryPicks,
-            frequentCategories = buildFrequentCategories(activeCatsForType, prediction.candidateCategoryIds),
-            predictionReason = prediction.reason,
+            candidateCategories = QuickAddCategories.candidates(activeCatsForType, prediction.candidateCategoryIds),
+            isCategoryPredicted = resolvedCategoryId != null,
+            // 预选来自通知当时的预测；之后又记了别的账，重新预测的结果可能已不同，此时不写依据。
+            predictionReason = prediction.reason.takeIf {
+                resolvedCategoryId == null || resolvedCategoryId == prediction.resolvedCategoryId
+            },
             merchantId = candidateMerchantId,
             merchantText = initialMerchantText,
             selectedTagIds = emptySet(),
@@ -381,7 +404,7 @@ class QuickAddViewModel(
             categoryId = null,
             selectedRootId = null,
             secondaryQuickPicks = emptyList(),
-            frequentCategories = buildFrequentCategories(
+            candidateCategories = QuickAddCategories.candidates(
                 when (type) {
                     TransactionType.EXPENSE -> s.expenseCategories
                     TransactionType.INCOME -> s.incomeCategories
@@ -389,12 +412,37 @@ class QuickAddViewModel(
                 },
                 emptyList(),
             ),
+            isCategoryPredicted = false,
+            predictionReason = null,
             targetAccountId = null,
             merchantId = if (type == TransactionType.TRANSFER) null else s.merchantId,
             merchantText = if (type == TransactionType.TRANSFER) "" else s.merchantText,
             merchantOptions = emptyList(),
             error = null,
         )
+        refreshSameDayCalibration()
+    }
+
+    /** 账户、日期或类型变化后重新查当天的校准；用户之前拨动的开关不再适用。 */
+    private fun refreshSameDayCalibration() {
+        val s = _uiState.value
+        val ids = s.involvedAccountIds
+        _uiState.value = s.copy(sameDayCalibration = s.sameDayCalibration.copy(choice = null))
+        viewModelScope.launch {
+            val times = runCatching { container.balanceCheckpointRepository.checkpointTimesOnDay(ids, s.time) }
+                .getOrDefault(emptyList())
+            val current = _uiState.value
+            if (current.time == s.time && current.involvedAccountIds == ids) {
+                _uiState.value = current.copy(
+                    sameDayCalibration = current.sameDayCalibration.copy(checkpoints = times),
+                )
+            }
+        }
+    }
+
+    override fun setBeforeCalibration(before: Boolean) {
+        val s = _uiState.value
+        _uiState.value = s.copy(sameDayCalibration = s.sameDayCalibration.copy(choice = before), error = null)
     }
 
     override fun setAmountText(raw: String) {
@@ -409,10 +457,12 @@ class QuickAddViewModel(
         val s = _uiState.value
         val nextTarget = if (s.targetAccountId == id) null else s.targetAccountId
         _uiState.value = s.copy(accountId = id, targetAccountId = nextTarget, error = null)
+        refreshSameDayCalibration()
     }
 
     override fun setTargetAccountId(id: String?) {
         _uiState.value = _uiState.value.copy(targetAccountId = id, error = null)
+        refreshSameDayCalibration()
     }
 
     override fun selectPrimaryCategory(rootId: String) {
@@ -423,6 +473,7 @@ class QuickAddViewModel(
             selectedRootId = rootId,
             categoryId = rootId,
             secondaryQuickPicks = picks,
+            isCategoryPredicted = false,
             error = null,
         )
         refreshMerchantOptionsForRoot(rootId)
@@ -432,11 +483,19 @@ class QuickAddViewModel(
         val s = _uiState.value
         val categories = activeCategoriesOf(s)
         val rootId = CategorySelection.selectedRootId(categories, categoryId)
+        val rootChanged = rootId != s.selectedRootId
         _uiState.value = s.copy(
             selectedRootId = rootId,
             categoryId = categoryId,
+            secondaryQuickPicks = if (rootChanged) {
+                buildSecondaryQuickPicks(categories, rootId, predictedSecondaryOrder)
+            } else {
+                s.secondaryQuickPicks
+            },
+            isCategoryPredicted = false,
             error = null,
         )
+        if (rootChanged && rootId != null) refreshMerchantOptionsForRoot(rootId)
     }
 
     override fun setMerchantText(text: String) {
@@ -527,6 +586,7 @@ class QuickAddViewModel(
 
     override fun setTime(ms: Long) {
         _uiState.value = _uiState.value.copy(time = ms, error = null)
+        refreshSameDayCalibration()
     }
 
     override fun confirmMoveAccountStart() {
@@ -607,27 +667,27 @@ class QuickAddViewModel(
                     }
                 }
 
+                // 以保存时的校准记录为准：界面上的可能还没查完。
+                val sameDay = s.sameDayCalibration.copy(
+                    checkpoints = container.balanceCheckpointRepository.checkpointTimesOnDay(s.involvedAccountIds, s.time),
+                )
+                val billTime = sameDay.resolve(s.time, s.isTimeKnown)
+
                 // 若早于账户起始日期且尚未获得用户确认，先弹确认框，不提前建商家。
+                val startingLater = s.accounts.filter {
+                    it.id in s.involvedAccountIds && it.initialBalanceTime > billTime
+                }
                 if (!moveAccountStart) {
-                    val startingLater = s.accounts.filter {
-                        (it.id == accountId || (s.type == TransactionType.TRANSFER && it.id == s.targetAccountId)) &&
-                            it.initialBalanceTime > s.time
-                    }
-                    val toConfirm = AddTransactionViewModel.startingOnLaterDay(startingLater, s.time)
+                    // 用户说这笔在校准之前：即使只是同一天内提前初始时间，也先说明再保存。
+                    val toConfirm = if (sameDay.isVisible && sameDay.choice == true) startingLater
+                        else AddTransactionViewModel.startingOnLaterDay(startingLater, billTime)
                     if (toConfirm.isNotEmpty()) {
-                        _uiState.value = _uiState.value.copy(
-                            isSaving = false,
-                            accountsStartingLater = toConfirm,
-                            error = null,
-                        )
+                        askToMoveAccountStart(toConfirm, billTime)
                         return@launch
                     }
                 }
 
-                val effectiveMoveStart = moveAccountStart || s.accounts.any {
-                    (it.id == accountId || (s.type == TransactionType.TRANSFER && it.id == s.targetAccountId)) &&
-                        it.initialBalanceTime > s.time
-                }
+                val effectiveMoveStart = moveAccountStart || startingLater.isNotEmpty()
 
                 val resolvedMerchantId = if (s.type == TransactionType.TRANSFER) {
                     null
@@ -650,7 +710,7 @@ class QuickAddViewModel(
                     categoryId = if (s.type == TransactionType.TRANSFER) null else s.categoryId,
                     merchantId = resolvedMerchantId,
                     note = s.note,
-                    transactionTime = s.time,
+                    transactionTime = billTime,
                     tagIds = s.selectedTagIds.toList(),
                 )
 
@@ -666,20 +726,19 @@ class QuickAddViewModel(
                     )
                     _uiState.value = _uiState.value.copy(isSaving = false, finished = true, error = null)
                 }.onFailure { e ->
-                    val startingLater = if ((e as? UserFacingException)?.messageRes in START_TIME_ERRORS) {
-                        s.accounts.filter {
-                            (it.id == draft.accountId || it.id == draft.targetAccountId) &&
-                                it.initialBalanceTime > draft.transactionTime
-                        }
+                    val toConfirm = if ((e as? UserFacingException)?.messageRes in START_TIME_ERRORS) {
+                        AddTransactionViewModel.startingOnLaterDay(startingLater, billTime)
                     } else {
                         emptyList()
                     }
-                    val toConfirm = AddTransactionViewModel.startingOnLaterDay(startingLater, draft.transactionTime)
-                    _uiState.value = _uiState.value.copy(
-                        isSaving = false,
-                        accountsStartingLater = toConfirm,
-                        error = if (toConfirm.isEmpty()) e.toUiText(R.string.add_error_save_failed) else null,
-                    )
+                    if (toConfirm.isNotEmpty()) {
+                        askToMoveAccountStart(toConfirm, billTime)
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isSaving = false,
+                            error = e.toUiText(R.string.add_error_save_failed),
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -690,6 +749,17 @@ class QuickAddViewModel(
                 )
             }
         }
+    }
+
+    private suspend fun askToMoveAccountStart(accounts: List<Account>, billTime: Long) {
+        val keepsBalance = container.accountRepository.areCalibratedAfter(accounts.map { it.id }, billTime)
+        _uiState.value = _uiState.value.copy(
+            isSaving = false,
+            accountsStartingLater = accounts,
+            pendingBillTime = billTime,
+            startMoveKeepsBalance = keepsBalance,
+            error = null,
+        )
     }
 
     private fun refreshMerchantOptionsForRoot(rootId: String) {
@@ -713,14 +783,6 @@ class QuickAddViewModel(
         TransactionType.EXPENSE -> state.expenseCategories
         TransactionType.INCOME -> state.incomeCategories
         TransactionType.TRANSFER -> emptyList()
-    }
-
-    /** 按预测给出的顺序取常用一级分类；没有历史时按分类排序取前几个，保证快选行不为空。 */
-    private fun buildFrequentCategories(categories: List<Category>, frequentIds: List<String>): List<Category> {
-        val roots = CategorySelection.roots(categories)
-        val byId = roots.associateBy { it.id }
-        val ordered = frequentIds.mapNotNull { byId[it] }
-        return (ordered.ifEmpty { roots.sortedBy { it.sortOrder } }).take(MAX_FREQUENT_CATEGORIES)
     }
 
     private fun buildSecondaryQuickPicks(
@@ -768,7 +830,6 @@ class QuickAddViewModel(
     }
 
     companion object {
-        private const val MAX_FREQUENT_CATEGORIES = 6
         private val START_TIME_ERRORS = setOf(
             R.string.err_time_before_account_start,
             R.string.err_time_before_target_start,

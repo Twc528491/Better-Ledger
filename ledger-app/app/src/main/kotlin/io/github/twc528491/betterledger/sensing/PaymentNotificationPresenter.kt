@@ -10,12 +10,35 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.data.repository.PendingPaymentValidation
+import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddActivity
 import io.github.twc528491.betterledger.util.LocaleContext
 import io.github.twc528491.betterledger.util.Money
+
+/** 一笔待确认账单的通知可以做什么。 */
+enum class PaymentNotificationKind {
+    /** 信息齐全：按钮直接按预测记账。 */
+    CONFIRM,
+
+    /** 只差分类：按钮打开小窗选择分类。 */
+    CHOOSE_CATEGORY,
+
+    /** 疑似重复、跨源合并、退款、早于账户起始日期等：须在小窗核对。 */
+    REVIEW,
+    ;
+
+    companion object {
+        fun of(validation: PendingPaymentValidation): PaymentNotificationKind = when {
+            validation.canAutoConfirm -> CONFIRM
+            validation.lacksOnlyCategory -> CHOOSE_CATEGORY
+            else -> REVIEW
+        }
+    }
+}
 
 /**
  * 通知展示文案快照（纯数据，便于单测验证锁屏隐私遮罩与脱敏边界）。
@@ -32,7 +55,8 @@ data class PaymentNotificationCopy(
  *
  * 1. 使用高优先级渠道（`IMPORTANCE_HIGH`），设置 `VISIBILITY_PRIVATE` + 脱敏 `publicVersion`：
  *    锁屏界面仅显示「Better Ledger · 检测到一笔新账单，解锁后查看」，绝不泄露金额、商户或分类；
- * 2. 解锁后展示金额、商户（如有）、预测分类，并提供快捷动作：「直接按预测记账」与「忽略」，
+ * 2. 解锁后展示金额、商户（如有）、预测分类与分类图标，按钮写明会记成什么（「记为 餐饮 / 午餐」）；
+ *    猜不出分类或需要核对时按钮改为打开小窗（见 [PaymentNotificationKind]），另有「忽略」，
  *    所有快捷动作均配置 `setAuthenticationRequired(true)`（Android 12+ 强制解锁后才执行）；
  * 3. 点击通知本体直达独立透明小窗 [QuickAddActivity]，绝不拉起 `MainActivity`；
  * 4. 绝不展示账户余额、本月支出或任何历史账单，绝不输出原始通知日志。
@@ -69,41 +93,45 @@ class PaymentNotificationPresenter(context: Context) {
     }
 
     /**
-     * 发送或更新待确认账单通知（含锁屏脱敏 `publicVersion` 与「直接按预测记账」「忽略」动作）。
+     * 发送或更新待确认账单通知。
+     *
+     * @param category 预测的分类（用于大图标），[categoryLabel] 为其“父 / 子”名称；没有预测时为 null。
+     * @param alertAgain 更新已弹出的通知时是否再次提醒；用户自己点了按钮后的更新不再响。
      */
     @SuppressLint("MissingPermission")
-    fun showPendingPayment(
+    fun show(
         payment: PendingPayment,
-        categoryName: String? = null,
+        kind: PaymentNotificationKind,
+        category: Category?,
+        categoryLabel: String?,
+        alertAgain: Boolean = true,
     ): Boolean {
         if (!SensingPermissions.hasPostNotificationsPermission(appContext)) return false
         ensureChannel()
 
         val localized = LocaleContext.of(appContext)
-        val copy = buildCopy(
-            payment = payment,
-            categoryName = categoryName,
-            needsManualReview = false,
-            localizedContext = localized,
-        )
+        val copy = buildCopy(payment, categoryLabel, kind, localized)
         val notificationId = notificationIdFor(payment.id)
-        val publicNotification = buildPublicVersion(copy)
         val contentIntent = buildQuickAddPendingIntent(payment.id, notificationId)
 
-        val quickConfirmAction = NotificationCompat.Action.Builder(
-            0,
-            localized.getString(R.string.notif_payment_action_quick_confirm),
-            buildActionPendingIntent(
-                action = NotificationActionReceiver.ACTION_QUICK_CONFIRM,
-                paymentId = payment.id,
-                requestCode = requestCodeFor(notificationId, REQUEST_OFFSET_CONFIRM),
-            ),
-        )
-            .setAuthenticationRequired(true)
-            .build()
-
-        val dismissAction = NotificationCompat.Action.Builder(
-            0,
+        val primaryAction = when (kind) {
+            PaymentNotificationKind.CONFIRM -> action(
+                localized.getString(
+                    R.string.notif_payment_action_record,
+                    categoryLabel ?: localized.getString(R.string.type_transfer),
+                ),
+                buildActionPendingIntent(
+                    action = NotificationActionReceiver.ACTION_QUICK_CONFIRM,
+                    paymentId = payment.id,
+                    requestCode = requestCodeFor(notificationId, REQUEST_OFFSET_CONFIRM),
+                ),
+            )
+            PaymentNotificationKind.CHOOSE_CATEGORY ->
+                action(localized.getString(R.string.notif_payment_action_choose_category), contentIntent)
+            PaymentNotificationKind.REVIEW ->
+                action(localized.getString(R.string.notif_payment_action_open_quick_add), contentIntent)
+        }
+        val dismissAction = action(
             localized.getString(R.string.notif_payment_action_dismiss),
             buildActionPendingIntent(
                 action = NotificationActionReceiver.ACTION_DISMISS,
@@ -111,23 +139,23 @@ class PaymentNotificationPresenter(context: Context) {
                 requestCode = requestCodeFor(notificationId, REQUEST_OFFSET_DISMISS),
             ),
         )
-            .setAuthenticationRequired(true)
-            .build()
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            // 图标画不出来不影响通知本身。
+            .setLargeIcon(category?.let { runCatching { CategoryIconBitmap.render(appContext, it) }.getOrNull() })
             .setContentTitle(copy.privateTitle)
             .setContentText(copy.privateText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(copy.privateText))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicNotification)
+            .setPublicVersion(buildPublicVersion(copy))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(false)
-            .setOnlyAlertOnce(false)
+            .setOnlyAlertOnce(!alertAgain)
             .setWhen(resolveNotificationWhen(payment.occurredAt))
             .setContentIntent(contentIntent)
-            .addAction(quickConfirmAction)
+            .addAction(primaryAction)
             .addAction(dismissAction)
             .build()
 
@@ -137,71 +165,9 @@ class PaymentNotificationPresenter(context: Context) {
         }.getOrDefault(false)
     }
 
-    /**
-     * 当后台快捷记账触发需人工确认条件（早于账户起始时间、缺分类/转入账户、疑似重复、跨源合并、退款或关联失效）时，
-     * 保留 `PENDING` 状态并更新通知，引导用户点击打开记账小窗完成确认。
-     */
-    @SuppressLint("MissingPermission")
-    fun showNeedsManualReview(
-        payment: PendingPayment,
-        categoryName: String? = null,
-    ): Boolean {
-        if (!SensingPermissions.hasPostNotificationsPermission(appContext)) return false
-        ensureChannel()
-
-        val localized = LocaleContext.of(appContext)
-        val copy = buildCopy(
-            payment = payment,
-            categoryName = categoryName,
-            needsManualReview = true,
-            localizedContext = localized,
-        )
-        val notificationId = notificationIdFor(payment.id)
-        val publicNotification = buildPublicVersion(copy)
-        val contentIntent = buildQuickAddPendingIntent(payment.id, notificationId)
-
-        val openAction = NotificationCompat.Action.Builder(
-            0,
-            localized.getString(R.string.notif_payment_action_open_quick_add),
-            contentIntent,
-        )
-            .setAuthenticationRequired(true)
-            .build()
-
-        val dismissAction = NotificationCompat.Action.Builder(
-            0,
-            localized.getString(R.string.notif_payment_action_dismiss),
-            buildActionPendingIntent(
-                action = NotificationActionReceiver.ACTION_DISMISS,
-                paymentId = payment.id,
-                requestCode = requestCodeFor(notificationId, REQUEST_OFFSET_DISMISS),
-            ),
-        )
-            .setAuthenticationRequired(true)
-            .build()
-
-        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(copy.privateTitle)
-            .setContentText(copy.privateText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(copy.privateText))
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicNotification)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setAutoCancel(false)
-            .setOnlyAlertOnce(true)
-            .setWhen(resolveNotificationWhen(payment.occurredAt))
-            .setContentIntent(contentIntent)
-            .addAction(openAction)
-            .addAction(dismissAction)
-            .build()
-
-        return runCatching {
-            NotificationManagerCompat.from(appContext).notify(notificationId, notification)
-            true
-        }.getOrDefault(false)
-    }
+    /** 所有按钮都要求先解锁（Android 12+）。 */
+    private fun action(title: String, intent: PendingIntent): NotificationCompat.Action =
+        NotificationCompat.Action.Builder(0, title, intent).setAuthenticationRequired(true).build()
 
     /** 撤掉指定待确认记录对应的通知。 */
     fun cancel(paymentId: String) {
@@ -218,40 +184,40 @@ class PaymentNotificationPresenter(context: Context) {
         }
     }
 
-    internal fun buildCopy(
+    private fun buildCopy(
         payment: PendingPayment,
-        categoryName: String?,
-        needsManualReview: Boolean,
-        localizedContext: Context = LocaleContext.of(appContext),
+        categoryLabel: String?,
+        kind: PaymentNotificationKind,
+        localizedContext: Context,
     ): PaymentNotificationCopy {
         val typeText = when (payment.predictedType) {
             TransactionType.EXPENSE -> localizedContext.getString(R.string.type_expense)
             TransactionType.INCOME -> localizedContext.getString(R.string.type_income)
             TransactionType.TRANSFER -> localizedContext.getString(R.string.type_transfer)
         }
-        val formattedAmount = Money.formatWithCurrency(payment.amount, payment.currency)
         val flagPrefix = when {
             payment.isSuspectedDuplicate -> localizedContext.getString(R.string.notif_payment_flag_duplicate)
             payment.isCrossSourceMerged -> localizedContext.getString(R.string.notif_payment_flag_merged)
             payment.isRefund -> localizedContext.getString(R.string.notif_payment_flag_refund)
             else -> null
         }
-        val channelLabel = PaymentChannelLabels.displayName(localizedContext, payment.channelKey)
-        val cleanedMerchant = payment.rawMerchant
-            ?.let { MerchantNameNormalizer.clean(it) ?: it.trim().takeIf(String::isNotEmpty) }
-
+        val predictionText = when {
+            payment.predictedType == TransactionType.TRANSFER -> null
+            categoryLabel == null -> localizedContext.getString(R.string.prediction_none)
+            else -> localizedContext.getString(R.string.prediction_category, categoryLabel)
+        }
         return composeNotificationCopy(
             publicTitle = localizedContext.getString(R.string.notif_payment_public_title),
             publicText = localizedContext.getString(R.string.notif_payment_public_text),
             typeText = typeText,
-            formattedAmount = formattedAmount,
+            formattedAmount = Money.formatWithCurrency(payment.amount, payment.currency),
             flagPrefix = flagPrefix,
-            merchantDisplay = cleanedMerchant,
-            categoryName = categoryName?.trim()?.takeIf { it.isNotEmpty() },
-            channelLabel = channelLabel,
-            needsManualReview = needsManualReview,
-            needsManualReviewHint = localizedContext.getString(R.string.notif_payment_needs_review_text),
-            tapHint = localizedContext.getString(R.string.notif_payment_tap_to_edit),
+            merchantDisplay = payment.rawMerchant
+                ?.let { MerchantNameNormalizer.clean(it) ?: it.trim().takeIf(String::isNotEmpty) },
+            predictionText = predictionText,
+            channelLabel = PaymentChannelLabels.displayName(localizedContext, payment.channelKey),
+            reviewHint = localizedContext.getString(R.string.notif_payment_needs_review_text)
+                .takeIf { kind == PaymentNotificationKind.REVIEW },
         )
     }
 
@@ -334,25 +300,18 @@ class PaymentNotificationPresenter(context: Context) {
             formattedAmount: String,
             flagPrefix: String?,
             merchantDisplay: String?,
-            categoryName: String?,
+            /** “预测：餐饮 / 午餐”或“未能预测分类”；转账没有分类，为 null。 */
+            predictionText: String?,
+            /** 既没有商户也没有分类时用来源兜底，避免正文为空。 */
             channelLabel: String,
-            needsManualReview: Boolean,
-            needsManualReviewHint: String,
-            tapHint: String,
+            /** 需要在小窗核对时附在末尾的说明。 */
+            reviewHint: String?,
         ): PaymentNotificationCopy {
             val baseTitle = "$typeText $formattedAmount"
             val privateTitle = if (flagPrefix.isNullOrBlank()) baseTitle else "$flagPrefix · $baseTitle"
-            val detailParts = buildList {
-                if (!merchantDisplay.isNullOrBlank()) add(merchantDisplay)
-                if (!categoryName.isNullOrBlank()) add(categoryName)
-                if (isEmpty() && channelLabel.isNotBlank()) add(channelLabel)
-            }
-            val summaryLine = detailParts.joinToString(" · ")
-            val privateText = if (needsManualReview) {
-                if (summaryLine.isNotEmpty()) "$summaryLine · $needsManualReviewHint" else needsManualReviewHint
-            } else {
-                if (summaryLine.isNotEmpty()) "$summaryLine · $tapHint" else tapHint
-            }
+            val details = listOfNotNull(merchantDisplay, predictionText).filter { it.isNotBlank() }
+                .ifEmpty { listOf(channelLabel) }
+            val privateText = (details + listOfNotNull(reviewHint)).filter { it.isNotBlank() }.joinToString(" · ")
             return PaymentNotificationCopy(
                 publicTitle = publicTitle,
                 publicText = publicText,
