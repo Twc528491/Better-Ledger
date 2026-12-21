@@ -44,6 +44,7 @@ class SettingsRepository(private val context: Context) {
         val NOTIFICATION_SAMPLING_ENABLED = booleanPreferencesKey("notification_sampling_enabled")
         val AUTO_BOOKKEEPING_HINT_DISMISSED = booleanPreferencesKey("auto_bookkeeping_hint_dismissed")
         val PAYMENT_BANNER_DELAY_SECONDS = intPreferencesKey("payment_banner_delay_seconds")
+        val PAYMENT_CAPSULE_ENABLED = booleanPreferencesKey("payment_capsule_enabled")
     }
 
     val currentLedgerId: Flow<String?> =
@@ -118,6 +119,10 @@ class SettingsRepository(private val context: Context) {
     val paymentBannerDelaySeconds: Flow<Int> =
         context.dataStore.data.map { normalizeBannerDelay(it[Keys.PAYMENT_BANNER_DELAY_SECONDS]) }
 
+    /** 付款后用悬浮胶囊提醒（默认关闭；还需要系统的“显示悬浮窗”权限，没有时仍用通知）。 */
+    val paymentCapsuleEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.PAYMENT_CAPSULE_ENABLED] ?: false }
+
     suspend fun setCurrentLedgerId(id: String?) {
         context.dataStore.edit { if (id == null) it.remove(Keys.CURRENT_LEDGER_ID) else it[Keys.CURRENT_LEDGER_ID] = id }
     }
@@ -189,6 +194,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setPaymentBannerDelaySeconds(seconds: Int) {
         context.dataStore.edit { it[Keys.PAYMENT_BANNER_DELAY_SECONDS] = normalizeBannerDelay(seconds) }
+    }
+
+    suspend fun setPaymentCapsuleEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PAYMENT_CAPSULE_ENABLED] = enabled }
     }
 
     companion object {

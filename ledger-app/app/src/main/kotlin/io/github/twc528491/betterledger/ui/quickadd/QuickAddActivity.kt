@@ -193,7 +193,9 @@ class QuickAddActivity : ComponentActivity() {
             val currentReloadNonce by reloadNonce
             LaunchedEffect(currentPaymentId, currentReloadNonce) {
                 val id = currentPaymentId ?: return@LaunchedEffect
-                viewModel.load(id, forceReload = true)
+                viewModel.load(
+                    id, forceReload = true, chosenCategoryId = intent?.getStringExtra(EXTRA_CATEGORY_ID),
+                )
             }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -245,10 +247,12 @@ class QuickAddActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PAYMENT_ID = "extra_payment_id"
+        private const val EXTRA_CATEGORY_ID = "extra_category_id"
 
-        fun createIntent(context: Context, paymentId: String): Intent =
+        fun createIntent(context: Context, paymentId: String, chosenCategoryId: String? = null): Intent =
             Intent(context, QuickAddActivity::class.java).apply {
                 putExtra(EXTRA_PAYMENT_ID, paymentId)
+                putExtra(EXTRA_CATEGORY_ID, chosenCategoryId)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
     }

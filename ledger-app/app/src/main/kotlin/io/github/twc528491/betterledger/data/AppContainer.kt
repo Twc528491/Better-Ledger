@@ -23,6 +23,7 @@ import io.github.twc528491.betterledger.domain.sensing.PaymentParser
 import io.github.twc528491.betterledger.sensing.PaymentNotificationPresenter
 import io.github.twc528491.betterledger.sensing.SampleCollector
 import io.github.twc528491.betterledger.sensing.SensingCoordinator
+import io.github.twc528491.betterledger.sensing.capsule.OverlayCapsuleHost
 
 /**
  * 手动依赖容器（V1 不引入 Hilt / Dagger）。
@@ -87,5 +88,6 @@ class AppContainer(context: Context) {
         paymentEventMatcher = paymentEventMatcher,
         categoryPredictor = categoryPredictor,
         paymentNotificationPresenter = paymentNotificationPresenter,
+        capsuleHost = OverlayCapsuleHost(context.applicationContext, settings),
     )
 }

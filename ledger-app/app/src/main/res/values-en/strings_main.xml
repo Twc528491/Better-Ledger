@@ -383,6 +383,8 @@
 
     <string name="notif_payment_channel_name">Auto-bookkeeping alerts</string>
     <string name="notif_payment_channel_desc">Shows lock-screen-private quick-add reminders when a payment notification is detected</string>
+    <string name="notif_payment_quiet_channel_name">Payment reminders (silent)</string>
+    <string name="notif_payment_quiet_channel_desc">Payments left to confirm after the floating capsule goes away. No sound or pop-up</string>
     <string name="notif_payment_public_title">Better Ledger</string>
     <string name="notif_payment_public_text">New bill detected. Unlock to view</string>
     <string name="notif_payment_action_open_quick_add">Open quick add</string>
@@ -393,6 +395,22 @@
     <string name="notif_payment_flag_merged">Cross-source merged</string>
     <string name="notif_payment_flag_refund">Refund</string>
     <string name="notif_payment_needs_review_text">Needs review. Tap to confirm in Quick Add</string>
+
+    <!-- 悬浮胶囊 -->
+    <string name="capsule_guess">%1$s?</string>
+    <string name="capsule_choose_category">Pick category</string>
+    <string name="capsule_needs_review">Needs review</string>
+    <plurals name="capsule_waiting">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
+    <string name="capsule_action_expand">Expand</string>
+    <string name="capsule_action_dismiss">Dismiss for now</string>
+    <string name="capsule_action_record">Record</string>
+    <string name="capsule_action_review">Review</string>
+    <string name="capsule_review_text">Check it before recording</string>
+    <string name="capsule_recorded_to">Recorded to %1$s</string>
+    <string name="capsule_recorded">Recorded</string>
     <string name="prediction_category">Predicted: %1$s</string>
     <string name="prediction_none">No category predicted</string>
     <string name="prediction_reason_merchant">From how this merchant was categorized before</string>

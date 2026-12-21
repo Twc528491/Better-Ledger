@@ -20,9 +20,8 @@ import io.github.twc528491.betterledger.domain.model.Tag
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
-import io.github.twc528491.betterledger.domain.sensing.ParsedPaymentEvent
-import io.github.twc528491.betterledger.domain.sensing.RecentPaymentCandidate
 import io.github.twc528491.betterledger.ui.transaction.AmountEntry
+import io.github.twc528491.betterledger.sensing.toEvent
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.UiText
@@ -152,7 +151,8 @@ class QuickAddViewModel(
     private var lastLoadedPaymentId: String? = null
     private var predictedSecondaryOrder: List<String> = emptyList()
 
-    fun load(paymentId: String, forceReload: Boolean = false) {
+    /** [chosenCategoryId] 为用户在悬浮胶囊里已经改选的分类，打开小窗后保持选中。 */
+    fun load(paymentId: String, forceReload: Boolean = false, chosenCategoryId: String? = null) {
         if (!forceReload && lastLoadedPaymentId == paymentId && !_uiState.value.loading) return
         lastLoadedPaymentId = paymentId
         val generation = ++loadGeneration
@@ -214,6 +214,9 @@ class QuickAddViewModel(
                 )
                 if (generation != loadGeneration) return@launch
                 _uiState.value = loaded
+                (loaded.expenseCategories + loaded.incomeCategories).firstOrNull { it.id == chosenCategoryId }?.let {
+                    if (it.parentId == null) selectPrimaryCategory(it.id) else selectSecondaryCategory(it.id)
+                }
                 refreshSameDayCalibration()
             } catch (e: CancellationException) {
                 throw e
@@ -292,7 +295,7 @@ class QuickAddViewModel(
             container.merchantRepository.getByLedger(ledger.id).filter { !it.isArchived }
         }
 
-        val syntheticEvent = buildSyntheticEvent(payment, type, ledger.baseCurrency)
+        val syntheticEvent = payment.toEvent(type, ledger.baseCurrency)
         val prediction = container.sensingCoordinator.predictForEvent(syntheticEvent, overrideLedgerId = ledger.id)
         predictedSecondaryOrder = prediction.secondaryQuickPicks
 
@@ -798,34 +801,6 @@ class QuickAddViewModel(
             compareBy<Category> { rankMap[it.id] ?: Int.MAX_VALUE }
                 .thenBy { it.sortOrder }
                 .thenBy { it.id },
-        )
-    }
-
-    private fun buildSyntheticEvent(
-        payment: PendingPayment,
-        type: TransactionType,
-        currency: String,
-    ): ParsedPaymentEvent {
-        val cleaned = payment.rawMerchant?.let { MerchantNameNormalizer.clean(it) }
-        val patternKey = payment.rawMerchant?.let { MerchantNameNormalizer.patternKey(it) }
-        val cardLast4 = payment.channelKey
-            .takeIf { it.startsWith("bank_card_") }
-            ?.removePrefix("bank_card_")
-            ?.takeIf { it.isNotBlank() }
-        return ParsedPaymentEvent(
-            amount = payment.amount.coerceAtLeast(1L),
-            type = type,
-            currency = currency,
-            channelKey = payment.channelKey,
-            cardLast4 = cardLast4,
-            rawMerchant = payment.rawMerchant,
-            cleanedMerchant = cleaned,
-            patternKey = patternKey,
-            isRefund = payment.isRefund,
-            occurredAt = payment.occurredAt,
-            postTime = payment.occurredAt,
-            dedupFingerprint = payment.dedupFingerprint.ifBlank { payment.id },
-            sourceCategory = RecentPaymentCandidate.inferSourceCategory(payment.channelKey),
         )
     }
 

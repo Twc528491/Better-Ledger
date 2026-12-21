@@ -45,7 +45,19 @@ import io.github.twc528491.betterledger.domain.sensing.PaymentParseResult
 import io.github.twc528491.betterledger.domain.sensing.PaymentParser
 import io.github.twc528491.betterledger.domain.sensing.RawPaymentSignal
 import io.github.twc528491.betterledger.domain.sensing.RecentPaymentCandidate
+import io.github.twc528491.betterledger.data.repository.PendingPaymentValidation
+import io.github.twc528491.betterledger.sensing.capsule.CapsuleActions
+import io.github.twc528491.betterledger.sensing.capsule.CapsuleChoice
+import io.github.twc528491.betterledger.sensing.capsule.CapsuleHost
+import io.github.twc528491.betterledger.sensing.capsule.CapsuleItem
+import io.github.twc528491.betterledger.sensing.capsule.CapsuleRecordResult
+import io.github.twc528491.betterledger.sensing.capsule.NoCapsuleHost
+import io.github.twc528491.betterledger.sensing.capsule.PaymentCapsuleController
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddActivity
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddCategories
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
+import io.github.twc528491.betterledger.util.Money
+import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,6 +67,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -64,6 +77,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 data class SensingPermissionStatus(
     val hasNotificationListenerAccess: Boolean,
     val hasPostNotificationsPermission: Boolean,
+    /** “显示悬浮窗”，只有悬浮胶囊需要。 */
+    val canDrawOverlays: Boolean = false,
     val isIgnoringBatteryOptimizations: Boolean,
     val requiresRestrictedSettingsGuide: Boolean,
     /** 「待确认账单」通知渠道当前的重要性；渠道还不存在时为 null。 */
@@ -137,6 +152,7 @@ class SensingCoordinator(
     private val categoryPredictor: CategoryPredictor,
     val paymentNotificationPresenter: PaymentNotificationPresenter,
     val diagnostics: SensingDiagnostics = SensingDiagnostics.shared,
+    capsuleHost: CapsuleHost = NoCapsuleHost,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -149,6 +165,32 @@ class SensingCoordinator(
         diagnostics.guard { postBannerIfStillPending(paymentId) }
     }
 
+    /** 悬浮胶囊；只在主线程使用。 */
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val capsule = PaymentCapsuleController(
+        scope = mainScope,
+        host = capsuleHost,
+        actions = object : CapsuleActions {
+            override suspend fun record(paymentId: String, categoryId: String?): CapsuleRecordResult =
+                withContext(Dispatchers.IO) { recordFromCapsule(paymentId, categoryId) }
+
+            override suspend fun undo(paymentId: String, transactionId: String): Boolean =
+                withContext(Dispatchers.IO) { undoConfirmation(paymentId, transactionId) }
+
+            override suspend fun leaveNotification(paymentId: String, silent: Boolean) {
+                withContext(Dispatchers.IO) {
+                    diagnostics.guard { notifyIfStillPending(paymentId, silent) }
+                }
+            }
+
+            override fun openDetails(paymentId: String, chosenCategoryId: String?) {
+                diagnostics.guard {
+                    appContext.startActivity(QuickAddActivity.createIntent(appContext, paymentId, chosenCategoryId))
+                }
+            }
+        },
+    )
+
     private val recentMetaByPaymentId = ConcurrentHashMap<String, RecentSignalMeta>()
     private val seenSignatures = ConcurrentHashMap<SeenNotificationSignature, Long>()
 
@@ -156,6 +198,7 @@ class SensingCoordinator(
     val notificationSamplingEnabled: Flow<Boolean> = settings.notificationSamplingEnabled
     val autoBookkeepingHintDismissed: Flow<Boolean> = settings.autoBookkeepingHintDismissed
     val paymentBannerDelaySeconds: Flow<Int> = settings.paymentBannerDelaySeconds
+    val paymentCapsuleEnabled: Flow<Boolean> = settings.paymentCapsuleEnabled
     val samples: StateFlow<List<CapturedNotificationSample>> = sampleCollector.samples
     val pendingPayments: Flow<List<PendingPayment>> = pendingPaymentRepository.observePending()
     val pendingPaymentCount: Flow<Int> = pendingPaymentRepository.observePendingCount()
@@ -200,6 +243,12 @@ class SensingCoordinator(
 
     suspend fun setPaymentBannerDelaySeconds(seconds: Int) {
         settings.setPaymentBannerDelaySeconds(seconds)
+    }
+
+    /** 关闭时正在显示的胶囊立即改用通知。 */
+    suspend fun setPaymentCapsuleEnabled(enabled: Boolean) {
+        settings.setPaymentCapsuleEnabled(enabled)
+        if (!enabled) withContext(Dispatchers.Main) { capsule.interrupt() }
     }
 
     suspend fun setNotificationSamplingEnabled(enabled: Boolean) {
@@ -404,24 +453,104 @@ class SensingCoordinator(
     }
 
     /**
-     * 等待结束后复查：记录必须还在且仍是待确认（用户可能已在 App 内处理，或被合并 / 清理），
-     * 才用最新数据（含合并后的分类）弹出横幅；弹出后再复查一次，缩小与并发确认之间的空窗。
+     * 等待结束后提醒：开了悬浮胶囊且现在能显示时交给胶囊，否则弹出通知横幅；同一笔只用其中一种。
      */
     private suspend fun postBannerIfStillPending(paymentId: String) {
-        val validation = pendingPaymentRepository.validateForReview(paymentId, settings.lastUsedAccountId.first())
-            ?: return
-        if (validation.payment.status != PendingPaymentStatus.PENDING) return
-        if (!showNotification(validation.payment, PaymentNotificationKind.of(validation))) return
-        val after = pendingPaymentRepository.getById(paymentId)
-        if (after == null || after.status != PendingPaymentStatus.PENDING) {
-            paymentNotificationPresenter.cancel(paymentId)
+        if (settings.paymentCapsuleEnabled.first() && offerToCapsule(paymentId)) return
+        notifyIfStillPending(paymentId, silent = false)
+    }
+
+    /**
+     * 复查：记录必须还在且仍是待确认（用户可能已在 App 内处理，或被合并 / 清理），
+     * 才用最新数据（含合并后的分类）发出通知；发出后再复查一次，缩小与并发确认之间的空窗。
+     */
+    private suspend fun notifyIfStillPending(paymentId: String, silent: Boolean) {
+        val validation = validatePending(paymentId) ?: return
+        if (!showNotification(validation.payment, PaymentNotificationKind.of(validation), silent = silent)) return
+        if (!isStillPending(paymentId)) paymentNotificationPresenter.cancel(paymentId)
+    }
+
+    private suspend fun validatePending(paymentId: String): PendingPaymentValidation? =
+        pendingPaymentRepository.validateForReview(paymentId, settings.lastUsedAccountId.first())
+            ?.takeIf { it.payment.status == PendingPaymentStatus.PENDING }
+
+    private suspend fun isStillPending(paymentId: String): Boolean =
+        pendingPaymentRepository.getById(paymentId)?.status == PendingPaymentStatus.PENDING
+
+    /** @return 胶囊是否接手；false 时（没有权限、锁屏、横屏、窗口被拒绝、记录已处理）由通知负责。 */
+    private suspend fun offerToCapsule(paymentId: String): Boolean {
+        val validation = validatePending(paymentId) ?: return false
+        val item = buildCapsuleItem(validation)
+        val accepted = withContext(Dispatchers.Main) { capsule.offer(item) }
+        if (!accepted) return false
+        // 同一笔付款可能已有通知（例如之后又与银行短信合并）；胶囊接手后撤掉。
+        paymentNotificationPresenter.cancel(paymentId)
+        if (!isStillPending(paymentId)) withContext(Dispatchers.Main) { capsule.onHandled(paymentId) }
+        return true
+    }
+
+    private suspend fun buildCapsuleItem(validation: PendingPaymentValidation): CapsuleItem {
+        val payment = validation.payment
+        val kind = PaymentNotificationKind.of(validation)
+        val choices = if (payment.predictedType == TransactionType.TRANSFER) {
+            emptyList()
+        } else {
+            val categories = categoryRepository.getByLedger(payment.ledgerId)
+                .filter { !it.isArchived && it.type.name == payment.predictedType.name }
+            val prediction = predictForEvent(payment.toEvent(), overrideLedgerId = payment.ledgerId)
+            val candidates = QuickAddCategories.candidates(categories, prediction.candidateCategoryIds)
+            // 付款时的预测排在最前，之后又记了别的账也不变。
+            QuickAddCategories.firstRow(categories, candidates, emptyList(), payment.predictedCategoryId).map {
+                CapsuleChoice(
+                    it.category, it.label,
+                    CategorySelection.label(categories, it.category.id) ?: it.category.name,
+                )
+            }
         }
+        return CapsuleItem(
+            paymentId = payment.id,
+            kind = kind,
+            type = payment.predictedType,
+            amountText = Money.formatWithCurrency(payment.amount, payment.currency),
+            sourceText = listOfNotNull(
+                paymentNotificationPresenter.typeLabel(payment.predictedType),
+                paymentNotificationPresenter.channelLabel(payment.channelKey),
+                PaymentNotificationPresenter.merchantDisplay(payment),
+            ).joinToString(" · "),
+            reviewReason = paymentNotificationPresenter.reviewReason(payment),
+            choices = choices,
+            predictedCategoryId = payment.predictedCategoryId,
+        )
+    }
+
+    private suspend fun recordFromCapsule(paymentId: String, categoryId: String?): CapsuleRecordResult {
+        val result = diagnostics.guard { confirmPending(paymentId, categoryId) { _, _ -> } }
+        return when (result) {
+            is QuickConfirmResult.Confirmed -> CapsuleRecordResult.Recorded(result.transactionId)
+            QuickConfirmResult.AlreadyHandled -> CapsuleRecordResult.AlreadyHandled
+            QuickConfirmResult.RequiresManualReview, null -> CapsuleRecordResult.NeedsReview
+        }
+    }
+
+    /**
+     * 撤销刚从胶囊记下的账单：账单移入回收站、待确认记录恢复，两者在同一事务内，不会只成功一半。
+     * 商家库与“渠道 → 账户”的记忆不回退，与在 App 里删除账单一致。
+     */
+    suspend fun undoConfirmation(paymentId: String, transactionId: String): Boolean = actionMutex.withLock {
+        diagnostics.guard {
+            database.withTransaction {
+                transactionRepository.softDelete(transactionId).getOrThrow()
+                pendingPaymentRepository.reopenAsPending(paymentId).getOrThrow()
+            }
+            true
+        } == true
     }
 
     private suspend fun showNotification(
         payment: PendingPayment,
         kind: PaymentNotificationKind,
         alertAgain: Boolean = true,
+        silent: Boolean = false,
     ): Boolean {
         val categories = if (payment.predictedCategoryId == null) emptyList()
             else categoryRepository.getByLedger(payment.ledgerId)
@@ -431,6 +560,7 @@ class SensingCoordinator(
             category = categories.firstOrNull { it.id == payment.predictedCategoryId },
             categoryLabel = CategorySelection.label(categories, payment.predictedCategoryId),
             alertAgain = alertAgain,
+            silent = silent,
         )
     }
 
@@ -532,9 +662,28 @@ class SensingCoordinator(
      * - 严格走 [TransactionRepository.add] (`moveAccountStart = false`) 入库，回写记忆后立即撤掉通知。
      */
     suspend fun handleQuickConfirmAction(paymentId: String): QuickConfirmResult =
+        confirmPending(paymentId, chosenCategoryId = null) { payment, kind ->
+            showNotification(payment, kind, alertAgain = false)
+        }
+
+    /**
+     * 通知按钮与悬浮胶囊共用的入账。
+     *
+     * @param chosenCategoryId 用户在胶囊里选中的分类；为 null 时用预测的分类。同样要通过有效性校验。
+     * @param onNeedsReview 不能直接入账时如何告诉用户。
+     */
+    private suspend fun confirmPending(
+        paymentId: String,
+        chosenCategoryId: String?,
+        onNeedsReview: suspend (PendingPayment, PaymentNotificationKind) -> Unit,
+    ): QuickConfirmResult =
         actionMutex.withLock {
-            val lastUsedAccountId = settings.lastUsedAccountId.first()
-            val validation = pendingPaymentRepository.validateForReview(paymentId, lastUsedAccountId)
+            val validation = pendingPaymentRepository.getById(paymentId)?.let {
+                pendingPaymentRepository.validate(
+                    it.copy(predictedCategoryId = chosenCategoryId ?: it.predictedCategoryId),
+                    settings.lastUsedAccountId.first(),
+                )
+            }
             if (validation == null || validation.payment.status != PendingPaymentStatus.PENDING) {
                 cancelBanner(paymentId)
                 return@withLock QuickConfirmResult.AlreadyHandled
@@ -542,13 +691,13 @@ class SensingCoordinator(
 
             val payment = validation.payment
             if (!validation.canAutoConfirm) {
-                showNotification(payment, PaymentNotificationKind.of(validation), alertAgain = false)
+                onNeedsReview(payment, PaymentNotificationKind.of(validation))
                 return@withLock QuickConfirmResult.RequiresManualReview
             }
 
             val accountId = payment.predictedAccountId
             if (accountId.isNullOrBlank()) {
-                showNotification(payment, PaymentNotificationKind.REVIEW, alertAgain = false)
+                onNeedsReview(payment, PaymentNotificationKind.REVIEW)
                 return@withLock QuickConfirmResult.RequiresManualReview
             }
 
@@ -604,7 +753,7 @@ class SensingCoordinator(
                     QuickConfirmResult.Confirmed(savedTx.id)
                 },
                 onFailure = {
-                    showNotification(payment, PaymentNotificationKind.REVIEW, alertAgain = false)
+                    onNeedsReview(payment, PaymentNotificationKind.REVIEW)
                     QuickConfirmResult.RequiresManualReview
                 },
             )
@@ -622,6 +771,7 @@ class SensingCoordinator(
         if (result.isSuccess) {
             bannerScheduler.cancelAll(paymentIds)
             paymentNotificationPresenter.cancelAll(paymentIds)
+            mainScope.launch { paymentIds.forEach(capsule::onHandled) }
         }
         result
     }
@@ -691,10 +841,11 @@ class SensingCoordinator(
         cancelBanner(payment.id)
     }
 
-    /** 撤掉尚未弹出的延迟横幅，并撤掉已经弹出的通知。 */
+    /** 付款已处理：取消尚未弹出的提醒，并撤掉通知与胶囊。 */
     private fun cancelBanner(paymentId: String) {
         bannerScheduler.cancel(paymentId)
         paymentNotificationPresenter.cancel(paymentId)
+        mainScope.launch { capsule.onHandled(paymentId) }
     }
 
     private fun pruneInMemoryState(nowMs: Long) {
@@ -811,6 +962,7 @@ object SensingPermissions {
     fun check(context: Context): SensingPermissionStatus = SensingPermissionStatus(
         hasNotificationListenerAccess = hasNotificationListenerAccess(context),
         hasPostNotificationsPermission = hasPostNotificationsPermission(context),
+        canDrawOverlays = canDrawOverlays(context),
         isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations(context),
         requiresRestrictedSettingsGuide = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
         paymentChannelImportance = paymentChannelImportance(context),
@@ -890,6 +1042,28 @@ object SensingPermissions {
      */
     fun openBatteryOptimizationSettings(context: Context): Boolean {
         val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return launchSafely(context, intent) || openAppDetailsSettings(context)
+    }
+
+    fun canDrawOverlays(context: Context): Boolean =
+        runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
+
+    /** 跳转“显示悬浮窗”授权页；部分系统只能打开应用列表，由用户自己找到本应用。 */
+    fun openOverlayPermissionSettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+        return launchSafely(
+            context,
+            Intent(intent).setData(Uri.fromParts("package", context.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        ) || launchSafely(context, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) || openAppDetailsSettings(context)
+    }
+
+    /** 跳转 MIUI / HyperOS 的应用权限页（含“后台弹出界面”）；不支持时回退到应用信息页。 */
+    fun openXiaomiPermissionEditor(context: Context): Boolean {
+        val intent = Intent("miui.intent.action.APP_PERM_EDITOR")
+            .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+            .putExtra("extra_pkgname", context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return launchSafely(context, intent) || openAppDetailsSettings(context)
     }

@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.twc528491.betterledger.R
@@ -65,13 +66,31 @@ class PaymentNotificationPresenter(context: Context) {
 
     private val appContext = context.applicationContext
 
-    fun ensureChannel() {
+    fun ensureChannel() = ensureChannel(
+        CHANNEL_ID,
+        NotificationManager.IMPORTANCE_HIGH,
+        R.string.notif_payment_channel_name,
+        R.string.notif_payment_channel_desc,
+    )
+
+    /**
+     * 悬浮胶囊消失后补的通知用单独的低重要性渠道。只在通知上设“静音”不够：
+     * 同一渠道有两条以上时，系统自动生成的分组摘要仍会按渠道的重要性弹出横幅。
+     */
+    private fun ensureQuietChannel() = ensureChannel(
+        QUIET_CHANNEL_ID,
+        NotificationManager.IMPORTANCE_LOW,
+        R.string.notif_payment_quiet_channel_name,
+        R.string.notif_payment_quiet_channel_desc,
+    )
+
+    private fun ensureChannel(id: String, importance: Int, @StringRes nameRes: Int, @StringRes descriptionRes: Int) {
         val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
         val localized = LocaleContext.of(appContext)
-        val existing = manager.getNotificationChannel(CHANNEL_ID)
-        val name = localized.getString(R.string.notif_payment_channel_name)
-        val description = localized.getString(R.string.notif_payment_channel_desc)
+        val existing = manager.getNotificationChannel(id)
+        val name = localized.getString(nameRes)
+        val description = localized.getString(descriptionRes)
         if (existing != null) {
             if (existing.name != name || existing.description != description) {
                 existing.name = name
@@ -80,11 +99,7 @@ class PaymentNotificationPresenter(context: Context) {
             }
             return
         }
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            name,
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
+        val channel = NotificationChannel(id, name, importance).apply {
             this.description = description
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             setShowBadge(true)
@@ -97,6 +112,7 @@ class PaymentNotificationPresenter(context: Context) {
      *
      * @param category 预测的分类（用于大图标），[categoryLabel] 为其“父 / 子”名称；没有预测时为 null。
      * @param alertAgain 更新已弹出的通知时是否再次提醒；用户自己点了按钮后的更新不再响。
+     * @param silent 不响也不弹横幅：悬浮胶囊已经提醒过，通知只作为之后的入口。
      */
     @SuppressLint("MissingPermission")
     fun show(
@@ -105,9 +121,11 @@ class PaymentNotificationPresenter(context: Context) {
         category: Category?,
         categoryLabel: String?,
         alertAgain: Boolean = true,
+        silent: Boolean = false,
     ): Boolean {
         if (!SensingPermissions.hasPostNotificationsPermission(appContext)) return false
-        ensureChannel()
+        if (silent) ensureQuietChannel() else ensureChannel()
+        val channelId = if (silent) QUIET_CHANNEL_ID else CHANNEL_ID
 
         val localized = LocaleContext.of(appContext)
         val copy = buildCopy(payment, categoryLabel, kind, localized)
@@ -140,7 +158,7 @@ class PaymentNotificationPresenter(context: Context) {
             ),
         )
 
-        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(appContext, channelId)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             // 图标画不出来不影响通知本身。
             .setLargeIcon(category?.let { runCatching { CategoryIconBitmap.render(appContext, it) }.getOrNull() })
@@ -148,8 +166,8 @@ class PaymentNotificationPresenter(context: Context) {
             .setContentText(copy.privateText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(copy.privateText))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(buildPublicVersion(copy))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPublicVersion(buildPublicVersion(copy, channelId))
+            .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(false)
             .setOnlyAlertOnce(!alertAgain)
@@ -184,23 +202,23 @@ class PaymentNotificationPresenter(context: Context) {
         }
     }
 
+    /** “支出”等类型名与“微信支付”等来源名，供胶囊与通知用同一套文字。 */
+    fun typeLabel(type: TransactionType): String = LocaleContext.of(appContext).getString(typeLabelRes(type))
+
+    fun channelLabel(channelKey: String): String =
+        PaymentChannelLabels.displayName(LocaleContext.of(appContext), channelKey)
+
+    fun reviewReason(payment: PendingPayment): String? =
+        reviewReasonRes(payment)?.let { LocaleContext.of(appContext).getString(it) }
+
     private fun buildCopy(
         payment: PendingPayment,
         categoryLabel: String?,
         kind: PaymentNotificationKind,
         localizedContext: Context,
     ): PaymentNotificationCopy {
-        val typeText = when (payment.predictedType) {
-            TransactionType.EXPENSE -> localizedContext.getString(R.string.type_expense)
-            TransactionType.INCOME -> localizedContext.getString(R.string.type_income)
-            TransactionType.TRANSFER -> localizedContext.getString(R.string.type_transfer)
-        }
-        val flagPrefix = when {
-            payment.isSuspectedDuplicate -> localizedContext.getString(R.string.notif_payment_flag_duplicate)
-            payment.isCrossSourceMerged -> localizedContext.getString(R.string.notif_payment_flag_merged)
-            payment.isRefund -> localizedContext.getString(R.string.notif_payment_flag_refund)
-            else -> null
-        }
+        val typeText = localizedContext.getString(typeLabelRes(payment.predictedType))
+        val flagPrefix = reviewReasonRes(payment)?.let(localizedContext::getString)
         val predictionText = when {
             payment.predictedType == TransactionType.TRANSFER -> null
             categoryLabel == null -> localizedContext.getString(R.string.prediction_none)
@@ -212,8 +230,7 @@ class PaymentNotificationPresenter(context: Context) {
             typeText = typeText,
             formattedAmount = Money.formatWithCurrency(payment.amount, payment.currency),
             flagPrefix = flagPrefix,
-            merchantDisplay = payment.rawMerchant
-                ?.let { MerchantNameNormalizer.clean(it) ?: it.trim().takeIf(String::isNotEmpty) },
+            merchantDisplay = merchantDisplay(payment),
             predictionText = predictionText,
             channelLabel = PaymentChannelLabels.displayName(localizedContext, payment.channelKey),
             reviewHint = localizedContext.getString(R.string.notif_payment_needs_review_text)
@@ -221,8 +238,8 @@ class PaymentNotificationPresenter(context: Context) {
         )
     }
 
-    private fun buildPublicVersion(copy: PaymentNotificationCopy): Notification =
-        NotificationCompat.Builder(appContext, CHANNEL_ID)
+    private fun buildPublicVersion(copy: PaymentNotificationCopy, channelId: String): Notification =
+        NotificationCompat.Builder(appContext, channelId)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(copy.publicTitle)
             .setContentText(copy.publicText)
@@ -259,6 +276,7 @@ class PaymentNotificationPresenter(context: Context) {
 
     companion object {
         const val CHANNEL_ID = "payment_sensing_alerts"
+        private const val QUIET_CHANNEL_ID = "payment_sensing_quiet"
 
         private const val NOTIFICATION_ID_BASE = 20_000
         private const val NOTIFICATION_ID_MODULO = 400_000
@@ -281,6 +299,24 @@ class PaymentNotificationPresenter(context: Context) {
             occurredAt
         } else {
             nowMs
+        }
+
+        internal fun merchantDisplay(payment: PendingPayment): String? =
+            payment.rawMerchant?.let { MerchantNameNormalizer.clean(it) ?: it.trim().takeIf(String::isNotEmpty) }
+
+        @StringRes
+        private fun typeLabelRes(type: TransactionType): Int = when (type) {
+            TransactionType.EXPENSE -> R.string.type_expense
+            TransactionType.INCOME -> R.string.type_income
+            TransactionType.TRANSFER -> R.string.type_transfer
+        }
+
+        @StringRes
+        private fun reviewReasonRes(payment: PendingPayment): Int? = when {
+            payment.isSuspectedDuplicate -> R.string.notif_payment_flag_duplicate
+            payment.isCrossSourceMerged -> R.string.notif_payment_flag_merged
+            payment.isRefund -> R.string.notif_payment_flag_refund
+            else -> null
         }
 
         /** 同一 pendingPayment.id 始终映射至同一正整数通知 ID，便于原地更新与撤回。 */

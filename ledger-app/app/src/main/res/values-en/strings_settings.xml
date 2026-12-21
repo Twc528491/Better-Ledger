@@ -467,6 +467,13 @@
     <string name="set_auto_bookkeeping_banner_delay_subtitle">A detected payment goes into the pending inbox right away; the reminder banner then appears a few seconds later so it is not covered by WeChat\'s own banner</string>
     <string name="set_auto_bookkeeping_banner_delay_instant">Instant</string>
     <string name="set_auto_bookkeeping_banner_delay_seconds">%1$d s</string>
+    <string name="set_capsule_title">Floating capsule</string>
+    <string name="set_capsule_subtitle">A small capsule at the top after a payment; tap it to record</string>
+    <string name="set_capsule_permission_text">“Display over other apps” isn’t allowed yet, so notifications are still used.</string>
+    <string name="set_capsule_permission_action">Allow display over other apps</string>
+    <string name="set_capsule_fallback_text">It goes away after 8 seconds and the payment stays in the inbox. Notifications are used on the lock screen, in landscape, or when the capsule can’t be shown.</string>
+    <string name="set_capsule_xiaomi_text">Xiaomi / HyperOS: if “More” in the capsule doesn’t open Quick Add, allow “Open new windows while running in the background” in permission settings.</string>
+    <string name="set_capsule_xiaomi_action">Open permission settings</string>
     <string name="set_auto_bookkeeping_issue_channel_blocked">The \"Auto-bookkeeping alerts\" notification channel is turned off, so no reminder will appear after a payment is detected.</string>
     <string name="set_auto_bookkeeping_issue_banner_disabled">The \"Auto-bookkeeping alerts\" channel does not show pop-up banners; reminders only sit in the notification shade. Set its importance to high and allow pop-up (heads-up) notifications.</string>
     <string name="set_auto_bookkeeping_issue_channel_blocked_short">Auto-bookkeeping alerts are turned off</string>

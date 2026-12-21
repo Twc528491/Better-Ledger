@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -112,6 +113,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
         .collectAsStateWithLifecycle(initialValue = 0)
     val bannerDelaySeconds by coordinator.paymentBannerDelaySeconds
         .collectAsStateWithLifecycle(initialValue = SettingsRepository.DEFAULT_BANNER_DELAY_SECONDS)
+    val capsuleEnabled by coordinator.paymentCapsuleEnabled.collectAsStateWithLifecycle(initialValue = false)
     val samples by coordinator.samples.collectAsStateWithLifecycle()
     val diagnostics by coordinator.diagnostics.snapshot.collectAsStateWithLifecycle()
 
@@ -315,6 +317,71 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                             )
                         },
                     )
+                }
+            }
+
+            // 0-1. 可选的悬浮胶囊：默认关闭，还需要“显示悬浮窗”权限；没有权限时继续用通知
+            item {
+                LedgerGroup {
+                    LedgerListRow(
+                        title = stringResource(R.string.set_capsule_title),
+                        subtitle = stringResource(R.string.set_capsule_subtitle),
+                        leading = { LedgerIconTile(Icons.Outlined.PictureInPictureAlt) },
+                        trailing = {
+                            Switch(
+                                checked = capsuleEnabled,
+                                onCheckedChange = { enabled ->
+                                    hapticLight()
+                                    scope.launch { coordinator.setPaymentCapsuleEnabled(enabled) }
+                                    if (enabled && !permissionStatus.canDrawOverlays) {
+                                        openSettingsWithFeedback {
+                                            SensingPermissions.openOverlayPermissionSettings(context)
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                    )
+                    if (capsuleEnabled) {
+                        Column(
+                            modifier = Modifier.padding(
+                                start = LedgerSpacing.md, end = LedgerSpacing.md, bottom = LedgerSpacing.md,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (permissionStatus.canDrawOverlays) R.string.set_capsule_fallback_text
+                                    else R.string.set_capsule_permission_text,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (!permissionStatus.canDrawOverlays) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        openSettingsWithFeedback {
+                                            SensingPermissions.openOverlayPermissionSettings(context)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(stringResource(R.string.set_capsule_permission_action)) }
+                            }
+                            if (SensingPermissions.isXiaomiFamilyDevice()) {
+                                Text(
+                                    text = stringResource(R.string.set_capsule_xiaomi_text),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                FilledTonalButton(
+                                    onClick = {
+                                        openSettingsWithFeedback {
+                                            SensingPermissions.openXiaomiPermissionEditor(context)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(stringResource(R.string.set_capsule_xiaomi_action)) }
+                            }
+                        }
+                    }
                 }
             }
 

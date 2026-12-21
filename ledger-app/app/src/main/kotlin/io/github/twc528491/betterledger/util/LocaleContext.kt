@@ -24,7 +24,8 @@ object LocaleContext {
         val locales = AppLanguage.chosenLocales(context) ?: Resources.getSystem().configuration.locales
         if (context.resources.configuration.locales == locales) return context
         cached?.let { (cachedLocales, localized) -> if (cachedLocales == locales) return localized }
-        val config = Configuration(context.resources.configuration).apply { setLocales(locales) }
+        // 只覆盖语言：深浅色、字号等仍跟随系统当前设置，缓存后也不会过期。
+        val config = Configuration().apply { setLocales(locales) }
         return context.createConfigurationContext(config).also { cached = locales to it }
     }
 

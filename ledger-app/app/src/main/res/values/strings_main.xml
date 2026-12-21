@@ -365,6 +365,8 @@
 
     <string name="notif_payment_channel_name">自动记账提醒</string>
     <string name="notif_payment_channel_desc">检测到支付动账时发送带锁屏隐私遮罩的快捷记账提醒</string>
+    <string name="notif_payment_quiet_channel_name">自动记账提醒（静音）</string>
+    <string name="notif_payment_quiet_channel_desc">悬浮胶囊消失后留在通知栏的待确认账单，不响也不弹出</string>
     <string name="notif_payment_public_title">Better Ledger</string>
     <string name="notif_payment_public_text">检测到一笔新账单，解锁后查看</string>
     <string name="notif_payment_action_open_quick_add">打开小窗确认</string>
@@ -375,6 +377,21 @@
     <string name="notif_payment_flag_merged">跨源合并</string>
     <string name="notif_payment_flag_refund">退款</string>
     <string name="notif_payment_needs_review_text">需人工核对，请点开记账小窗确认</string>
+
+    <!-- 悬浮胶囊 -->
+    <string name="capsule_guess">%1$s？</string>
+    <string name="capsule_choose_category">选分类</string>
+    <string name="capsule_needs_review">待核对</string>
+    <plurals name="capsule_waiting">
+        <item quantity="other">还有 %1$d 笔</item>
+    </plurals>
+    <string name="capsule_action_expand">展开</string>
+    <string name="capsule_action_dismiss">收起，稍后处理</string>
+    <string name="capsule_action_record">记账</string>
+    <string name="capsule_action_review">去核对</string>
+    <string name="capsule_review_text">需要核对后再记账</string>
+    <string name="capsule_recorded_to">已记到 %1$s</string>
+    <string name="capsule_recorded">已记账</string>
     <string name="prediction_category">预测：%1$s</string>
     <string name="prediction_none">未能预测分类</string>
     <string name="prediction_reason_merchant">根据这个商户以前的分类</string>
