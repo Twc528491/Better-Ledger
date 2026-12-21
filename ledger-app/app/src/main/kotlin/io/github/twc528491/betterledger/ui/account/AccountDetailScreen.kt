@@ -452,13 +452,19 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
     }
 
     checkpointToDelete?.let { checkpoint ->
+        var deleteError by remember(checkpoint.id) { mutableStateOf<String?>(null) }
         DeleteCheckpointDialog(
+            error = deleteError,
             onConfirm = {
+                deleteError = null
                 container.balanceCheckpointRepository.delete(checkpoint.id)
                     .onSuccess {
                         hapticConfirm()
                         checkpointToDelete = null
-                    }.onFailure { hapticReject() }
+                    }.onFailure {
+                        hapticReject()
+                        deleteError = it.userMessage(context, R.string.account_checkpoint_delete_failed)
+                    }
             },
             onDismiss = { checkpointToDelete = null },
         )
@@ -678,13 +684,18 @@ private fun CheckpointRow(checkpoint: BalanceCheckpoint, currency: String, local
 }
 
 @Composable
-private fun DeleteCheckpointDialog(onConfirm: suspend () -> Unit, onDismiss: () -> Unit) {
+private fun DeleteCheckpointDialog(error: String?, onConfirm: suspend () -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.account_checkpoint_delete)) },
-        text = { Text(stringResource(R.string.account_checkpoint_delete_hint)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
+                Text(stringResource(R.string.account_checkpoint_delete_hint))
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
         confirmButton = {
             TextButton(
                 enabled = !busy,
