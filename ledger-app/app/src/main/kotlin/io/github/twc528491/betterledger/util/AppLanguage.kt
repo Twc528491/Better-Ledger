@@ -42,6 +42,14 @@ object AppLanguage {
         return fromTag(tag)
     }
 
+    /** 用户为应用单独选的语言；跟随系统时为 null。 */
+    internal fun chosenLocales(context: Context): LocaleList? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.getSystemService(LocaleManager::class.java)?.applicationLocales?.takeIf { !it.isEmpty }
+        } else {
+            current(context).tag?.let { LocaleList.forLanguageTags(it) }
+        }
+
     fun apply(activity: Activity, option: Option) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             activity.getSystemService(LocaleManager::class.java)?.applicationLocales =
