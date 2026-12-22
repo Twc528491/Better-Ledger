@@ -7,6 +7,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -14,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.ThemeMode
+import io.github.twc528491.betterledger.data.settings.UiStyle
 
 /*
  * 视觉基调（v1.0.0“线”）：大数字直接写在冷灰背景上，内容用留白和细线分组，不套卡片。
@@ -65,6 +67,7 @@ fun LedgerTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
     palette: ColorPalette = ColorPalette.OCEAN,
     categorySlots: Map<String, Int> = emptyMap(),
+    style: UiStyle = UiStyle.DEFAULT,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (mode) {
@@ -74,9 +77,12 @@ fun LedgerTheme(
     }
     val spec = LedgerPalettes.of(palette)
     val colorScheme = spec.scheme(darkTheme)
+    val planeTones = remember(palette, darkTheme) { PlaneTones(palette, darkTheme) }
     CompositionLocalProvider(
         LocalLedgerDarkTheme provides darkTheme,
         LocalCategorySlots provides categorySlots,
+        LocalUiStyle provides style,
+        LocalPlaneTones provides planeTones,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

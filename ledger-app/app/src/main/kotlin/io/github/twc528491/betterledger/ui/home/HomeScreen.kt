@@ -2,6 +2,7 @@ package io.github.twc528491.betterledger.ui.home
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -47,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.navigation.Routes
 import io.github.twc528491.betterledger.navigation.navigateToRootTab
@@ -76,6 +79,8 @@ import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.settings.UpdateDialogs
 import io.github.twc528491.betterledger.ui.settings.rememberSensingPermissionStatus
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.LocalPlaneTones
+import io.github.twc528491.betterledger.ui.theme.LocalUiStyle
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.ui.transaction.AutoBookkeepingOffBanner
 import io.github.twc528491.betterledger.ui.transaction.PendingPaymentsBanner
@@ -136,19 +141,28 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
         DateLabels.month(state.month.monthValue, LocalConfiguration.current.locales[0]),
     )
 
+    val isPlane = LocalUiStyle.current == UiStyle.PLANE
+    val tones = LocalPlaneTones.current
+    val barColor = if (isPlane) tones.onFill else MaterialTheme.colorScheme.onSurface
+    val barMuted = if (isPlane) tones.onFillMuted else MaterialTheme.colorScheme.onSurfaceVariant
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             PageTopBar(
+                // “面”风格的顶栏与下面的色块连成一片，向上滚动后仍保留。
+                modifier = if (isPlane) Modifier.background(tones.fill) else Modifier,
                 title = {
                     Crossfade(collapsed, animationSpec = tween(FIGURE_TRANSITION_MS), label = "home-title") { compact ->
                         if (compact) {
-                            CollapsedTotal(monthLabel, signedMoney(state.expense, state.baseCurrency))
+                            CollapsedTotal(monthLabel, signedMoney(state.expense, state.baseCurrency, explicitPlus = false), barColor, barMuted)
                         } else {
                             Box {
                                 PageTitle(
                                     state.ledgerName.ifEmpty { stringResource(R.string.home_default_ledger_name) },
                                     onClickLabel = stringResource(R.string.home_switch_ledger),
+                                    color = barColor,
+                                    iconColor = barMuted,
                                     onClick = {
                                         hapticLight()
                                         ledgerMenuOpen = true
@@ -170,7 +184,7 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
                     }
                 },
                 actions = {
-                    PageAction(LedgerIcons.Settings, stringResource(R.string.action_settings)) {
+                    PageAction(LedgerIcons.Settings, stringResource(R.string.action_settings), tint = if (isPlane) barColor else barMuted) {
                         hapticNavigation()
                         navController.navigate(Routes.SETTINGS)
                     }
@@ -184,7 +198,17 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = floatingBarClearance()),
         ) {
-            item(key = "month") {
+            if (isPlane) item(key = "plane") {
+                HomePlane(
+                    state, monthLabel, scrubDay,
+                    onSelectDay = { scrubDay = it },
+                    onOpenBudgets = {
+                        hapticNavigation()
+                        navController.navigate(Routes.BUDGETS)
+                    },
+                )
+                Spacer(Modifier.height(4.dp))
+            } else item(key = "month") {
                 MonthFigures(state, monthLabel, scrubDay)
                 Spacer(Modifier.height(8.dp))
                 when {
@@ -306,7 +330,7 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
 
 /** 滚动后顶栏里的本月支出：“12月支出 ¥2,646.50”。 */
 @Composable
-private fun CollapsedTotal(label: String, amount: String) {
+private fun CollapsedTotal(label: String, amount: String, color: Color, mutedColor: Color) {
     Row(
         Modifier.heightIn(min = 48.dp).padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -315,10 +339,10 @@ private fun CollapsedTotal(label: String, amount: String) {
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = mutedColor,
             maxLines = 1,
         )
-        ShrinkingAmount(amount, MaterialTheme.colorScheme.onSurface, 20.sp)
+        ShrinkingAmount(amount, color, 20.sp)
     }
 }
 

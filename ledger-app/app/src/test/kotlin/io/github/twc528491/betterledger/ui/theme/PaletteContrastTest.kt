@@ -2,6 +2,7 @@ package io.github.twc528491.betterledger.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import io.github.twc528491.betterledger.data.settings.ColorPalette
+import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.ui.common.CategoryPalette
 import io.github.twc528491.betterledger.ui.common.OtherCategoryColor
 import io.github.twc528491.betterledger.ui.common.badgeTones
@@ -54,6 +55,28 @@ class PaletteContrastTest {
         ColorPalette.entries.forEach { assertEquals(it, ColorPalette.fromStored(it.name)) }
         assertEquals(ColorPalette.OCEAN, ColorPalette.fromStored(null))
         assertEquals(ColorPalette.OCEAN, ColorPalette.fromStored("FUTURE"))
+    }
+
+    @Test
+    fun planeTextIsReadableOnEveryShade() {
+        LedgerPalettes.all.forEach { palette ->
+            listOf(false, true).forEach { dark ->
+                val tones = PlaneTones(palette, dark)
+                val tag = "$palette/${if (dark) "dark" else "light"}"
+                assertContrast("$tag on fill", tones.onFill, tones.fill, 4.5f)
+                assertContrast("$tag muted on fill", tones.onFillMuted, tones.fill, 4.5f)
+                tones.shades.forEachIndexed { i, shade -> assertContrast("$tag shade $i", PlaneTones.textOn(shade), shade, 4.3f) }
+                assertEquals(tones.fill, tones.shades.first())
+                assertEquals(tones.shades.size, tones.shades.toSet().size)
+            }
+        }
+    }
+
+    @Test
+    fun unknownStyleFallsBackToLine() {
+        UiStyle.entries.forEach { assertEquals(it, UiStyle.fromStored(it.name)) }
+        assertEquals(UiStyle.LINE, UiStyle.fromStored(null))
+        assertEquals(UiStyle.LINE, UiStyle.fromStored("DOT"))
     }
 
     @Test

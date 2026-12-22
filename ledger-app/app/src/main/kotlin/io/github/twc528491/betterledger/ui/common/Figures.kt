@@ -107,14 +107,16 @@ fun BigAmount(
     fontSize: TextUnit = 60.sp,
     spoken: String? = null,
     centered: Boolean = false,
+    weight: FontWeight = FontWeight.Light,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    mutedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val text = Money.formatMinor(abs(minor))
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val annotated = bigAmountText(
         symbol = (if (minor < 0) MINUS else "") + Money.symbolFor(currency),
         whole = text.substringBefore('.'),
         fraction = "." + text.substringAfter('.'),
-        muted = muted,
+        muted = mutedColor,
     )
     val description = spoken ?: signedMoney(minor, currency, explicitPlus = false)
     ShrinkToFit(
@@ -122,6 +124,8 @@ fun BigAmount(
         fontSize,
         modifier.clearAndSetSemantics { contentDescription = description },
         centered = centered,
+        weight = weight,
+        color = color,
     )
 }
 
@@ -141,12 +145,14 @@ internal fun ShrinkToFit(
     modifier: Modifier = Modifier,
     centered: Boolean = false,
     reservePx: Int = 0,
+    weight: FontWeight = FontWeight.Light,
+    color: Color = MaterialTheme.colorScheme.onSurface,
     trailing: @Composable (TextUnit) -> Unit = {},
 ) {
     val measurer = rememberTextMeasurer()
     val base = LedgerNumerals.of(MaterialTheme.typography.displayLarge).copy(
-        color = MaterialTheme.colorScheme.onSurface,
-        fontWeight = FontWeight.Light,
+        color = color,
+        fontWeight = weight,
         letterSpacing = (-0.025).em,
     )
     fun styleAt(size: TextUnit): TextStyle = base.copy(fontSize = size, lineHeight = size * 1.15f)

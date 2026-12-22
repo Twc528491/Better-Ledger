@@ -20,17 +20,15 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import io.github.twc528491.betterledger.data.settings.ColorPalette
-import io.github.twc528491.betterledger.data.settings.ThemeMode
 import io.github.twc528491.betterledger.navigation.LedgerApp
 import io.github.twc528491.betterledger.ui.security.AppLockState
 import io.github.twc528491.betterledger.ui.security.AppLockViewModel
 import io.github.twc528491.betterledger.ui.security.LockedCover
 import io.github.twc528491.betterledger.ui.security.SecurityLock
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
+import io.github.twc528491.betterledger.ui.theme.SystemBarIcons
 import io.github.twc528491.betterledger.util.AppLanguage
 import io.github.twc528491.betterledger.worker.RecurringChargeScheduler
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -68,7 +66,10 @@ class MainActivity : FragmentActivity() {
                     when (appLock.state) {
                         // 上锁时整个应用内容（含对话框与底部面板）移出界面，页面位置与未保存的输入解锁后恢复。
                         AppLockState.UNLOCKED -> contentState.SaveableStateProvider("app") { LedgerApp(container) }
-                        AppLockState.LOCKED -> LockedCover()
+                        AppLockState.LOCKED -> {
+                            SystemBarIcons()
+                            LockedCover()
+                        }
                         AppLockState.CHECKING -> Unit
                     }
                     // 重新上锁后界面已换成锁定页，可以重新显示（见 setContentHidden）。

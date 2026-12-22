@@ -11,7 +11,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,9 +58,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.ui.common.BigAmount
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.CategoryVisuals
@@ -80,6 +81,7 @@ import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
+import io.github.twc528491.betterledger.ui.theme.LocalUiStyle
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.ui.theme.readableOn
 import io.github.twc528491.betterledger.util.Money
@@ -124,7 +126,7 @@ internal data class BreakdownSlice(
 }
 
 /** 展开后的一行；[group] 不为 null 时是并入“其他”的一级分类，还可以再展开。 */
-private data class SubItem(val key: String, val name: String, val amount: Long, val group: CategoryGroupStat? = null)
+internal data class SubItem(val key: String, val name: String, val amount: Long, val group: CategoryGroupStat? = null)
 
 @Composable
 internal fun BreakdownTab(state: StatisticsUiState) {
@@ -144,6 +146,10 @@ internal fun BreakdownTab(state: StatisticsUiState) {
         hapticLight()
         selectedKey = if (selectedKey == key) null else key
     }
+    if (LocalUiStyle.current == UiStyle.PLANE) {
+        BreakdownPlane(state, slices, selected, ::toggle)
+        return
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = floatingBarClearance())) {
         item(key = "ring") {
             Ring(state, slices, selected, ::toggle, Modifier.padding(top = 4.dp, bottom = 10.dp))
@@ -162,7 +168,7 @@ private fun sliceColor(slice: BreakdownSlice): Color =
     if (slice.isOther) OtherCategoryColor else categoryColor(slice.key)
 
 @Composable
-private fun sliceName(slice: BreakdownSlice): String = when {
+internal fun sliceName(slice: BreakdownSlice): String = when {
     !slice.isOther -> slice.group!!.category.name
     slice.group == null && slice.merged.isEmpty() -> stringResource(R.string.label_uncategorized)
     else -> stringResource(R.string.label_other)
@@ -292,18 +298,9 @@ private fun animatedArcs(target: List<RingLayout.Arc>): List<RingLayout.Arc> {
 
 @Composable
 private fun SliceRow(slice: BreakdownSlice, expanded: Boolean, onClick: () -> Unit) {
-    val uncategorizedName = stringResource(R.string.label_uncategorized)
     val directName = stringResource(R.string.add_direct_root)
-    val items = remember(slice, uncategorizedName, directName) {
-        val group = slice.group
-        if (group != null) {
-            subItemsOf(group, directName)
-        } else {
-            slice.merged.map { SubItem(it.category.id, it.category.name, it.amount, it) } +
-                if (slice.uncategorized > 0L) listOf(SubItem("none", uncategorizedName, slice.uncategorized)) else emptyList()
-        }
-    }
-    val expandable = items.size > 1 || items.any { (it.group?.children?.size ?: 0) > 1 }
+    val items = rememberSubItems(slice)
+    val expandable = isExpandable(items)
     val name = sliceName(slice)
     val separator = stringResource(R.string.stats_name_separator)
     val firstTwo = items.take(2).joinToString(separator) { it.name }
@@ -371,12 +368,30 @@ private fun SliceRow(slice: BreakdownSlice, expanded: Boolean, onClick: () -> Un
     }
 }
 
+/** 选中一段后列出的子项。 */
+@Composable
+internal fun rememberSubItems(slice: BreakdownSlice): List<SubItem> {
+    val uncategorizedName = stringResource(R.string.label_uncategorized)
+    val directName = stringResource(R.string.add_direct_root)
+    return remember(slice, uncategorizedName, directName) {
+        val group = slice.group
+        if (group != null) {
+            subItemsOf(group, directName)
+        } else {
+            slice.merged.map { SubItem(it.category.id, it.category.name, it.amount, it) } +
+                if (slice.uncategorized > 0L) listOf(SubItem("none", uncategorizedName, slice.uncategorized)) else emptyList()
+        }
+    }
+}
+
+internal fun isExpandable(items: List<SubItem>): Boolean = items.size > 1 || items.any { (it.group?.children?.size ?: 0) > 1 }
+
 private fun subItemsOf(group: CategoryGroupStat, directName: String): List<SubItem> =
     group.children.map { SubItem(it.category.id, if (it.isDirect) directName else it.category.name, it.amount) }
 
 /** 展开后的子项。并入“其他”的一级分类如果还有子分类，点按再展开一层。 */
 @Composable
-private fun SubItemRow(item: SubItem, directName: String, indent: Int = 0) {
+internal fun SubItemRow(item: SubItem, directName: String, indent: Int = 0, startPadding: Dp = PageMargin + 52.dp) {
     val children = remember(item) { item.group?.let { subItemsOf(it, directName) }.orEmpty() }
     val expandable = children.size > 1
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
@@ -393,41 +408,41 @@ private fun SubItemRow(item: SubItem, directName: String, indent: Int = 0) {
                     },
                 )
                 .heightIn(min = if (item.group != null) 48.dp else 34.dp)
-                .padding(start = PageMargin + 52.dp + (indent * 16).dp, end = PageMargin),
+                .padding(start = startPadding + (indent * 16).dp, end = PageMargin),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                item.name,
-                Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (expandable) {
-                Icon(
-                    LedgerIcons.ChevronDown, null, Modifier.padding(start = 2.dp).size(14.dp).rotate(if (expanded) 180f else 0f),
-                    tint = MaterialTheme.colorScheme.outline,
+            Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    item.name,
+                    Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-            Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) {
-                Column(horizontalAlignment = Alignment.End) {
-                    ShrinkingAmount(
-                        amountText(item.amount), MaterialTheme.colorScheme.onSurfaceVariant, 14.sp, weight = FontWeight.Normal,
+                if (expandable) {
+                    Icon(
+                        LedgerIcons.ChevronDown, null, Modifier.padding(start = 2.dp).size(14.dp).rotate(if (expanded) 180f else 0f),
+                        tint = MaterialTheme.colorScheme.outline,
                     )
-                    item.group?.takeIf { it.showsBudget }?.let { BudgetNote(it) }
                 }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                ShrinkingAmount(
+                    amountText(item.amount), MaterialTheme.colorScheme.onSurfaceVariant, 14.sp, weight = FontWeight.Normal,
+                )
+                item.group?.takeIf { it.showsBudget }?.let { BudgetNote(it) }
             }
         }
         AnimatedVisibility(expanded && expandable) {
-            Column { children.forEach { SubItemRow(it, directName, indent + 1) } }
+            Column { children.forEach { SubItemRow(it, directName, indent + 1, startPadding) } }
         }
     }
 }
 
 /** 预算用到八成以上时，金额下面的一句提示。 */
 @Composable
-private fun BudgetNote(group: CategoryGroupStat) {
+internal fun BudgetNote(group: CategoryGroupStat) {
     val left = (group.budget ?: return) - group.amount
     Text(
         if (left >= 0) stringResource(R.string.stats_budget_left, amountText(left))

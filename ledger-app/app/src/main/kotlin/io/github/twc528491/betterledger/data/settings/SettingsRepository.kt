@@ -31,6 +31,18 @@ enum class ColorPalette {
     }
 }
 
+/** 界面风格：线（默认）/ 面（实验，只影响首页、统计“构成”和资产）。按枚举名保存，已发布的名称不得更改。 */
+enum class UiStyle {
+    LINE, PLANE;
+
+    companion object {
+        val DEFAULT = LINE
+
+        /** 没有保存过，或读到未知值时用 [DEFAULT]。 */
+        fun fromStored(name: String?): UiStyle = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
 /**
  * App 设置（DataStore）。属于 App 设置，不参与备份与恢复。
  */
@@ -40,6 +52,7 @@ class SettingsRepository(private val context: Context) {
         val CURRENT_LEDGER_ID = stringPreferencesKey("current_ledger_id")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
+        val UI_STYLE = stringPreferencesKey("ui_style")
         val SECURITY_LOCK_ENABLED = booleanPreferencesKey("security_lock_enabled")
         val BACKUP_DIR_URI = stringPreferencesKey("backup_dir_uri")
         val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
@@ -67,6 +80,8 @@ class SettingsRepository(private val context: Context) {
     val colorPalette: Flow<ColorPalette> = context.dataStore.data.map { prefs ->
         ColorPalette.fromStored(prefs[Keys.COLOR_PALETTE])
     }
+
+    val uiStyle: Flow<UiStyle> = context.dataStore.data.map { UiStyle.fromStored(it[Keys.UI_STYLE]) }
 
     val securityLockEnabled: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.SECURITY_LOCK_ENABLED] ?: false }
@@ -141,6 +156,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setColorPalette(palette: ColorPalette) {
         context.dataStore.edit { it[Keys.COLOR_PALETTE] = palette.name }
+    }
+
+    suspend fun setUiStyle(style: UiStyle) {
+        context.dataStore.edit { it[Keys.UI_STYLE] = style.name }
     }
 
     suspend fun setSecurityLockEnabled(enabled: Boolean) {

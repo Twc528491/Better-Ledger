@@ -43,7 +43,7 @@ class AppContainer(context: Context) {
     val categoryRepository = CategoryRepository(database, textResolver)
     /** 主界面、记账小窗与悬浮胶囊共用的外观设置。 */
     val appearance: Flow<Appearance> =
-        combine(settings.themeMode, settings.colorPalette, categoryRepository.colorSlots, ::Appearance)
+        combine(settings.themeMode, settings.colorPalette, categoryRepository.colorSlots, settings.uiStyle, ::Appearance)
 
     val merchantRepository = MerchantRepository(database)
     val tagRepository = TagRepository(database.tagDao())

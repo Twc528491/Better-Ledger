@@ -20,6 +20,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.ui.account.AccountDetailScreen
 import io.github.twc528491.betterledger.ui.account.AccountsScreen
@@ -27,6 +28,7 @@ import io.github.twc528491.betterledger.ui.account.CalibrationListScreen
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberHapticStrong
 import io.github.twc528491.betterledger.ui.home.HomeScreen
+import io.github.twc528491.betterledger.ui.settings.AppearanceScreen
 import io.github.twc528491.betterledger.ui.settings.AutoBookkeepingScreen
 import io.github.twc528491.betterledger.ui.settings.BackupsScreen
 import io.github.twc528491.betterledger.ui.settings.BookkeepingSettingsScreen
@@ -39,6 +41,9 @@ import io.github.twc528491.betterledger.ui.settings.RecurringChargesScreen
 import io.github.twc528491.betterledger.ui.settings.SettingsScreen
 import io.github.twc528491.betterledger.ui.settings.TagsScreen
 import io.github.twc528491.betterledger.ui.statistics.StatisticsScreen
+import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
+import io.github.twc528491.betterledger.ui.theme.LocalUiStyle
+import io.github.twc528491.betterledger.ui.theme.SystemBarIcons
 import io.github.twc528491.betterledger.ui.transaction.AddTransactionScreen
 import io.github.twc528491.betterledger.ui.transaction.PendingPaymentsScreen
 import io.github.twc528491.betterledger.ui.transaction.RecycleBinScreen
@@ -58,6 +63,7 @@ object Routes {
     const val STATISTICS = "statistics"
     const val ACCOUNTS = "accounts"
     const val SETTINGS = "settings"
+    const val APPEARANCE = "appearance"
     const val BOOKKEEPING_SETTINGS = "bookkeeping_settings"
     const val ADD = "add?txId={txId}&type={type}&amount={amount}&accountId={accountId}&ledgerId={ledgerId}"
     const val RECYCLE = "recycle"
@@ -124,6 +130,11 @@ fun LedgerApp(container: AppContainer) {
         container.ledgerRepository.fallbackCurrentLedgerIfInvalid()
     }
 
+    // “面”风格的首页，状态栏后面是大块主题色。
+    SystemBarIcons(
+        statusBarOnDark = LocalLedgerDarkTheme.current || LocalUiStyle.current == UiStyle.PLANE && currentRoute == Routes.HOME,
+    )
+
     // 各页自己处理状态栏与底部手势区；四个主页面的内容从悬浮导航下面穿过。
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         NavHost(navController = navController, startDestination = Routes.HOME) {
@@ -132,6 +143,7 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.STATISTICS) { StatisticsScreen(container, navController) }
             composable(Routes.ACCOUNTS) { AccountsScreen(container, navController) }
             composable(Routes.SETTINGS) { SettingsScreen(container, navController) }
+            composable(Routes.APPEARANCE) { AppearanceScreen(container, navController) }
             composable(Routes.RECURRING_CHARGES) { RecurringChargesScreen(container, navController) }
             composable(Routes.AUTO_BOOKKEEPING) { AutoBookkeepingScreen(container, navController) }
             composable(Routes.NOTIFICATION_SAMPLES) { NotificationSamplesScreen(container, navController) }

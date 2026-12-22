@@ -156,7 +156,12 @@
     <string name="home_view_all">查看全部</string>
     <string name="home_budget_line">预算 %1$s</string>
     <string name="home_day_expense">%1$s · 当天 %2$s</string>
+    <string name="home_until_day_expense">截至%1$s支出</string>
     <string name="home_budget_left">预算还剩</string>
+    <string name="home_budget_left_then">当时还剩</string>
+    <plurals name="home_budget_per_day">
+        <item quantity="other">%1$d 天，每天约 %2$s</item>
+    </plurals>
     <string name="home_budget_over">超出预算</string>
     <string name="home_set_budget">设置预算</string>
     <string name="home_previous_period">上月同期</string>
@@ -253,6 +258,7 @@
 
     <!-- 余额校准与生息账户 -->
     <string name="account_calibrate">校准余额</string>
+    <string name="account_calibrate_short">校准</string>
     <string name="account_calibrate_book">%1$s · 账面余额 %2$s</string>
     <string name="account_calibrate_actual">现在的实际余额</string>
     <string name="account_calibrate_toggle_sign">切换正负号</string>
@@ -304,6 +310,8 @@
     <string name="stats_tab_trend">趋势</string>
     <string name="stats_tab_daily">每日</string>
     <string name="stats_ring_cd">支出分类占比：%1$s</string>
+    <string name="stats_share_of_expense">%1$s · 占支出 %2$d%%</string>
+    <string name="stats_income_and_net">收入 %1$s · 结余 %2$s</string>
     <plurals name="stats_bill_count">
         <item quantity="other">共 %1$d 笔</item>
     </plurals>

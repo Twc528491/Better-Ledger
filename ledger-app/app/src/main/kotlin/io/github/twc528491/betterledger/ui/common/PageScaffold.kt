@@ -79,7 +79,14 @@ fun PageTopBar(
 
 /** 顶栏标题；传入 [onClick] 时带向下箭头，点按打开选择。 */
 @Composable
-fun PageTitle(text: String, modifier: Modifier = Modifier, onClickLabel: String? = null, onClick: (() -> Unit)? = null) {
+fun PageTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClickLabel: String? = null,
+    color: Color = Color.Unspecified,
+    iconColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
         modifier = modifier
             .clip(CircleShape)
@@ -94,13 +101,14 @@ fun PageTitle(text: String, modifier: Modifier = Modifier, onClickLabel: String?
             text,
             style = LedgerNumerals.of(MaterialTheme.typography.titleMedium).copy(fontSize = 16.sp),
             fontWeight = FontWeight.SemiBold,
+            color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
         if (onClick != null) {
             Spacer(Modifier.width(2.dp))
-            Icon(LedgerIcons.ChevronDown, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(LedgerIcons.ChevronDown, null, Modifier.size(20.dp), tint = iconColor)
         }
     }
 }

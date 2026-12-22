@@ -62,7 +62,6 @@ fun HomeChart(
     onSelectDay: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val accent = MaterialTheme.colorScheme.primary
@@ -81,16 +80,6 @@ fun HomeChart(
     val day = (selectedDay ?: data.restDay).coerceIn(1, data.restDay.coerceAtLeast(1))
     val dayFormat = stringResource(R.string.chart_day_axis)
     val comparison = data.comparison
-    val summary = homeChartDescription(data, currency)
-    val dayState = stringResource(
-        R.string.home_chart_day_cd,
-        DateLabels.monthDay(comparison.month.atDay(day), locale),
-        Money.formatWithCurrency(comparison.cumulativeAt(day), currency),
-        Money.formatWithCurrency(comparison.days[day - 1].expense, currency),
-    )
-    val tick = rememberHapticTick()
-    val currentDay by rememberUpdatedState(day)
-    val select by rememberUpdatedState(onSelectDay)
     val incomeAlpha by animateFloatAsState(
         if (day >= (data.incomes.firstOrNull()?.day ?: 0)) 1f else 0.25f, tween(200), label = "income-alpha",
     )
@@ -114,33 +103,7 @@ fun HomeChart(
         Canvas(
             Modifier
                 .fillMaxSize()
-                .semantics {
-                    contentDescription = summary
-                    stateDescription = dayState
-                    if (data.restDay > 1) {
-                        progressBarRangeInfo = ProgressBarRangeInfo(day.toFloat(), 1f..data.restDay.toFloat(), data.restDay - 2)
-                        setProgress { target ->
-                            val next = Math.round(target).coerceIn(1, data.restDay)
-                            select(next.takeIf { it != data.restDay })
-                            next != currentDay
-                        }
-                    }
-                }
-                .pointerInput(layout) {
-                    fun moveTo(x: Float) {
-                        val next = layout.dayAt(x)
-                        if (next != currentDay) tick()
-                        select(next)
-                    }
-                    detectHorizontalDragGestures(
-                        onDragStart = { moveTo(it.x) },
-                        onDragEnd = { select(null) },
-                        onDragCancel = { select(null) },
-                    ) { change, _ ->
-                        change.consume()
-                        moveTo(change.position.x)
-                    }
-                },
+                .dayScrubber(data, currency, day, onSelectDay) { x, _ -> layout.dayAt(x) },
         ) {
             if (layout.previous.isNotEmpty()) {
                 drawPath(
@@ -177,6 +140,58 @@ fun HomeChart(
             drawLine(dotColor.copy(alpha = 0.35f), Offset(x, y), Offset(x, layout.stemBottom), 1.dp.toPx())
             drawCircle(dotColor.copy(alpha = 0.16f), HomeChartLayout.DOT_HALO_DP.dp.toPx(), Offset(x, y))
             drawCircle(dotColor, 5.dp.toPx(), Offset(x, y))
+        }
+    }
+}
+
+/**
+ * 横向拖动按天查看：[dayAt] 由横坐标和宽度得出日期；每过一天轻微震动，松手回到今天。
+ * 纵向滑动不受影响，读屏用户可以按天调整。
+ */
+@Composable
+internal fun Modifier.dayScrubber(
+    data: HomeChartData,
+    currency: String,
+    day: Int,
+    onSelectDay: (Int?) -> Unit,
+    dayAt: (x: Float, width: Float) -> Int,
+): Modifier {
+    val comparison = data.comparison
+    val summary = homeChartDescription(data, currency)
+    val dayState = stringResource(
+        R.string.home_chart_day_cd,
+        DateLabels.monthDay(comparison.month.atDay(day), LocalConfiguration.current.locales[0]),
+        Money.formatWithCurrency(comparison.cumulativeAt(day), currency),
+        Money.formatWithCurrency(comparison.days[day - 1].expense, currency),
+    )
+    val tick = rememberHapticTick()
+    val currentDay by rememberUpdatedState(day)
+    val select by rememberUpdatedState(onSelectDay)
+    val dayOf by rememberUpdatedState(dayAt)
+    return semantics {
+        contentDescription = summary
+        stateDescription = dayState
+        if (data.restDay > 1) {
+            progressBarRangeInfo = ProgressBarRangeInfo(day.toFloat(), 1f..data.restDay.toFloat(), data.restDay - 2)
+            setProgress { target ->
+                val next = Math.round(target).coerceIn(1, data.restDay)
+                select(next.takeIf { it != data.restDay })
+                next != currentDay
+            }
+        }
+    }.pointerInput(data) {
+        fun moveTo(x: Float) {
+            val next = dayOf(x, size.width.toFloat())
+            if (next != currentDay) tick()
+            select(next)
+        }
+        detectHorizontalDragGestures(
+            onDragStart = { moveTo(it.x) },
+            onDragEnd = { select(null) },
+            onDragCancel = { select(null) },
+        ) { change, _ ->
+            change.consume()
+            moveTo(change.position.x)
         }
     }
 }

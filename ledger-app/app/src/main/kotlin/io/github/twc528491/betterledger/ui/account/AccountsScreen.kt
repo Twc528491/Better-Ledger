@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.AccountWithBalance
 import io.github.twc528491.betterledger.navigation.Routes
@@ -75,6 +78,7 @@ import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.LocalUiStyle
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
@@ -100,6 +104,8 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
         navController.navigate(Routes.accountDetail(it.account.id))
     }
 
+    val isPlane = LocalUiStyle.current == UiStyle.PLANE
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
@@ -122,7 +128,12 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = floatingBarClearance()),
         ) {
-            item(key = "net_worth") {
+            if (isPlane) item(key = "net_worth_plane") {
+                PlaneNetWorth(state) {
+                    hapticNavigation()
+                    navController.navigate(Routes.CALIBRATION)
+                }
+            } else item(key = "net_worth") {
                 NetWorthFigures(state, scrubIndex)
                 // 不足两个月时没有走势可看，只显示数字。
                 if (state.history.size >= 2) {
@@ -130,7 +141,7 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
                 }
             }
             val assetTotal = state.assets.sumOf { it.balance }
-            item(key = "assets") {
+            if (!isPlane) item(key = "assets") {
                 GroupHeader(stringResource(R.string.account_assets), amountText(assetTotal), Modifier.padding(top = 10.dp)) {
                     if (state.hasActiveAccounts) {
                         TextButton(onClick = {
@@ -150,10 +161,12 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
                     )
                 }
             }
-            items(state.assets, key = { it.account.id }) { awb ->
+            if (isPlane) {
+                accountBlocks(state.assets, state.liabilities, openAccount)
+            } else items(state.assets, key = { it.account.id }) { awb ->
                 AccountRow(awb, amountText(awb.balance), share(awb.balance, assetTotal), MaterialTheme.colorScheme.primary) { openAccount(awb) }
             }
-            if (state.liabilities.isNotEmpty()) {
+            if (!isPlane && state.liabilities.isNotEmpty()) {
                 val liabilityTotal = state.liabilities.sumOf { it.balance }
                 // 负债写正数：分组名已经说明它是欠款。
                 item(key = "liabilities") {
@@ -228,6 +241,40 @@ private fun NetWorthFigures(state: AccountsUiState, scrubIndex: Int?) {
         )
         Box(Modifier.padding(top = 4.dp).heightIn(min = 20.dp)) {
             DeltaText(amount, point?.previous, DeltaMeaning.WEALTH, stringResource(R.string.account_previous_month_end))
+        }
+    }
+}
+
+/** “面”风格的净资产：大数字，下面一行资产、负债合计与校准入口。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlaneNetWorth(state: AccountsUiState, onCalibrate: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth().padding(start = PageMargin, top = 4.dp, bottom = 12.dp)) {
+        Text(
+            if (state.otherCurrencies.isEmpty()) stringResource(R.string.account_net_worth)
+            else stringResource(R.string.account_net_worth_in, state.currency),
+            style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        BigAmount(
+            animatedMinor(state.netWorth), state.currency, Modifier.padding(end = PageMargin), fontSize = 52.sp, weight = FontWeight.Medium,
+            spoken = signedMoney(state.netWorth, state.currency, explicitPlus = false),
+        )
+        Row(Modifier.heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                listOf(
+                    stringResource(R.string.account_assets) to state.assets.sumOf { it.balance },
+                    stringResource(R.string.account_liabilities) to -state.liabilities.sumOf { it.balance },
+                ).forEach { (name, total) ->
+                    Text(
+                        "$name ${amountText(total)}", style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium),
+                        color = muted, maxLines = 1,
+                    )
+                }
+            }
+            if (state.hasActiveAccounts) {
+                TextButton(onClick = onCalibrate) { Text(stringResource(R.string.account_calibrate_short)) }
+            }
         }
     }
 }

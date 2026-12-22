@@ -165,7 +165,13 @@
     <string name="home_view_all">View all</string>
     <string name="home_budget_line">Budget %1$s</string>
     <string name="home_day_expense">%1$s · %2$s that day</string>
+    <string name="home_until_day_expense">Spent through %1$s</string>
     <string name="home_budget_left">Budget left</string>
+    <string name="home_budget_left_then">Left at that point</string>
+    <plurals name="home_budget_per_day">
+        <item quantity="one">%1$d day, about %2$s</item>
+        <item quantity="other">%1$d days, about %2$s a day</item>
+    </plurals>
     <string name="home_budget_over">Over budget</string>
     <string name="home_set_budget">Set budget</string>
     <string name="home_previous_period">the same days last month</string>
@@ -269,6 +275,7 @@
 
     <!-- 余额校准与生息账户 -->
     <string name="account_calibrate">Calibrate balance</string>
+    <string name="account_calibrate_short">Calibrate</string>
     <string name="account_calibrate_book">%1$s · Recorded balance %2$s</string>
     <string name="account_calibrate_actual">Actual balance now</string>
     <string name="account_calibrate_toggle_sign">Switch between positive and negative</string>
@@ -321,6 +328,8 @@
     <string name="stats_tab_trend">Trend</string>
     <string name="stats_tab_daily">Daily</string>
     <string name="stats_ring_cd">Spending by category: %1$s</string>
+    <string name="stats_share_of_expense">%1$s · %2$d%% of spending</string>
+    <string name="stats_income_and_net">Income %1$s · Net %2$s</string>
     <plurals name="stats_bill_count">
         <item quantity="one">%1$d transaction</item>
         <item quantity="other">%1$d transactions</item>
