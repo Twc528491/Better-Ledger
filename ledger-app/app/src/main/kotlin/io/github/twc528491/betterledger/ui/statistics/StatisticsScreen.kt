@@ -12,12 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -30,11 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -47,6 +40,7 @@ import io.github.twc528491.betterledger.ui.common.MonthPickerSheet
 import io.github.twc528491.betterledger.ui.common.PageAction
 import io.github.twc528491.betterledger.ui.common.PageTitle
 import io.github.twc528491.betterledger.ui.common.PageTopBar
+import io.github.twc528491.betterledger.ui.common.TextTab
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.util.DateLabels
@@ -137,28 +131,6 @@ fun StatisticsScreen(container: AppContainer, navController: NavHostController) 
                 showMonthPicker = false
             },
             onDismiss = { showMonthPicker = false },
-        )
-    }
-}
-
-/** 纯文字标签：选中加粗，不画下划线或底色。 */
-@Composable
-internal fun TextTab(text: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(CircleShape)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .widthIn(min = 72.dp)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
         )
     }
 }

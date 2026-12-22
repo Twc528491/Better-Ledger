@@ -1,44 +1,62 @@
 package io.github.twc528491.betterledger.ui.transaction
 
-import io.github.twc528491.betterledger.ui.common.MonthPickerSheet
-import io.github.twc528491.betterledger.ui.common.MonthSwitcher
-import io.github.twc528491.betterledger.ui.common.SettingsActionButton
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,64 +64,66 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.SwapHoriz
-import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.incomeColor
-import io.github.twc528491.betterledger.ui.common.transferColor
-import io.github.twc528491.betterledger.ui.common.signedMoney
-import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.navigation.Routes
-import io.github.twc528491.betterledger.ui.common.CategoryBadge
+import io.github.twc528491.betterledger.ui.common.DayExpenseText
 import io.github.twc528491.betterledger.ui.common.EmptyState
+import io.github.twc528491.betterledger.ui.common.FIGURE_TRANSITION_MS
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.MonthPickerSheet
 import io.github.twc528491.betterledger.ui.common.MultiSelection
+import io.github.twc528491.betterledger.ui.common.PageAction
+import io.github.twc528491.betterledger.ui.common.PageTitle
+import io.github.twc528491.betterledger.ui.common.PageTopBar
 import io.github.twc528491.betterledger.ui.common.SelectionCheckCircle
 import io.github.twc528491.betterledger.ui.common.SelectionTopBar
-import io.github.twc528491.betterledger.ui.common.amountColor
+import io.github.twc528491.betterledger.ui.common.ShrinkingAmount
+import io.github.twc528491.betterledger.ui.common.SummaryFigure
+import io.github.twc528491.betterledger.ui.common.TabSnackbarHost
+import io.github.twc528491.betterledger.ui.common.TransactionRow
+import io.github.twc528491.betterledger.ui.common.amountText
+import io.github.twc528491.betterledger.ui.common.animatedMinor
+import io.github.twc528491.betterledger.ui.common.dayLabel
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.floatingBarClearance
+import io.github.twc528491.betterledger.ui.common.incomeColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberMultiSelection
-import io.github.twc528491.betterledger.ui.common.selectionHighlightColor
-import io.github.twc528491.betterledger.ui.common.transferContainerColor
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
-import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.TimeUtils
+import io.github.twc528491.betterledger.viewmodel.TransactionsUiState
 import io.github.twc528491.betterledger.viewmodel.TransactionsViewModel
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TransactionsScreen(container: AppContainer, navController: NavHostController) {
     val vm: TransactionsViewModel = viewModel {
@@ -158,7 +178,8 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
     BackHandler(enabled = selection.active) { selection = MultiSelection.None }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { TabSnackbarHost(snackbarHostState) },
         topBar = {
           if (selection.active) {
             SelectionTopBar(
@@ -169,6 +190,8 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                     hapticLight()
                     selection = selection.toggleAll(visibleIds)
                 },
+                // 与平时的顶栏同高，进入多选时列表不跳动。
+                height = 56.dp,
             ) {
                 IconButton(
                     onClick = { confirmBatchDelete = true },
@@ -178,41 +201,45 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                 }
             }
           } else {
-            TopAppBar(
-                title = { Text(stringResource(R.string.tx_title)) },
+            PageTopBar(
+                title = {
+                    PageTitle(
+                        stringResource(R.string.core_year, state.selectedMonth.year),
+                        onClickLabel = stringResource(R.string.core_choose_month),
+                        onClick = {
+                            hapticLight()
+                            showMonthPicker = true
+                        },
+                    )
+                },
                 actions = {
-                    IconButton(onClick = {
+                    PageAction(
+                        if (searchOpen) LedgerIcons.Close else LedgerIcons.Search,
+                        stringResource(if (searchOpen) R.string.tx_close_search else R.string.action_search),
+                    ) {
                         hapticLight()
                         if (searchOpen) closeSearch() else searchOpen = true
-                    }) {
-                        Icon(
-                            if (searchOpen) Icons.Filled.SearchOff else Icons.Filled.Search,
-                            contentDescription = stringResource(if (searchOpen) R.string.tx_close_search else R.string.action_search),
-                        )
                     }
-                    IconButton(onClick = {
-                        hapticLight()
-                        showFilterSheet = true
-                    }) {
-                        Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.action_filter))
-                            if (state.filter.hasConditions) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(8.dp)
-                                        .background(MaterialTheme.colorScheme.primary, CircleShape),
-                                )
-                            }
+                    Box {
+                        PageAction(LedgerIcons.Filter, stringResource(R.string.action_filter)) {
+                            hapticLight()
+                            showFilterSheet = true
+                        }
+                        if (state.filter.hasConditions) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 10.dp, end = 10.dp)
+                                    .size(8.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            )
                         }
                     }
-                    IconButton(onClick = {
+                    PageAction(LedgerIcons.Trash, stringResource(R.string.tx_recycle_title)) {
                         hapticNavigation()
                         navController.navigate(Routes.RECYCLE)
-                    }) {
-                        Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.tx_recycle_title))
                     }
-                    SettingsActionButton {
+                    PageAction(LedgerIcons.Settings, stringResource(R.string.action_settings)) {
                         hapticNavigation()
                         navController.navigate(Routes.SETTINGS)
                     }
@@ -222,85 +249,32 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (pendingPaymentCount > 0 && !selection.active) {
-                PendingPaymentsBanner(
-                    pendingCount = pendingPaymentCount,
-                    onClick = {
-                        hapticNavigation()
-                        navController.navigate(Routes.PENDING_PAYMENTS)
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-            }
             if (searchOpen) {
-                OutlinedTextField(
-                    value = searchText,
-                    onValueChange = ::setSearch,
-                    // 限一行：否则大字体或英文提示换行，开始输入时输入框会变矮、列表跳动。
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.tx_search_hint),
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.large,
-                    trailingIcon = {
-                        if (searchText.isNotEmpty()) {
-                            IconButton(onClick = {
-                                hapticLight()
-                                setSearch("")
-                            }) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.tx_clear_search))
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .focusRequester(searchFocus),
-                )
+                SearchField(searchText, ::setSearch, searchFocus)
                 // 只在打开搜索时弹出键盘；从账单详情返回（仍有搜索词）时不抢焦点。
                 LaunchedEffect(Unit) { if (searchText.isEmpty()) searchFocus.requestFocus() }
             }
 
-            // 搜索覆盖全部月份，此时不显示月份切换。
+            // 搜索覆盖全部月份，此时不显示月份条。
             if (state.filter.isSearching) {
                 val count = state.transactions.size
                 Text(
                     pluralStringResource(R.plurals.tx_search_scope, count, count),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 8.dp),
                 )
             } else {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    MonthSwitcher(
-                        label = DateLabels.yearMonth(state.selectedMonth, locale),
-                        onPrevious = {
-                            hapticLight()
-                            vm.previousMonth()
-                        },
-                        onNext = {
-                            hapticLight()
-                            vm.nextMonth()
-                        },
-                        onOpenPicker = {
-                            hapticLight()
-                            showMonthPicker = true
-                        },
-                    )
+                MonthStrip(state.months, state.selectedMonth, locale) {
+                    hapticLight()
+                    vm.setMonth(it)
                 }
             }
 
             // 筛选状态条
             if (state.filter.hasConditions) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = PageMargin, end = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -309,7 +283,7 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     TextButton(onClick = {
@@ -319,126 +293,39 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
                 }
             }
 
-            MonthSummary(
-                expense = state.expenseTotal,
-                income = state.incomeTotal,
-                currency = state.baseCurrency,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+            MonthSummary(state)
 
-            if (state.transactions.isEmpty()) {
-                EmptyState(
-                    emoji = if (state.filter.isActive) "🔍" else "🧾",
-                    title = stringResource(if (state.filter.isActive) R.string.tx_empty_filtered else R.string.tx_empty_month),
-                    subtitle = if (state.filter.isActive) stringResource(R.string.tx_empty_filtered_hint) else "",
-                    modifier = Modifier.padding(16.dp),
+            // 换月时列表整体横移；多选时关闭左右滑动，免得选到一半换了月份。
+            val swipe = if (selection.active || state.filter.isSearching) Modifier else Modifier.monthSwipe(vm::stepMonth)
+            AnimatedContent(
+                targetState = state,
+                modifier = Modifier.fillMaxSize().then(swipe),
+                contentKey = { it.selectedMonth to it.filter.isSearching },
+                transitionSpec = {
+                    val forward = targetState.selectedMonth > initialState.selectedMonth
+                    if (targetState.selectedMonth == initialState.selectedMonth) {
+                        fadeIn(tween(120)) togetherWith fadeOut(tween(90))
+                    } else {
+                        (slideInHorizontally(tween(FIGURE_TRANSITION_MS)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(tween(FIGURE_TRANSITION_MS)) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(140)))
+                    }
+                },
+                label = "month-list",
+            ) { shown ->
+                TransactionList(
+                    state = shown,
+                    pendingCount = if (selection.active) 0 else pendingPaymentCount,
+                    selection = selection,
+                    onSelectionChange = { selection = it },
+                    onOpenPending = {
+                        hapticNavigation()
+                        navController.navigate(Routes.PENDING_PAYMENTS)
+                    },
+                    onOpen = {
+                        hapticNavigation()
+                        navController.navigate(Routes.add(it.id))
+                    },
                 )
-            } else {
-                val categoryMap = remember(state.categories) { state.categories.associate { it.id to it.name } }
-                val categoryIconMap = remember(state.categories) {
-                    state.categories.mapNotNull { c -> c.iconKey?.let { c.id to it } }.toMap()
-                }
-                val accountMap = remember(state.accounts) { state.accounts.associate { it.id to it.name } }
-                val tagMap = remember(state.tags) { state.tags.associate { it.id to it.name } }
-                val grouped = remember(state.transactions) {
-                    state.transactions.groupBy { TimeUtils.localDateOf(it.transactionTime) }
-                        .toSortedMap(compareByDescending { it })
-                }
-                val dayExpenses = remember(grouped) {
-                    grouped.mapValues { (_, list) ->
-                        list.asSequence().filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-                    }
-                }
-                val todayLabel = stringResource(R.string.label_today)
-                val yesterdayLabel = stringResource(R.string.label_yesterday)
-                val dayHeaderFormat = stringResource(R.string.tx_day_header)
-                val dayLabels = remember(grouped, state.today, locale, todayLabel, yesterdayLabel, dayHeaderFormat) {
-                    grouped.keys.associateWith { date ->
-                        dayHeaderLabel(date, state.today, locale, todayLabel, yesterdayLabel, dayHeaderFormat)
-                    }
-                }
-                val dayIds = remember(grouped) { grouped.mapValues { (_, list) -> list.map { it.id } } }
-                // 条件变化后回到顶部：列表默认停在原来那条账单，较新的会被留在上方看不到；从详情返回时位置不变。
-                val listState = rememberSaveable(state.filter, saver = LazyListState.Saver) { LazyListState() }
-                LazyColumn(state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
-                    grouped.forEach { (date, list) ->
-                        val dayExpense = dayExpenses[date] ?: 0L
-                        item(key = "header-$date", contentType = "day-header") {
-                            val ids = dayIds[date].orEmpty()
-                            val dayAllSelected = selection.active && selection.allSelected(ids)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    // 选择模式下点日期头整天选中 / 取消。
-                                    .then(
-                                        if (selection.active) {
-                                            Modifier
-                                                .clickable(onClickLabel = stringResource(if (dayAllSelected) R.string.tx_deselect_day else R.string.tx_select_day)) {
-                                                    hapticLight()
-                                                    selection = selection.toggleAll(ids)
-                                                }
-                                                .semantics { selected = dayAllSelected }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (selection.active) {
-                                        SelectionCheckCircle(
-                                            selected = dayAllSelected,
-                                            sizeDp = 18,
-                                            modifier = Modifier.padding(end = 8.dp),
-                                        )
-                                    }
-                                    Text(
-                                        dayLabels[date].orEmpty(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (dayExpense > 0) {
-                                    Text(
-                                        stringResource(R.string.tx_day_expense, Money.formatMinor(dayExpense)),
-                                        style = LedgerNumerals.of(MaterialTheme.typography.labelMedium),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                        items(list, key = { it.id }, contentType = { "transaction" }) { tx ->
-                            TransactionItem(
-                                tx = tx,
-                                categoryNames = categoryMap,
-                                categoryIconKeys = categoryIconMap,
-                                merchantNameOf = state.merchantNameOf,
-                                accountNames = accountMap,
-                                tagNames = tagMap,
-                                tagIdsOf = state.tagIdsOf,
-                                currency = state.baseCurrency,
-                                selectionActive = selection.active,
-                                selected = tx.id in selection,
-                                onClick = {
-                                    if (selection.active) {
-                                        hapticLight()
-                                        selection = selection.toggle(tx.id)
-                                    } else {
-                                        hapticNavigation()
-                                        navController.navigate(Routes.add(tx.id))
-                                    }
-                                },
-                                onLongClick = {
-                                    // 长按进入多选并选中该笔；已在多选中则切换选择。
-                                    if (!selection.active) hapticLongPress() else hapticLight()
-                                    selection = selection.longPress(tx.id)
-                                },
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -512,205 +399,234 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
     }
 }
 
-/** 日期分组头：中文“9月27日  今天”，英文“Sep 27 · Today”；非今年的日期带年份。 */
-private fun dayHeaderLabel(
-    date: java.time.LocalDate,
-    today: java.time.LocalDate,
-    locale: java.util.Locale,
-    todayLabel: String,
-    yesterdayLabel: String,
-    format: String,
-): String {
-    val suffix = when (date) {
-        today -> todayLabel
-        today.minusDays(1) -> yesterdayLabel
-        else -> DateLabels.weekday(date.dayOfWeek, locale)
-    }
-    return String.format(locale, format, DateLabels.shortDate(date, today, locale), suffix)
-}
-
-/** 列表汇总（有筛选或搜索时只计符合条件的账单）：支出 / 收入 / 结余三栏，数字等宽。 */
 @Composable
-private fun MonthSummary(expense: Long, income: Long, currency: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(cardColor(), MaterialTheme.shapes.large)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        SummaryCell(stringResource(R.string.type_expense), Money.formatWithCurrency(expense, currency), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-        SummaryCell(stringResource(R.string.type_income), Money.formatWithCurrency(income, currency), incomeColor(), Modifier.weight(1f))
-        val balance = income - expense
-        SummaryCell(
-            stringResource(R.string.label_balance),
-            signedMoney(balance, currency, explicitPlus = false),
-            MaterialTheme.colorScheme.onSurface,
-            Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun SummaryCell(
-    label: String,
-    value: String,
-    color: androidx.compose.ui.graphics.Color,
-    modifier: Modifier,
-) {
-    Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Text(value, style = LedgerNumerals.of(MaterialTheme.typography.titleMedium), color = color,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TransactionItem(
-    tx: Transaction,
-    categoryNames: Map<String, String>,
-    categoryIconKeys: Map<String, String>,
-    merchantNameOf: Map<String, String>,
-    accountNames: Map<String, String>,
-    tagNames: Map<String, String>,
-    tagIdsOf: Map<String, List<String>>,
-    currency: String,
-    selectionActive: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    val rowBackground by animateColorAsState(
-        if (selected) selectionHighlightColor() else androidx.compose.ui.graphics.Color.Transparent,
-        animationSpec = tween(150),
-        label = "tx-selected-bg",
+private fun SearchField(text: String, onChange: (String) -> Unit, focus: FocusRequester) {
+    OutlinedTextField(
+        value = text,
+        onValueChange = onChange,
+        // 限一行：否则大字体或英文提示换行，开始输入时输入框会变矮、列表跳动。
+        placeholder = { Text(stringResource(R.string.tx_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(LedgerIcons.Search, contentDescription = null, Modifier.size(20.dp)) },
+        singleLine = true,
+        shape = MaterialTheme.shapes.large,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = fillColor(),
+            focusedContainerColor = fillColor(),
+            unfocusedBorderColor = Color.Transparent,
+        ),
+        trailingIcon = {
+            if (text.isNotEmpty()) {
+                IconButton(onClick = { onChange("") }) {
+                    Icon(LedgerIcons.Close, contentDescription = stringResource(R.string.tx_clear_search), Modifier.size(20.dp))
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 4.dp).focusRequester(focus),
     )
-    val transferLabel = stringResource(R.string.type_transfer)
-    val title = remember(tx, categoryNames, merchantNameOf, transferLabel) {
-        titleOf(tx, categoryNames, merchantNameOf, transferLabel)
+}
+
+/** 可以横向滑动的月份条，选中的月份下面有一小段主题色；一屏六个月。 */
+@Composable
+private fun MonthStrip(months: List<YearMonth>, selected: YearMonth, locale: Locale, onSelect: (YearMonth) -> Unit) {
+    val index = months.indexOf(selected)
+    if (index < 0) {
+        Spacer(Modifier.height(48.dp))
+        return
     }
-    val time = remember(tx.transactionTime) { timeOfDay(tx.transactionTime) }
-    val tags = remember(tx.id, tagIdsOf[tx.id], tagNames) {
-        (tagIdsOf[tx.id].orEmpty()).mapNotNull { tagNames[it] }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (index - STRIP_VISIBLE + 1).coerceAtLeast(0))
+    LaunchedEffect(index, months.size) {
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val info = visible.firstOrNull { it.index == index }
+        val viewport = listState.layoutInfo.viewportEndOffset
+        // 选中的月份已经完整可见时不滚动。
+        if (info == null || info.offset < 0 || info.offset + info.size > viewport) {
+            listState.animateScrollToItem((index - STRIP_VISIBLE / 2).coerceAtLeast(0))
+        }
     }
-    val tagText = remember(tags) { if (tags.isEmpty()) "" else " · ${tags.joinToString("|")}" }
-    val subtitle = remember(tx, categoryNames, accountNames) {
-        if (tx.type == TransactionType.TRANSFER) {
-            "${accountNames[tx.accountId] ?: ""} → ${tx.targetAccountId?.let { accountNames[it] } ?: ""}"
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+        val width = maxWidth / STRIP_VISIBLE
+        LazyRow(state = listState, modifier = Modifier.selectableGroup()) {
+            items(months, key = { it.toString() }) { month ->
+                val isSelected = month == selected
+                val description = DateLabels.yearMonth(month, locale)
+                Column(
+                    Modifier
+                        .width(width)
+                        .clip(MaterialTheme.shapes.small)
+                        .selectable(selected = isSelected, role = Role.Tab) { onSelect(month) }
+                        .height(48.dp)
+                        .clearAndSetSemantics { contentDescription = description },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    ShrinkingAmount(
+                        DateLabels.month(month.monthValue, locale),
+                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        weight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    Box(
+                        Modifier
+                            .padding(top = 4.dp)
+                            .size(18.dp, 3.dp)
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val STRIP_VISIBLE = 6
+
+/** 横向滑过一定距离后换月；纵向滑动仍由列表处理。 */
+private fun Modifier.monthSwipe(onStep: (Int) -> Unit): Modifier = pointerInput(Unit) {
+    var distance = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { distance = 0f },
+        onDragEnd = { if (kotlin.math.abs(distance) > 50.dp.toPx()) onStep(if (distance < 0) 1 else -1) },
+    ) { change, amount ->
+        change.consume()
+        distance += amount
+    }
+}
+
+/** 支出 / 收入 / 结余，只计列表中的账单；有筛选条件或在搜索时，结余没有意义，不显示。 */
+@Composable
+private fun MonthSummary(state: TransactionsUiState) {
+    Row(Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, top = 10.dp, bottom = 6.dp)) {
+        SummaryFigure(
+            stringResource(R.string.type_expense), amountText(animatedMinor(state.expenseTotal)), Modifier.weight(1f).padding(end = 8.dp),
+        )
+        SummaryFigure(
+            stringResource(R.string.type_income), amountText(animatedMinor(state.incomeTotal)), Modifier.weight(1f).padding(end = 8.dp),
+            valueColor = incomeColor(),
+        )
+        if (state.filter.isActive) {
+            Spacer(Modifier.weight(1f))
         } else {
-            "${categoryNames[tx.categoryId] ?: ""} · ${accountNames[tx.accountId] ?: ""}"
+            SummaryFigure(
+                stringResource(R.string.label_balance), amountText(animatedMinor(state.incomeTotal - state.expenseTotal)), Modifier.weight(1f),
+            )
         }
     }
-    val amountText = remember(tx.amount, tx.type, currency) {
-        when (tx.type) {
-            TransactionType.EXPENSE -> signedMoney(-tx.amount, currency)
-            TransactionType.INCOME -> signedMoney(tx.amount, currency)
-            TransactionType.TRANSFER -> signedMoney(tx.amount, currency, explicitPlus = false)
+}
+
+@Composable
+private fun TransactionList(
+    state: TransactionsUiState,
+    pendingCount: Int,
+    selection: MultiSelection,
+    onSelectionChange: (MultiSelection) -> Unit,
+    onOpenPending: () -> Unit,
+    onOpen: (Transaction) -> Unit,
+) {
+    val hapticLight = rememberHapticLight()
+    val hapticLongPress = rememberHapticLongPress()
+    val days = remember(state.transactions) {
+        state.transactions.groupBy { TimeUtils.localDateOf(it.transactionTime) }
+            .toSortedMap(compareByDescending { it })
+            .map { (date, list) -> DayGroup(date, list) }
+    }
+    val maxExpense = remember(days) { days.maxOfOrNull { it.expense } ?: 0L }
+    // 换月或条件变化后回到顶部：列表默认停在原来那条账单，较新的会被留在上方看不到；从详情返回时位置不变。
+    val listState = rememberSaveable(state.filter, state.selectedMonth.toString(), saver = LazyListState.Saver) { LazyListState() }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = floatingBarClearance()),
+    ) {
+        if (pendingCount > 0) {
+            item(key = "pending") { PendingPaymentsBanner(pendingCount, onOpenPending, Modifier.padding(vertical = 6.dp)) }
+        }
+        if (days.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    icon = if (state.filter.isActive) LedgerIcons.Search else LedgerIcons.Bills,
+                    title = stringResource(if (state.filter.isActive) R.string.tx_empty_filtered else R.string.tx_empty_month),
+                    subtitle = if (state.filter.isActive) stringResource(R.string.tx_empty_filtered_hint) else "",
+                    modifier = Modifier.padding(PageMargin),
+                )
+            }
+        }
+        days.forEach { day ->
+            item(key = "header-${day.date}", contentType = "day-header") {
+                DayHeader(day, state.today, maxExpense, selection) {
+                    hapticLight()
+                    onSelectionChange(selection.toggleAll(day.ids))
+                }
+            }
+            items(day.transactions, key = { it.id }, contentType = { "transaction" }) { tx ->
+                TransactionRow(
+                    tx = tx,
+                    names = state.names,
+                    selected = if (selection.active) tx.id in selection else null,
+                    onClick = {
+                        if (selection.active) {
+                            hapticLight()
+                            onSelectionChange(selection.toggle(tx.id))
+                        } else {
+                            onOpen(tx)
+                        }
+                    },
+                    onLongClickLabel = if (selection.active) null else stringResource(R.string.tx_multi_select),
+                    onLongClick = {
+                        // 长按进入多选并选中该笔；已在多选中则切换选择。
+                        if (!selection.active) hapticLongPress() else hapticLight()
+                        onSelectionChange(selection.longPress(tx.id))
+                    },
+                )
+            }
         }
     }
+}
+
+private class DayGroup(val date: LocalDate, val transactions: List<Transaction>) {
+    val ids: List<String> = transactions.map { it.id }
+    val expense: Long = transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+}
+
+/** 日期、表示当天支出多少的一小段横条（与列表里最高的一天比）、当天支出合计。多选时点整行选中当天。 */
+@Composable
+private fun DayHeader(day: DayGroup, today: LocalDate, maxExpense: Long, selection: MultiSelection, onToggleDay: () -> Unit) {
+    val allSelected = selection.active && selection.allSelected(day.ids)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(rowBackground)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                onClickLabel = if (selectionActive) stringResource(if (selected) R.string.tx_deselect else R.string.tx_select)
-                    else stringResource(R.string.tx_edit),
-                onLongClickLabel = if (selectionActive) null else stringResource(R.string.tx_multi_select),
-                hapticFeedbackEnabled = false,
+            .then(
+                if (selection.active) {
+                    Modifier
+                        .clickable(
+                            onClickLabel = stringResource(if (allSelected) R.string.tx_deselect_day else R.string.tx_select_day),
+                            onClick = onToggleDay,
+                        )
+                        .semantics { selected = allSelected }
+                } else {
+                    Modifier
+                },
             )
-            .then(if (selectionActive) Modifier.semantics { this.selected = selected } else Modifier)
-            .heightIn(min = 60.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .heightIn(min = if (selection.active) 48.dp else 40.dp)
+            .padding(start = PageMargin, end = PageMargin, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-          // 选中时圆标换成主色对勾圆；多选中未选中的行在圆标右下角给出空心选择圈。
-          Box(modifier = Modifier.size(38.dp)) {
-            androidx.compose.animation.Crossfade(
-                targetState = selected,
-                animationSpec = tween(150),
-                label = "tx-badge-check",
-            ) { showCheck ->
-              if (showCheck) {
-                SelectionCheckCircle(selected = true, sizeDp = 38)
-              } else if (tx.type == TransactionType.TRANSFER) {
+        if (selection.active) SelectionCheckCircle(allSelected, Modifier.padding(end = 8.dp), sizeDp = 18)
+        Text(
+            dayLabel(day.date, today),
+            style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium).copy(fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            if (day.expense > 0L && maxExpense > 0L) {
                 Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .background(transferContainerColor(), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.SwapHoriz, contentDescription = stringResource(R.string.type_transfer),
-                        tint = transferColor(), modifier = Modifier.size(20.dp))
-                }
-              } else {
-                val categoryName = categoryNames[tx.categoryId] ?: stringResource(R.string.label_other)
-                CategoryBadge(
-                    name = categoryName,
-                    type = if (tx.type == TransactionType.EXPENSE) {
-                        io.github.twc528491.betterledger.domain.model.CategoryType.EXPENSE
-                    } else {
-                        io.github.twc528491.betterledger.domain.model.CategoryType.INCOME
-                    },
-                    sizeDp = 38,
-                    visualKey = tx.categoryId ?: categoryName,
-                    iconKey = categoryIconKeys[tx.categoryId],
-                )
-              }
-            }
-            if (selectionActive && !selected) {
-                SelectionCheckCircle(
-                    selected = false,
-                    sizeDp = 14,
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                )
-            }
-          }
-            Column(modifier = Modifier.padding(start = 12.dp, end = 8.dp)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-                Text(
-                    "$time · $subtitle$tagText",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    Modifier
+                        .widthIn(max = 120.dp)
+                        .fillMaxWidth((day.expense.toDouble() / maxExpense).toFloat())
+                        .widthIn(min = 4.dp)
+                        .height(2.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
                 )
             }
         }
-        Text(
-            amountText,
-            style = LedgerNumerals.of(MaterialTheme.typography.titleMedium),
-            fontWeight = FontWeight.SemiBold,
-            color = amountColor(tx.type),
-        )
+        DayExpenseText(day.expense)
     }
-}
-
-private fun timeOfDay(ms: Long): String {
-    val time = java.time.Instant.ofEpochMilli(ms)
-        .atZone(java.time.ZoneId.systemDefault())
-        .toLocalTime()
-    return "%02d:%02d".format(time.hour, time.minute)
-}
-
-private fun titleOf(
-    tx: Transaction,
-    categoryNames: Map<String, String>,
-    merchantNameOf: Map<String, String>,
-    transferLabel: String,
-): String = when {
-    tx.merchantId != null && merchantNameOf[tx.merchantId] != null -> merchantNameOf[tx.merchantId]!!
-    !tx.note.isNullOrEmpty() -> tx.note!!
-    else -> categoryNames[tx.categoryId] ?: transferLabel
 }

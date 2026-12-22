@@ -29,6 +29,8 @@
     <string name="add_field_tags">Tags</string>
     <string name="add_field_from_account">From account</string>
     <string name="add_field_to_account">To account</string>
+    <string name="add_swap_accounts">Swap</string>
+    <string name="add_amount_cd">Amount %1$s</string>
     <string name="add_placeholder_choose">Choose</string>
     <string name="add_placeholder_optional">Optional</string>
     <string name="add_field_click_label">Choose %1$s</string>

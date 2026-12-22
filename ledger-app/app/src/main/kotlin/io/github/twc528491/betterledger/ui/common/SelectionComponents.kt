@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.twc528491.betterledger.R
 
@@ -58,9 +59,11 @@ fun SelectionTopBar(
     allSelected: Boolean,
     onClose: () -> Unit,
     onToggleAll: () -> Unit,
+    height: Dp = 64.dp,
     actions: @Composable RowScope.() -> Unit,
 ) {
     TopAppBar(
+        expandedHeight = height,
         title = { Text(pluralStringResource(R.plurals.core_selected_count, count, count)) },
         navigationIcon = {
             IconButton(onClick = onClose) {

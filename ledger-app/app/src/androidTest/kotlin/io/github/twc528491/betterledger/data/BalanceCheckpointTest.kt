@@ -200,8 +200,8 @@ class BalanceCheckpointTest {
     @Test
     fun balancesAtSeveralTimesFollowTheSameRules() = runTest {
         val l = ledger()
-        val a = account("a", initial = 1_000)
-        val b = account("b", initial = 500)
+        val a = account("a", initial = 1_000).id
+        val b = account("b", initial = 500).id
         val late = accountRepo.addAccount("late", AccountType.CASH, "CNY", 300, t0 + 20 * DAY).getOrThrow().id
         expense(l, a, 100, t0 + DAY)
         transfer(l, a, b, 200, t0 + 5 * DAY)

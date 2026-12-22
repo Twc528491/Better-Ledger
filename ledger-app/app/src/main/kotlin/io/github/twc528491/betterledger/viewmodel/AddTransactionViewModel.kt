@@ -243,8 +243,19 @@ class AddTransactionViewModel(
         _uiState.value = _uiState.value.copy(amountText = text, error = null)
     }
 
+    /** 转账时选了已经是转入的账户：两端对调，不会出现自己转给自己。 */
     fun setAccountId(id: String?) {
-        _uiState.value = _uiState.value.copy(accountId = id, error = null)
+        val s = _uiState.value
+        val target = if (s.type == TransactionType.TRANSFER && id != null && id == s.targetAccountId) s.accountId else s.targetAccountId
+        _uiState.value = s.copy(accountId = id, targetAccountId = target, error = null)
+        refreshSameDayCalibration()
+    }
+
+    /** 对调转出与转入；还没选转入时不动。 */
+    fun swapAccounts() {
+        val s = _uiState.value
+        val target = s.targetAccountId ?: return
+        _uiState.value = s.copy(accountId = target, targetAccountId = s.accountId, error = null)
         refreshSameDayCalibration()
     }
 

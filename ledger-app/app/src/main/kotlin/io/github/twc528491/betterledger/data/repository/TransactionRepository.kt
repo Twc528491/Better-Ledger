@@ -12,6 +12,7 @@ import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.YearMonth
 import java.util.UUID
@@ -49,6 +50,14 @@ class TransactionRepository(
 
     fun observeByLedger(ledgerId: String): Flow<List<Transaction>> =
         transactionDao.observeByLedger(ledgerId).map { list -> list.map { it.toDomain() } }
+
+    /** 有账单的最早与最晚月份；没有账单时为 null。 */
+    fun observeMonthRange(ledgerId: String): Flow<ClosedRange<YearMonth>?> =
+        transactionDao.observeTimeRange(ledgerId).map { range ->
+            val earliest = range.earliest ?: return@map null
+            val latest = range.latest ?: return@map null
+            YearMonth.from(TimeUtils.localDateOf(earliest))..YearMonth.from(TimeUtils.localDateOf(latest))
+        }.distinctUntilChanged()
 
     fun observeMonth(ledgerId: String, month: YearMonth): Flow<List<Transaction>> =
         transactionDao.observeBetween(

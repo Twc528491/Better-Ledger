@@ -29,6 +29,8 @@
     <string name="add_field_tags">标签</string>
     <string name="add_field_from_account">转出账户</string>
     <string name="add_field_to_account">转入账户</string>
+    <string name="add_swap_accounts">对调</string>
+    <string name="add_amount_cd">金额 %1$s</string>
     <string name="add_placeholder_choose">选择</string>
     <string name="add_placeholder_optional">可选</string>
     <string name="add_field_click_label">选择%1$s</string>

@@ -21,6 +21,8 @@ data class CategorySum(
     val total: Long,
 )
 
+data class TimeRange(val earliest: Long?, val latest: Long?)
+
 @Dao
 interface TransactionDao {
 
@@ -42,6 +44,13 @@ interface TransactionDao {
             "ORDER BY transactionTime DESC"
     )
     fun observeBetween(ledgerId: String, startMs: Long, endMs: Long): Flow<List<TransactionEntity>>
+
+    /** 某账本最早与最晚一笔账单的时间；没有账单时两者为 null。 */
+    @Query(
+        "SELECT MIN(transactionTime) AS earliest, MAX(transactionTime) AS latest FROM `transaction` " +
+            "WHERE ledgerId = :ledgerId AND isDeleted = 0"
+    )
+    fun observeTimeRange(ledgerId: String): Flow<TimeRange>
 
     @Query(
         "SELECT * FROM `transaction` WHERE ledgerId = :ledgerId AND isDeleted = 1 " +

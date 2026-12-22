@@ -1,27 +1,24 @@
 package io.github.twc528491.betterledger.ui.transaction
 
-import io.github.twc528491.betterledger.ui.common.fillColor
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -39,29 +37,28 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,10 +66,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,43 +93,29 @@ import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.navigation.AddPrefill
 import io.github.twc528491.betterledger.navigation.Routes
-import io.github.twc528491.betterledger.ui.common.AccountBadge
-import io.github.twc528491.betterledger.ui.common.CategoryBadge
-import io.github.twc528491.betterledger.ui.common.accountTypeLabel
-import io.github.twc528491.betterledger.ui.common.amountColor
-import io.github.twc528491.betterledger.ui.common.cardColor
+import io.github.twc528491.betterledger.ui.common.CategoryVisuals
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.PageAction
+import io.github.twc528491.betterledger.ui.common.ShrinkToFit
+import io.github.twc528491.betterledger.ui.common.TextTab
+import io.github.twc528491.betterledger.ui.common.TonalIconBadge
+import io.github.twc528491.betterledger.ui.common.bigAmountText
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
+import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
+import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
-import io.github.twc528491.betterledger.ui.common.transferContainerColor
+import io.github.twc528491.betterledger.ui.settings.CategoryIconSheet
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.asString
 import io.github.twc528491.betterledger.util.userMessage
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import io.github.twc528491.betterledger.viewmodel.AddTransactionViewModel
-import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
-import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
-import io.github.twc528491.betterledger.ui.settings.CategoryIconSheet
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
-import io.github.twc528491.betterledger.navigation.AddPrefill
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.runtime.key
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -151,8 +143,6 @@ fun AddTransactionScreen(
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
     var showDatePicker by remember { mutableStateOf(false) }
-    var showAccountPicker by remember { mutableStateOf(false) }
-    var pickTarget by remember { mutableStateOf(false) }
     var showMerchantPicker by remember { mutableStateOf(false) }
     var showTagPicker by remember { mutableStateOf(false) }
     var showNoteEditor by remember { mutableStateOf(false) }
@@ -173,7 +163,7 @@ fun AddTransactionScreen(
     val fontScale = LocalDensity.current.fontScale
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     // 键盘尺寸只取决于屏幕与字号，与弹层 / 输入法无关，整页布局因此保持稳定。
-    val keyboardKeyHeight = if (screenHeightDp < 720 || fontScale > 1.3f) 48.dp else 52.dp
+    val keyboardKeyHeight = if (screenHeightDp < 720 || fontScale > 1.3f) 48.dp else 54.dp
     LaunchedEffect(txId) { vm.load(txId, prefill) }
 
     LaunchedEffect(state.saved) {
@@ -195,25 +185,35 @@ fun AddTransactionScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    TypeSwitcher(selected = state.type, onSelect = vm::setType)
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PageAction(LedgerIcons.Back, stringResource(R.string.action_back), MaterialTheme.colorScheme.onSurface) {
+                    navController.popBackStack()
+                }
+                Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.Center) {
+                    TransactionType.entries.forEach { type ->
+                        TextTab(typeLabel(type), selected = type == state.type) { vm.setType(type) }
                     }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
+                }
+                Spacer(Modifier.width(48.dp))
+            }
         },
         bottomBar = {
             // 金额键盘常驻：选择面板与系统输入法都以覆盖层出现，不再收起 / 展开键盘，
             // 避免正文可用高度瞬间变化导致分类网格行数跳变与闪烁。
-            AmountKeyboard(
+            Column(Modifier.background(MaterialTheme.colorScheme.background)) {
+              // 错误提示紧挨着“保存”，上半部分滚到哪里都看得见。
+              state.error?.let {
+                Text(
+                    it.asString(),
+                    Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+              }
+              AmountKeyboard(
                 saving = state.isSaving || state.isResolvingMerchant,
                 keyHeight = keyboardKeyHeight,
                 onKey = { vm.setAmountText(AmountEntry.press(state.amountText, it)) },
@@ -225,27 +225,25 @@ fun AddTransactionScreen(
                         vm.save()
                     }
                 },
-            )
+              )
+            }
         },
     ) { padding ->
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-          val categoryRows = if (maxHeight < 560.dp || fontScale > 1.2f) 2 else 3
+          val categoryRows = 2
           val categoryColumns = if (maxWidth < 360.dp || fontScale > 1.35f) 4 else 5
           val compactCategory = maxHeight < 390.dp || fontScale > 1.4f
           val allCategories = state.expenseCategories + state.incomeCategories
           Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 12.dp),
           ) {
-            AmountPanel(
-                type = state.type,
+            AmountHeader(
+                label = listOfNotNull(
+                    if (state.editing != null) editingTypeLabel(state.type) else typeLabel(state.type),
+                    CategorySelection.label(allCategories, state.categoryId).takeIf { state.type != TransactionType.TRANSFER },
+                ).joinToString(" · "),
                 amountText = state.amountText,
                 currency = state.baseCurrency,
-                editing = state.editing != null,
-                category = allCategories.firstOrNull { it.id == state.categoryId },
-                categoryLabel = CategorySelection.label(allCategories, state.categoryId)
-                    ?: stringResource(R.string.add_choose_root_category),
             )
 
             if (state.type != TransactionType.TRANSFER) {
@@ -259,12 +257,12 @@ fun AddTransactionScreen(
                 val childGridState = rememberLazyGridState()
                 val shownPage = pagerState.currentPage.coerceIn(0, pageCount - 1)
                 LaunchedEffect(state.type) { pagerState.scrollToPage(0) }
-                val tileBadge = if (compactCategory) 38 else 42
+                val tileBadge = if (compactCategory) 38 else 44
                 val labelLineHeight = with(LocalDensity.current) {
                     MaterialTheme.typography.labelMedium.lineHeight.toDp()
                 }
-                // 圆标（含 6dp 选中描边）+ 名称行高 + 上下留白，避免最底行文字被裁切。
-                val tileHeight = (tileBadge + 6).dp + labelLineHeight + 14.dp
+                // 圆标 + 名称行高 + 上下留白，避免最底行文字被裁切。
+                val tileHeight = tileBadge.dp + labelLineHeight + 16.dp
                 val categoryGridHeight = tileHeight * categoryRows + 4.dp * (categoryRows - 1)
                 val selectedRoot = categories.firstOrNull { it.id == expandedRootId }
                 // 仅在分类数据首次就绪时（如编辑已选子类的旧账单）自动展开一次；
@@ -276,50 +274,48 @@ fun AddTransactionScreen(
                         if (expandedRootId == null && selected?.parentId != null) expandedRootId = selected.parentId
                     }
                 }
-                Surface(shape = MaterialTheme.shapes.large, color = cardColor()) {
-                  Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val muted = MaterialTheme.colorScheme.onSurfaceVariant
                         if (expandedRootId != null && selectedRoot != null) {
-                            IconButton(
-                                onClick = { expandedRootId = null },
-                                modifier = Modifier.size(44.dp),
+                            Row(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.add_back_to_root_categories)) {
+                                        expandedRootId = null
+                                    }
+                                    .heightIn(min = 48.dp)
+                                    .padding(start = 6.dp, end = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.add_back_to_root_categories))
+                                Icon(LedgerIcons.ChevronLeft, null, Modifier.size(20.dp), tint = muted)
+                                Text(stringResource(R.string.add_root_categories), Modifier.padding(start = 4.dp),
+                                    style = MaterialTheme.typography.bodyMedium, color = muted)
                             }
-                            Text(stringResource(R.string.add_root_categories), style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("/", modifier = Modifier.padding(horizontal = 6.dp),
-                                color = MaterialTheme.colorScheme.outline)
-                            Text(selectedRoot.name, modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleSmall, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
+                            Text(selectedRoot.name, modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         } else {
-                            Text(stringResource(R.string.add_category), style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.padding(start = 8.dp).weight(1f))
+                            Text(stringResource(R.string.add_category), style = MaterialTheme.typography.bodyMedium, color = muted,
+                                modifier = Modifier.padding(start = 12.dp).weight(1f))
                             if (pageCount > 1) {
-                                IconButton(
-                                    onClick = { if (shownPage > 0) pagerScope.launch {
-                                        pagerState.animateScrollToPage(shownPage - 1)
-                                    } },
-                                    enabled = shownPage > 0,
-                                    modifier = Modifier.size(40.dp),
+                                // 点一下到下一页，最后一页回到第一页；也可以直接左右滑动。
+                                Row(
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.add_next_category_page)) {
+                                            pagerScope.launch { pagerState.animateScrollToPage((shownPage + 1) % pageCount) }
+                                        }
+                                        .heightIn(min = 48.dp)
+                                        .padding(start = 12.dp, end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                        contentDescription = stringResource(R.string.add_previous_category_page))
-                                }
-                                PageDots(count = pageCount, current = shownPage)
-                                IconButton(
-                                    onClick = { if (shownPage + 1 < pageCount) pagerScope.launch {
-                                        pagerState.animateScrollToPage(shownPage + 1)
-                                    } },
-                                    enabled = shownPage + 1 < pageCount,
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = stringResource(R.string.add_next_category_page))
+                                    Text("${shownPage + 1} / $pageCount",
+                                        style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium), color = muted)
+                                    Icon(LedgerIcons.ChevronRight, null, Modifier.size(18.dp), tint = muted)
                                 }
                             }
                         }
@@ -439,7 +435,6 @@ fun AddTransactionScreen(
                             }
                         }
                     }
-                  }
                 }
             }
 
@@ -447,59 +442,61 @@ fun AddTransactionScreen(
             val selectedTagText = remember(state.tags, state.selectedTagIds, tagSeparator) {
                 state.tags.filter { it.id in state.selectedTagIds }.joinToString(tagSeparator) { it.name }
             }
-            val accountName = state.accounts.firstOrNull { it.id == state.accountId }?.name
             val merchantName = state.merchants.firstOrNull { it.id == state.merchantId }?.name
-            if (state.type != TransactionType.TRANSFER) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EntryField(stringResource(R.string.add_field_account), accountName, stringResource(R.string.add_placeholder_choose), Modifier.weight(1f)) {
-                        pickTarget = false; showAccountPicker = true
-                    }
-                    EntryField(stringResource(R.string.add_field_date), dateLabel(state.time), stringResource(R.string.add_placeholder_choose), Modifier.weight(1f)) {
-                        showDatePicker = true
-                    }
+            val isTransfer = state.type == TransactionType.TRANSFER
+            if (isTransfer) {
+                Spacer(Modifier.height(20.dp))
+                AccountOptions(stringResource(R.string.add_field_from_account), state.accounts, state.accountId, vm::setAccountId)
+                Row(
+                    Modifier
+                        .padding(start = 76.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = state.targetAccountId != null, role = Role.Button, onClick = vm::swapAccounts)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (state.targetAccountId != null) 1f else 0.45f)
+                    Icon(LedgerIcons.Swap, null, Modifier.size(18.dp), tint = color)
+                    Text(stringResource(R.string.add_swap_accounts), Modifier.padding(start = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = color)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EntryField(stringResource(R.string.add_field_merchant), merchantName, stringResource(R.string.add_placeholder_optional), Modifier.weight(1f)) { showMerchantPicker = true }
-                    EntryField(stringResource(R.string.add_field_note), state.note.ifEmpty { null }, stringResource(R.string.add_placeholder_optional), Modifier.weight(1f)) {
-                        showNoteEditor = true
-                    }
-                    EntryField(stringResource(R.string.add_field_tags), selectedTagText.ifEmpty { null }, stringResource(R.string.add_placeholder_optional), Modifier.weight(1f)) {
-                        showTagPicker = true
-                    }
-                }
+                AccountOptions(
+                    stringResource(R.string.add_field_to_account), state.accounts.filter { it.id != state.accountId },
+                    state.targetAccountId, vm::setTargetAccountId,
+                )
+                Spacer(Modifier.height(20.dp))
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EntryField(stringResource(R.string.add_field_from_account), accountName, stringResource(R.string.add_placeholder_choose), Modifier.weight(1f)) {
-                        pickTarget = false; showAccountPicker = true
-                    }
-                    EntryField(stringResource(R.string.add_field_to_account),
-                        state.accounts.firstOrNull { it.id == state.targetAccountId }?.name,
-                        stringResource(R.string.add_placeholder_choose),
-                        Modifier.weight(1f)) {
-                        pickTarget = true; showAccountPicker = true
-                    }
+                AccountOptions(
+                    stringResource(R.string.add_field_account), state.accounts, state.accountId, vm::setAccountId,
+                    Modifier.padding(top = 6.dp),
+                )
+            }
+            if (state.time > 0L) {
+                DateOptions(
+                    selected = TimeUtils.localDateOf(state.time),
+                    today = LocalDate.now(),
+                    onSelect = { vm.setTime(DatePickerSelection.withPickedDate(state.time, it, ZoneId.systemDefault())) },
+                    onOpenPicker = { showDatePicker = true },
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Row(Modifier.padding(start = PageMargin, end = PageMargin, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val optional = stringResource(R.string.add_placeholder_optional)
+                // 转账不设置商家。
+                if (!isTransfer) {
+                    EntryField(stringResource(R.string.add_field_merchant), merchantName, optional, Modifier.weight(1f)) { showMerchantPicker = true }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EntryField(stringResource(R.string.add_field_date), dateLabel(state.time), stringResource(R.string.add_placeholder_choose), Modifier.weight(1f)) {
-                        showDatePicker = true
-                    }
-                    EntryField(stringResource(R.string.add_field_note), state.note.ifEmpty { null }, stringResource(R.string.add_placeholder_optional), Modifier.weight(1f)) {
-                        showNoteEditor = true
-                    }
-                    EntryField(stringResource(R.string.add_field_tags), selectedTagText.ifEmpty { null }, stringResource(R.string.add_placeholder_optional), Modifier.weight(1f)) {
-                        showTagPicker = true
-                    }
-                }
+                EntryField(stringResource(R.string.add_field_note), state.note.ifEmpty { null }, optional, Modifier.weight(1f)) { showNoteEditor = true }
+                EntryField(stringResource(R.string.add_field_tags), selectedTagText.ifEmpty { null }, optional, Modifier.weight(1f)) { showTagPicker = true }
             }
             if (state.sameDayCalibration.isVisible) {
-                BeforeCalibrationSwitch(state.isBeforeCalibration, vm::setBeforeCalibration)
+                BeforeCalibrationSwitch(state.isBeforeCalibration, vm::setBeforeCalibration,
+                    Modifier.padding(start = PageMargin, end = PageMargin, top = 10.dp))
             }
             state.merchantNotice?.let {
-                Text(it.asString(), color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelMedium)
-            }
-            state.error?.let {
-                Text(it.asString(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(it.asString(), Modifier.padding(start = PageMargin, end = PageMargin, top = 8.dp),
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             }
           }
         }
@@ -510,32 +507,6 @@ fun AddTransactionScreen(
             initialTime = state.time,
             onDismiss = { showDatePicker = false },
             onConfirm = { time -> vm.setTime(time); showDatePicker = false },
-        )
-    }
-
-    if (showAccountPicker) {
-        val otherAccountId = if (pickTarget) state.accountId else state.targetAccountId
-        EntryPickerSheet(
-            title = if (state.type == TransactionType.TRANSFER)
-                stringResource(if (pickTarget) R.string.add_choose_to_account else R.string.add_choose_from_account)
-            else stringResource(R.string.add_choose_account),
-            subtitle = if (state.type == TransactionType.TRANSFER)
-                stringResource(R.string.add_accounts_must_differ) else null,
-            options = state.accounts.filter { state.type != TransactionType.TRANSFER || it.id != otherAccountId }
-                .map { account ->
-                    EntryPickerOption(
-                        id = account.id,
-                        title = account.name,
-                        detail = "${accountTypeLabel(account.type)} · ${account.currency}",
-                        leading = { AccountBadge(account.type, sizeDp = 36) },
-                        selected = account.id == if (pickTarget) state.targetAccountId else state.accountId,
-                    )
-                },
-            onPick = { id ->
-                if (pickTarget) vm.setTargetAccountId(id) else vm.setAccountId(id)
-                showAccountPicker = false
-            },
-            onDismiss = { showAccountPicker = false },
         )
     }
 
@@ -659,11 +630,6 @@ private fun editingTypeLabel(t: TransactionType): String = stringResource(
     },
 )
 
-private fun dateLabel(ms: Long): String {
-    val date = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
-    return "%04d-%02d-%02d".format(date.year, date.monthValue, date.dayOfMonth)
-}
-
 /** 补记早于账户起始日期的账单：说明影响，确认后把起始日期提前并继续保存。 */
 @Composable
 private fun MoveAccountStartDialog(
@@ -722,7 +688,7 @@ internal fun BeforeCalibrationSwitch(checked: Boolean, onChange: (Boolean) -> Un
         modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .background(cardColor())
+            .background(fillColor())
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .heightIn(min = 52.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -740,131 +706,36 @@ internal fun BeforeCalibrationSwitch(checked: Boolean, onChange: (Boolean) -> Un
     }
 }
 
-/** 顶栏内的类型切换：胶囊分段，选中项为白底浮起块。 */
+/** 类型与分类、大号金额和光标。金额太长时整体缩小，不截断。 */
 @Composable
-private fun TypeSwitcher(selected: TransactionType, onSelect: (TransactionType) -> Unit) {
-    Row(
-        modifier = Modifier
-            .background(fillColor(), CircleShape)
-            .padding(3.dp)
-            .selectableGroup(),
-    ) {
-        TransactionType.entries.forEach { type ->
-            val isSelected = type == selected
-            val container by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-                animationSpec = tween(160), label = "type-bg",
-            )
+private fun AmountHeader(label: String, amountText: String, currency: String) {
+    val draft = AmountEntry.fromStored(amountText)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val density = LocalDensity.current
+    val spoken = stringResource(R.string.add_amount_cd, Money.symbolFor(currency) + draft.ifEmpty { "0" })
+    Column(Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, top = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val text = remember(draft, currency, muted) {
+            bigAmountText(Money.symbolFor(currency), "", "", muted) +
+                if (draft.isEmpty()) AnnotatedString("0", SpanStyle(color = muted)) else AnnotatedString(draft)
+        }
+        ShrinkToFit(
+            text, 60.sp,
+            Modifier.clearAndSetSemantics { contentDescription = spoken },
+            reservePx = with(density) { 10.dp.roundToPx() },
+        ) { size ->
             Box(
-                modifier = Modifier
-                    .height(36.dp)
-                    .widthIn(min = 64.dp)
-                    .background(container, CircleShape)
-                    .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(type) })
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    typeLabel(type),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) amountColor(type) else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-/** 金额面板：左侧显示当前分类（或转账），右侧大号金额；底色随收支类型变化。 */
-@Composable
-private fun AmountPanel(
-    type: TransactionType,
-    amountText: String,
-    currency: String,
-    editing: Boolean,
-    category: Category?,
-    categoryLabel: String,
-) {
-    val background by animateColorAsState(
-        when (type) {
-            TransactionType.EXPENSE -> fillColor()
-            TransactionType.INCOME -> fillColor()
-            TransactionType.TRANSFER -> transferContainerColor()
-        },
-        animationSpec = tween(200), label = "amount-bg",
-    )
-    val accent = amountColor(type)
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp)
-            .background(background, MaterialTheme.shapes.large)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when {
-            type == TransactionType.TRANSFER -> Box(
-                Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp)) }
-            category != null -> CategoryBadge(category.name, category.type, sizeDp = 40,
-                visualKey = category.id, iconKey = category.iconKey)
-            else -> Box(
-                Modifier.size(40.dp).border(1.5.dp, accent.copy(alpha = 0.35f), CircleShape),
-            )
-        }
-        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Text(
-                if (editing) editingTypeLabel(type) else typeLabel(type),
-                style = MaterialTheme.typography.labelMedium,
-                color = accent,
-            )
-            Text(
-                if (type == TransactionType.TRANSFER) stringResource(R.string.add_between_accounts) else categoryLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        val amount = AmountEntry.fromStored(amountText).ifEmpty { "0.00" }
-        Row(
-            modifier = Modifier.padding(start = 8.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Text(Money.symbolFor(currency),
-                style = MaterialTheme.typography.titleMedium, color = accent,
-                modifier = Modifier.padding(bottom = 4.dp, end = 3.dp))
-            Text(
-                amount,
-                color = accent,
-                style = LedgerNumerals.of(MaterialTheme.typography.headlineMedium),
-                fontSize = if (amount.length > 12) 22.sp else 30.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PageDots(count: Int, current: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(count) { index ->
-            Box(
-                Modifier.size(width = if (index == current) 14.dp else 6.dp, height = 6.dp)
-                    .background(
-                        if (index == current) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant,
-                        CircleShape,
-                    ),
+                Modifier
+                    .padding(start = 6.dp)
+                    .size(2.dp, with(density) { (size * 0.8f).toDp() })
+                    .background(MaterialTheme.colorScheme.primary),
             )
         }
     }
 }
 
 /**
- * 分类格：无卡片底，只保留圆标与名称；选中时圆标加主色描边、名称变主色。
+ * 分类格：圆标 + 名称。平时圆标为中性填充，选中时圆标填主题色、名称变主题色。
  * 传入 [onLongClick] 时支持长按（一级分类长按菜单），[menu] 为锚定在该格上的弹出菜单。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -879,7 +750,7 @@ private fun CategoryTile(
     menu: @Composable () -> Unit = {},
     onClick: () -> Unit,
 ) {
-    val badge = if (compact) 38 else 42
+    val badge = if (compact) 38 else 44
     val interaction = if (onLongClick == null) {
         Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
     } else {
@@ -902,35 +773,29 @@ private fun CategoryTile(
         verticalArrangement = Arrangement.Center,
     ) {
         menu()
-        Box(
-            Modifier.size((badge + 6).dp)
-                .border(
-                    width = 2.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            CategoryBadge(category.name, category.type, sizeDp = badge, visualKey = category.id,
-                iconKey = category.iconKey)
-        }
+        TonalIconBadge(
+            CategoryVisuals.iconFor(category.name, category.type, category.iconKey),
+            background = if (selected) MaterialTheme.colorScheme.primary else fillColor(),
+            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            contentDescription = null,
+            sizeDp = badge,
+        )
         Text(
             labelOverride ?: category.name,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }
 
-/** 二级网格末尾的“新建”格：虚线圆 + 加号，尺寸与分类格一致，不打乱网格行高。 */
+/** 二级网格末尾的“新建”格，尺寸与分类格一致。 */
 @Composable
 private fun AddCategoryTile(compact: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val badge = if (compact) 38 else 42
-    val outline = MaterialTheme.colorScheme.outline
+    val badge = if (compact) 38 else 44
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -939,36 +804,14 @@ private fun AddCategoryTile(compact: Boolean, modifier: Modifier, onClick: () ->
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size((badge + 6).dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(badge.dp).drawBehind {
-                    val stroke = 1.5.dp.toPx()
-                    drawCircle(
-                        color = outline,
-                        radius = (size.minDimension - stroke) / 2f,
-                        style = Stroke(
-                            width = stroke,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
-                        ),
-                    )
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size((badge * 0.5f).dp),
-                )
-            }
-        }
+        TonalIconBadge(LedgerIcons.Add, fillColor(), MaterialTheme.colorScheme.onSurfaceVariant, null, sizeDp = badge)
         Text(
             stringResource(R.string.add_new),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }
@@ -986,7 +829,7 @@ private fun EntryField(
         modifier = modifier
             .heightIn(min = 52.dp)
             .clip(MaterialTheme.shapes.medium)
-            .background(cardColor())
+            .background(fillColor())
             .clickable(onClick = onClick, role = Role.Button, onClickLabel = stringResource(R.string.add_field_click_label, label))
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.Center,
@@ -1004,6 +847,7 @@ private fun EntryField(
     }
 }
 
+/** 数字键不画底色；“保存”是墨色大按钮，占右侧三行。 */
 @Composable
 private fun AmountKeyboard(
     saving: Boolean,
@@ -1011,59 +855,44 @@ private fun AmountKeyboard(
     onKey: (String) -> Unit,
     onSave: () -> Unit,
 ) {
-    val gap = 6.dp
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            Column(modifier = Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(gap)) {
-                listOf(
-                    listOf("1", "2", "3"), listOf("4", "5", "6"),
-                    listOf("7", "8", "9"), listOf(".", "0", AmountEntry.BACKSPACE),
-                ).forEach { keys ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        keys.forEach { key ->
-                            KeyCap(
-                                modifier = Modifier.weight(1f).height(keyHeight),
-                                color = fillColor(),
-                                onClick = { onKey(key) },
-                            ) {
-                                if (key == AmountEntry.BACKSPACE) {
-                                    Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = stringResource(R.string.add_key_backspace),
-                                        modifier = Modifier.size(22.dp))
-                                } else {
-                                    Text(key, style = LedgerNumerals.of(MaterialTheme.typography.titleLarge),
-                                        fontWeight = FontWeight.Medium)
-                                }
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
+        Column(modifier = Modifier.weight(3f)) {
+            listOf(
+                listOf("1", "2", "3"), listOf("4", "5", "6"),
+                listOf("7", "8", "9"), listOf(".", "0", AmountEntry.BACKSPACE),
+            ).forEach { keys ->
+                Row {
+                    keys.forEach { key ->
+                        KeyCap(Modifier.weight(1f).height(keyHeight), onClick = { onKey(key) }) {
+                            if (key == AmountEntry.BACKSPACE) {
+                                Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = stringResource(R.string.add_key_backspace),
+                                    modifier = Modifier.size(22.dp))
+                            } else {
+                                Text(key, style = LedgerNumerals.of(MaterialTheme.typography.titleLarge), fontSize = 24.sp,
+                                    fontWeight = FontWeight.Normal)
                             }
                         }
                     }
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
-                KeyCap(
-                    modifier = Modifier.fillMaxWidth().height(keyHeight),
-                    color = fillColor(),
-                    onClick = { onKey(AmountEntry.CLEAR) },
-                ) {
-                    Text(stringResource(R.string.add_key_clear), style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-                KeyCap(
-                    modifier = Modifier.fillMaxWidth().height(keyHeight * 3 + gap * 2),
-                    color = if (saving) MaterialTheme.colorScheme.surfaceContainerHighest
-                        else MaterialTheme.colorScheme.primary,
-                    enabled = !saving,
-                    onClick = onSave,
-                ) {
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            KeyCap(Modifier.fillMaxWidth().height(keyHeight), onClick = { onKey(AmountEntry.CLEAR) }) {
+                Text(stringResource(R.string.add_key_clear), style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            Surface(
+                onClick = onSave,
+                enabled = !saving,
+                shape = RoundedCornerShape(28.dp),
+                color = if (saving) fillColor() else MaterialTheme.colorScheme.inverseSurface,
+                contentColor = if (saving) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.inverseOnSurface,
+                modifier = Modifier.fillMaxWidth().height(keyHeight * 3).padding(4.dp),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(stringResource(if (saving) R.string.add_saving else R.string.action_save),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (saving) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onPrimary)
+                        style = MaterialTheme.typography.titleMedium, fontSize = 18.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1071,20 +900,9 @@ private fun AmountKeyboard(
 }
 
 @Composable
-private fun KeyCap(
-    modifier: Modifier,
-    color: Color,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
-        color = color,
-        modifier = modifier,
-    ) {
-        Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) { content() }
-    }
+private fun KeyCap(modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }

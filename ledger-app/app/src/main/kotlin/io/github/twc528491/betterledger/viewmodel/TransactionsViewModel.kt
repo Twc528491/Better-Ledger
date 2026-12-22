@@ -16,7 +16,10 @@ import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.domain.model.Tag
 import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.ui.common.TransactionNames
 import io.github.twc528491.betterledger.util.CurrentDate
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,8 +35,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.YearMonth
 
 data class TransactionsUiState(
     val baseCurrency: String = "CNY",
@@ -46,8 +47,9 @@ data class TransactionsUiState(
     val accounts: List<Account> = emptyList(),
     val categories: List<Category> = emptyList(),
     val tags: List<Tag> = emptyList(),
-    val tagIdsOf: Map<String, List<String>> = emptyMap(),
-    val merchantNameOf: Map<String, String> = emptyMap(),
+    val names: TransactionNames = TransactionNames(),
+    /** 月份条：从最早有账单的月份（至少近六个月）到本月或最晚有账单的月份；当前所选月份总在其中。 */
+    val months: List<YearMonth> = emptyList(),
     /** 当前范围（所选月份，搜索时为全部月份）内账单用到的分类与账户，筛选面板据此优先显示。 */
     val usedCategoryIds: Set<String> = emptySet(),
     val usedAccountIds: Set<String> = emptySet(),
@@ -104,10 +106,12 @@ class TransactionsViewModel(
                     tagRepository.observeByLedger(ledger.id),
                     merchantRepository.observeByLedger(ledger.id),
                     transactionTagDao.observeByLedger(ledger.id),
-                ) { tags, merchants, tagLinks -> Triple(tags, merchants, tagLinks) },
+                    ::Triple,
+                ),
+                transactionRepository.observeMonthRange(ledger.id),
                 // 搜索范围切换时 scope 会随后更新，跳过与当前范围不符的中间状态。
                 filter.filter { it.isSearching == scope.allMonths },
-            ) { (txList, accounts, categories), (tags, merchants, tagLinks), requested ->
+            ) { (txList, accounts, categories), (tags, merchants, tagLinks), monthRange, requested ->
                 val active = requested.retainExisting(
                     categoryIds = categories.mapTo(HashSet()) { it.id },
                     accountIds = accounts.mapTo(HashSet()) { it.id },
@@ -138,8 +142,13 @@ class TransactionsViewModel(
                     accounts = accounts,
                     categories = categories,
                     tags = tags,
-                    tagIdsOf = lookup.tagIdsOf,
-                    merchantNameOf = lookup.merchantNames,
+                    names = TransactionNames.of(
+                        categories, merchants, accounts,
+                        tags = tags.associate { it.id to it.name }.let { nameOf ->
+                            lookup.tagIdsOf.mapValues { (_, ids) -> ids.mapNotNull { nameOf[it] } }
+                        },
+                    ),
+                    months = monthStrip(monthRange, scope.month, YearMonth.from(scope.today)),
                     usedCategoryIds = txList.mapNotNullTo(HashSet()) { it.categoryId },
                     usedAccountIds = txList.flatMapTo(HashSet()) { listOfNotNull(it.accountId, it.targetAccountId) },
                     expenseTotal = expense,
@@ -149,10 +158,6 @@ class TransactionsViewModel(
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionsUiState())
-
-    fun previousMonth() = monthSelection.shift(-1)
-
-    fun nextMonth() = monthSelection.shift(1)
 
     fun setMonth(ym: YearMonth) = monthSelection.select(ym)
 
@@ -169,6 +174,12 @@ class TransactionsViewModel(
     /** 清除筛选面板中的条件，保留搜索词。 */
     fun clearConditions() = filter.update { it.withoutConditions() }
 
+    /** 换到月份条上相邻的月份；已经在两端时不动。 */
+    fun stepMonth(step: Int) {
+        val state = uiState.value
+        state.months.getOrNull(state.months.indexOf(state.selectedMonth) + step)?.let(::setMonth)
+    }
+
     /** 多选批量删除：单个事务内全部软删除进回收站，回调实际删除笔数。 */
     fun deleteAll(ids: List<String>, onDone: (Result<Int>) -> Unit = {}) {
         if (ids.isEmpty()) return
@@ -180,4 +191,13 @@ class TransactionsViewModel(
         if (ids.isEmpty()) return
         viewModelScope.launch { onDone(transactionRepository.restoreAll(ids)) }
     }
+}
+
+private const val MIN_STRIP_MONTHS = 6L
+
+/** 月份条的范围，见 [TransactionsUiState.months]。 */
+internal fun monthStrip(recorded: ClosedRange<YearMonth>?, selected: YearMonth, current: YearMonth): List<YearMonth> {
+    val first = listOfNotNull(recorded?.start, selected, current.minusMonths(MIN_STRIP_MONTHS - 1)).min()
+    val last = listOfNotNull(recorded?.endInclusive, selected, current).max()
+    return generateSequence(first) { it.plusMonths(1) }.takeWhile { it <= last }.toList()
 }
