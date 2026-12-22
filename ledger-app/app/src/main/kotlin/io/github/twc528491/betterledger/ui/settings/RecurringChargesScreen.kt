@@ -1,8 +1,5 @@
 package io.github.twc528491.betterledger.ui.settings
 
-import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.LedgerButton
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,8 +61,10 @@ import io.github.twc528491.betterledger.domain.model.RecurrenceFrequency
 import io.github.twc528491.betterledger.domain.model.RecurringCharge
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.EmptyState
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import io.github.twc528491.betterledger.ui.common.MoneyText
 import io.github.twc528491.betterledger.ui.common.cardColor
+import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
@@ -112,6 +111,8 @@ fun RecurringChargesScreen(container: AppContainer, navController: NavHostContro
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
+                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 onClick = {
                     editing = null
                     editorVisible = true

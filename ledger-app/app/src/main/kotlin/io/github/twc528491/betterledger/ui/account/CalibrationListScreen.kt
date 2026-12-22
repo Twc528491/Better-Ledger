@@ -1,6 +1,5 @@
 package io.github.twc528491.betterledger.ui.account
 
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,8 +53,8 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.ui.common.AccountBadge
 import io.github.twc528491.betterledger.ui.common.EmptyState
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
-import io.github.twc528491.betterledger.ui.common.cardColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
@@ -221,7 +220,7 @@ private fun CalibrationRowView(
 ) {
     val account = row.account
     val hapticLight = rememberHapticLight()
-    Column(Modifier.fillMaxWidth().padding(horizontal = LedgerSpacing.md, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = LedgerSpacing.xs, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AccountBadge(type = account.type, sizeDp = 36)
             Column(Modifier.weight(1f).padding(horizontal = LedgerSpacing.sm)) {

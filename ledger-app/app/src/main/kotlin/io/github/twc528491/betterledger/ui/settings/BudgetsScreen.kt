@@ -26,36 +26,44 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.data.repository.BudgetProgress
 import io.github.twc528491.betterledger.domain.calc.BudgetCarryOver
+import io.github.twc528491.betterledger.ui.common.BigAmount
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
 import io.github.twc528491.betterledger.ui.common.LedgerListRow
 import io.github.twc528491.betterledger.ui.common.LedgerSectionHeader
 import io.github.twc528491.betterledger.ui.common.MoneyText
-import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.common.amountText
+import io.github.twc528491.betterledger.ui.common.budgetColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberHapticReject
+import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.viewmodel.BudgetsViewModel
+import java.time.YearMonth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,6 +85,13 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
         state.categories.flatMap { node -> listOf(node.root to false) + node.children.map { it to true } }
     }
     val categoryNames = remember(rows) { rows.associate { (category, _) -> category.id to category.name } }
+
+    // 各预算本月已用多少；预算 ID → 执行情况。
+    val usage by produceState(emptyMap<String, BudgetProgress>(), state.budgets) {
+        value = state.budgets.firstOrNull()?.let { any ->
+            container.budgetRepository.progressForMonth(any.ledgerId, YearMonth.parse(any.month)).associateBy { it.budget.id }
+        }.orEmpty()
+    }
 
     Scaffold(
         topBar = {
@@ -137,11 +152,11 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
                         editingTotal = true
                     },
                     shape = MaterialTheme.shapes.large,
-                    color = cardColor(),
+                    color = Color.Transparent,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = LedgerSpacing.md, vertical = LedgerSpacing.md),
+                        modifier = Modifier.padding(horizontal = LedgerSpacing.xs, vertical = LedgerSpacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -151,7 +166,8 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (total != null) {
-                                MoneyText(text = Money.formatWithSymbol(total.amount), prominent = true)
+                                BigAmount(total.amount, total.currency, fontSize = 40.sp)
+                                BudgetUsage(usage[total.id], Modifier.padding(top = LedgerSpacing.xxs))
                             } else {
                                 Text(
                                     stringResource(R.string.set_budget_not_set),
@@ -201,7 +217,10 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
                         },
                         trailing = {
                             if (budget != null) {
-                                MoneyText(text = Money.formatWithSymbol(budget.amount))
+                                Column(horizontalAlignment = Alignment.End) {
+                                    MoneyText(text = Money.formatMinor(budget.amount))
+                                    BudgetUsage(usage[budget.id])
+                                }
                             } else {
                                 Text(
                                     stringResource(R.string.set_budget_not_set),
@@ -273,6 +292,19 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
             )
         }
     }
+}
+
+/** 本月已用的金额与百分比；统计页只提示快用完的分类，完整的执行情况在这里看。 */
+@Composable
+private fun BudgetUsage(progress: BudgetProgress?, modifier: Modifier = Modifier) {
+    val permille = progress?.permille ?: return
+    Text(
+        stringResource(R.string.set_budget_used, amountText(progress.spent), permille / 10),
+        modifier,
+        style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
+        color = budgetColor(permille, MaterialTheme.colorScheme.onSurfaceVariant),
+        maxLines = 1,
+    )
 }
 
 /** 本月还没有预算时提供：一次复制最近一个设置过预算的月份，之后仍可单独修改。 */

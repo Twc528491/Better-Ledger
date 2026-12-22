@@ -216,7 +216,7 @@ class BalanceCheckpointTest {
         val rows = db.balanceCheckpointDao()
             .observeBookBalancesAt(times[0], times[1], times[2], times[3], times[4], times[5]).first()
         fun series(id: String) = times.map { t -> rows.single { it.accountId == id && it.asOf == t }.balance }
-        assertEquals(18, rows.size)
+        assertEquals(4 * 6, rows.size) // 含预置的“现金”账户
         assertEquals(listOf(1_000L, 900L, 700L, 5_000L, 4_930L, 4_000L), series(a))
         // 对方校准不影响这一端。
         assertEquals(listOf(500L, 500L, 700L, 650L, 720L, 720L), series(b))

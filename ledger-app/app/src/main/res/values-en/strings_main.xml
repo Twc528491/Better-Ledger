@@ -16,7 +16,6 @@
     <string name="add_back_to_root_categories">Back to categories</string>
     <string name="add_root_categories">Categories</string>
     <string name="add_category">Category</string>
-    <string name="add_previous_category_page">Previous categories</string>
     <string name="add_next_category_page">More categories</string>
     <string name="add_no_categories">No categories available</string>
     <string name="add_manage_categories">Manage categories</string>
@@ -30,6 +29,8 @@
     <string name="add_field_from_account">From account</string>
     <string name="add_field_to_account">To account</string>
     <string name="add_swap_accounts">Swap</string>
+    <string name="add_transfer_from">From</string>
+    <string name="add_transfer_to">To</string>
     <string name="add_amount_cd">Amount %1$s</string>
     <string name="add_placeholder_choose">Choose</string>
     <string name="add_placeholder_optional">Optional</string>
@@ -52,7 +53,6 @@
     <string name="add_editing_expense">Edit expense</string>
     <string name="add_editing_income">Edit income</string>
     <string name="add_editing_transfer">Edit transfer</string>
-    <string name="add_between_accounts">Between accounts</string>
     <string name="add_more_actions">More actions</string>
     <string name="add_key_backspace">Backspace</string>
     <string name="add_key_clear">Clear</string>
@@ -121,7 +121,6 @@
     <string name="tx_multi_select">Select multiple</string>
     <string name="tx_no_note">No note</string>
     <string name="tx_delete_selected">Delete selected transactions</string>
-    <string name="tx_title">Transactions</string>
     <string name="tx_search_hint">Note, merchant, category or amount</string>
     <string name="tx_clear_search">Clear search</string>
     <string name="tx_close_search">Close search</string>
@@ -133,7 +132,6 @@
     <string name="tx_empty_filtered">No matching transactions</string>
     <string name="tx_empty_month">No transactions this month</string>
     <string name="tx_empty_filtered_hint">Try adjusting or clearing the filters</string>
-    <string name="tx_day_header">%1$s · %2$s</string>
     <string name="tx_deselect_day">Deselect this day</string>
     <string name="tx_select_day">Select this day</string>
     <string name="tx_day_expense">Spent %1$s</string>
@@ -164,7 +162,6 @@
     <string name="home_default_ledger_name">Personal ledger</string>
     <string name="home_switch_ledger">Switch ledger</string>
     <string name="home_month_expense">Spent in %1$s</string>
-    <string name="home_recent">Recent transactions</string>
     <string name="home_view_all">View all</string>
     <string name="home_budget_line">Budget %1$s</string>
     <string name="home_day_expense">%1$s · %2$s that day</string>
@@ -184,7 +181,6 @@
     <string name="home_empty_title">No transactions this month</string>
     <string name="home_empty_subtitle">Tap + to add one</string>
     <string name="home_budget">Budget</string>
-    <string name="home_no_budget">No total budget set for this month</string>
 
     <string name="account_title">Accounts</string>
     <string name="account_new">New account</string>
@@ -193,8 +189,6 @@
     <string name="account_liabilities">Liabilities</string>
     <string name="account_no_assets">No asset accounts yet</string>
     <string name="account_no_assets_hint">Tap + at the top right to add one</string>
-    <string name="account_no_liabilities">No liability accounts</string>
-    <string name="account_no_liabilities_hint">Credit card and loan accounts appear here</string>
     <string name="account_archived">Archived</string>
     <string name="account_name">Account name</string>
     <string name="account_initial_balance">Opening balance (negative for liabilities)</string>
@@ -318,31 +312,11 @@
     <string name="account_annual_rate_hint">Only used for estimates. Not added to the balance.</string>
     <string name="account_opening_calibrated_note">This account has been calibrated. Changing the opening balance won’t change the current balance.</string>
 
-    <string name="stats_title">Statistics</string>
-    <string name="stats_month_expense">Spent in %1$s</string>
-    <string name="stats_month_expense_cd">Spent in %1$s: %2$s</string>
-    <string name="stats_income_cd">Income: %1$s</string>
-    <string name="stats_balance_cd">Net: %1$s</string>
-    <string name="stats_charts">Charts</string>
     <string name="stats_empty_month_expense">No spending this month</string>
-    <string name="stats_empty_breakdown_hint">Add a transaction to see the category breakdown</string>
     <string name="stats_empty_trend">No income or spending in the last 12 months</string>
-    <string name="stats_empty_trend_hint">Monthly income and spending will show up here</string>
-    <string name="stats_month_not_started">This month hasn\'t started yet</string>
-    <string name="stats_month_not_started_hint">Daily spending will show up once the month begins</string>
-    <string name="stats_empty_daily_hint">Add a transaction to see your cumulative spending</string>
-    <string name="stats_empty_changes">No spending in the last two months</string>
-    <string name="stats_empty_changes_hint">Category changes will be compared here once you have spending</string>
     <string name="stats_category_details">Categories</string>
-    <string name="stats_expense_unlinked">This month\'s spending isn\'t linked to any available category</string>
-    <string name="stats_no_category_expense">No category spending this month</string>
-    <string name="stats_expand_subcategories">Show subcategories</string>
-    <string name="stats_collapse_subcategories">Hide subcategories</string>
     <string name="stats_state_expanded">Expanded</string>
     <string name="stats_state_collapsed">Collapsed</string>
-    <string name="stats_subcategory_share_cd">%1$s %2$s, %4$d%% of %3$s</string>
-    <string name="stats_budgets">Budgets</string>
-    <string name="stats_no_budget">No budgets set for this month</string>
     <string name="stats_tab_breakdown">Breakdown</string>
     <string name="stats_tab_trend">Trend</string>
     <string name="stats_tab_daily">Daily</string>
@@ -351,7 +325,7 @@
         <item quantity="one">%1$d transaction</item>
         <item quantity="other">%1$d transactions</item>
     </plurals>
-    <string name="stats_name_separator">, </string>
+    <string name="stats_name_separator">,\u0020</string>
     <string name="stats_items_more">%1$s and %3$d more</string>
     <string name="stats_budget_left">%1$s left in budget</string>
     <string name="stats_budget_over">%1$s over budget</string>
@@ -373,51 +347,13 @@
         <item quantity="other">%1$d that day</item>
     </plurals>
     <string name="stats_heat_legend_cd">Darker means more spending; darkest is %1$s or more</string>
-    <string name="stats_tab_changes">Changes</string>
-    <string name="stats_total_budget">Total budget</string>
 
     <string name="chart_expense">Expense</string>
-    <string name="chart_no_data">No data</string>
     <string name="chart_list_separator">", "</string>
     <string name="chart_ring_item">%1$s, %2$s, %3$d%%</string>
     <string name="chart_ring_description">%1$s: %2$s</string>
-    <string name="chart_share">%1$d%% of total</string>
-    <string name="chart_ring_legend_item">%1$s, %2$s, %3$d%% of total</string>
-    <string name="chart_this_month_expense">This month</string>
-    <string name="chart_last_month_expense">Last month</string>
-    <string name="chart_change">Change</string>
-    <string name="chart_no_prev_expense">None last month</string>
-    <string name="chart_flat">No change</string>
-    <string name="chart_all_flat">Spending in every category is the same as last month</string>
-    <plurals name="chart_more_changes">
-        <item quantity="one">%1$d more category changed</item>
-        <item quantity="other">%1$d more categories changed</item>
-    </plurals>
-    <string name="chart_none_last_month">New</string>
-    <string name="chart_change_row_up">%1$s, this month %2$s, last month %3$s, up %4$s, %5$s</string>
-    <string name="chart_change_row_down">%1$s, this month %2$s, last month %3$s, down %4$s, %5$s</string>
-    <string name="chart_change_row_detail">%1$s · last month %2$s</string>
-    <string name="chart_daily_strip">Daily</string>
     <string name="chart_day_axis">%1$d</string>
-    <string name="chart_daily_cd_base">Daily spending. Total through %1$s: %2$s</string>
-    <string name="chart_daily_cd_previous">, same period last month: %1$s</string>
-    <string name="chart_daily_cd_average">, daily average: %1$s</string>
-    <string name="chart_daily_cd_peak">, highest day: %1$s, %2$s</string>
-    <string name="chart_this_month">This month</string>
     <string name="chart_last_month">Last month</string>
-    <string name="chart_day_expense">That day</string>
-    <string name="chart_cumulative">Total so far</string>
-    <string name="chart_vs_last_month">vs. last month</string>
-    <string name="chart_daily_footer">Daily avg %1$s</string>
-    <string name="chart_daily_footer_with_peak">Daily avg %1$s · Peak %2$s (day %3$d)</string>
-    <plurals name="chart_trend_cd_intro">
-        <item quantity="one">"Income and spending trend, last %1$d month. "</item>
-        <item quantity="other">"Income and spending trend, last %1$d months. "</item>
-    </plurals>
-    <string name="chart_trend_cd_month">"%1$s: income %2$s, spending %3$s; "</string>
-    <string name="chart_trend_cd_average">Monthly average spending %1$s.</string>
-    <string name="chart_monthly_average">Avg %1$s</string>
-    <string name="chart_span_months">%1$d mo</string>
 
     <string name="sensing_channel_wechat_pay">WeChat Pay</string>
     <string name="sensing_channel_wechat_lqt">WeChat LQT</string>

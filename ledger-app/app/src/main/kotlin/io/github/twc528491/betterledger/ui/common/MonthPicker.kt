@@ -12,12 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,42 +40,6 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.util.DateLabels
 import java.time.YearMonth
-
-/** 各主页面顶栏统一的设置入口：同一图标、同一位置（最右侧）。 */
-@Composable
-fun SettingsActionButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.action_settings))
-    }
-}
-
-/** 顶栏月份切换：左右箭头直接切月，点击中间月份打开月份面板。 */
-@Composable
-fun MonthSwitcher(
-    label: String,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onOpenPicker: () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onPrevious) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.core_previous_month))
-        }
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClickLabel = stringResource(R.string.core_choose_month), onClick = onOpenPicker)
-                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = LedgerNumerals.of(MaterialTheme.typography.titleLarge))
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-        }
-        IconButton(onClick = onNext) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.core_next_month))
-        }
-    }
-}
 
 /** 月份面板：年份左右切换 + 3×4 大尺寸月份格；当前月描边，已选月实心。 */
 @OptIn(ExperimentalMaterial3Api::class)

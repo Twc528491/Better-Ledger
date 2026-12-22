@@ -81,7 +81,8 @@ object LedgerPalettes {
             onSurface = LightInk,
             surfaceVariant = LightFill,
             onSurfaceVariant = LightMuted,
-            surfaceTint = accent,
+            // 不给抬高的表面染主题色：中性色不随主题色变化。
+            surfaceTint = LightBackground,
             surfaceBright = Color.White,
             surfaceDim = Color(0xFFDFE0E3),
             surfaceContainerLowest = Color.White,
@@ -123,7 +124,7 @@ object LedgerPalettes {
             onSurface = DarkInk,
             surfaceVariant = DarkFill,
             onSurfaceVariant = DarkMuted,
-            surfaceTint = accent,
+            surfaceTint = DarkFloating,
             surfaceBright = Color(0xFF36383D),
             surfaceDim = DarkBackground,
             surfaceContainerLowest = DarkFloating,

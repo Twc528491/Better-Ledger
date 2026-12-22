@@ -48,22 +48,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.domain.model.Transaction
-import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.ui.common.EmptyState
 import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
-import io.github.twc528491.betterledger.ui.common.MoneyText
 import io.github.twc528491.betterledger.ui.common.MultiSelection
 import io.github.twc528491.betterledger.ui.common.SelectionCheckCircle
 import io.github.twc528491.betterledger.ui.common.SelectionTopBar
-import io.github.twc528491.betterledger.ui.common.amountColor
+import io.github.twc528491.betterledger.ui.common.TransactionAmount
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
@@ -73,13 +76,7 @@ import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.rememberMultiSelection
 import io.github.twc528491.betterledger.ui.common.selectionHighlightColor
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.util.DateLabels
-import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.TimeUtils
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -351,7 +348,7 @@ private fun RecycleBinRow(
             )
             .then(if (selectionActive) Modifier.semantics { this.selected = selected } else Modifier)
             .heightIn(min = 56.dp)
-            .padding(start = LedgerSpacing.md, end = LedgerSpacing.xxs, top = 6.dp, bottom = 6.dp),
+            .padding(start = LedgerSpacing.xs, end = 0.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedVisibility(
@@ -377,13 +374,9 @@ private fun RecycleBinRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        MoneyText(
-            text = when (tx.type) {
-                TransactionType.EXPENSE -> Money.formatSignedMinor(-tx.amount)
-                TransactionType.INCOME -> Money.formatSignedMinor(tx.amount, explicitPlus = true)
-                TransactionType.TRANSFER -> Money.formatMinor(tx.amount)
-            },
-            color = amountColor(tx.type),
+        TransactionAmount(
+            tx.type,
+            tx.amount,
             modifier = Modifier.padding(end = if (selectionActive) LedgerSpacing.sm else 0.dp),
         )
         // 多选时隐藏单条恢复按钮，避免与批量操作混淆。

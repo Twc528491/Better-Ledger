@@ -252,6 +252,7 @@
     <string name="set_budget_next_month">下一月</string>
     <string name="set_budget_monthly_total">月总预算</string>
     <string name="set_budget_not_set">未设置</string>
+    <string name="set_budget_used">已用 %1$s · %2$d%%</string>
     <string name="set_budget_category_section">分类预算</string>
     <string name="set_budget_carry_over">沿用 %1$s的预算</string>
     <string name="set_budget_carry_over_total">总预算 %1$s</string>

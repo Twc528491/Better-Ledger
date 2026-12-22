@@ -1,6 +1,5 @@
 package io.github.twc528491.betterledger.ui.account
 
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,31 +12,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.Switch
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
-import io.github.twc528491.betterledger.domain.calc.InterestEstimate
-import io.github.twc528491.betterledger.domain.model.AccountWithBalance
-import io.github.twc528491.betterledger.domain.model.BalanceCheckpoint
-import io.github.twc528491.betterledger.domain.model.Transaction
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.Locale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.Merge
 import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Merge
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -52,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -66,54 +55,67 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.repository.AccountMergePlan
 import io.github.twc528491.betterledger.data.repository.AccountPurgeImpact
 import io.github.twc528491.betterledger.domain.calc.AccountRules
+import io.github.twc528491.betterledger.domain.calc.InterestEstimate
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.AccountType
+import io.github.twc528491.betterledger.domain.model.AccountWithBalance
+import io.github.twc528491.betterledger.domain.model.BalanceCheckpoint
+import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.navigation.Routes
 import io.github.twc528491.betterledger.ui.common.AccountBadge
+import io.github.twc528491.betterledger.ui.common.BigAmount
 import io.github.twc528491.betterledger.ui.common.EmptyState
-import io.github.twc528491.betterledger.ui.common.LedgerCard
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import io.github.twc528491.betterledger.ui.common.LedgerGroup
 import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
 import io.github.twc528491.betterledger.ui.common.LedgerIconTile
 import io.github.twc528491.betterledger.ui.common.LedgerListRow
 import io.github.twc528491.betterledger.ui.common.LedgerSectionHeader
-import io.github.twc528491.betterledger.ui.common.MoneyText
+import io.github.twc528491.betterledger.ui.common.TransactionAmount
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
-import io.github.twc528491.betterledger.ui.common.amountColor
+import io.github.twc528491.betterledger.ui.common.amountText
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.signedMoney
-import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberHapticReject
+import io.github.twc528491.betterledger.ui.common.signedMoney
+import io.github.twc528491.betterledger.ui.common.transactionAmountText
 import io.github.twc528491.betterledger.ui.settings.IrreversibleActionDialog
 import io.github.twc528491.betterledger.ui.settings.IrreversibleActionTexts
 import io.github.twc528491.betterledger.ui.settings.PurgeDialog
+import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerOption
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerSheet
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
-import io.github.twc528491.betterledger.util.userMessage
 import io.github.twc528491.betterledger.util.TimeUtils
-import kotlinx.coroutines.launch
+import io.github.twc528491.betterledger.util.userMessage
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * 账户详情。账户全局共享：余额与交易列表汇总全部账本，
@@ -215,9 +217,11 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
             ),
         ) {
             item {
-                LedgerCard {
+                Column(
+                    Modifier.padding(horizontal = LedgerSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AccountBadge(type = acc?.type ?: AccountType.OTHER, sizeDp = 40)
                         // 点余额即可校准；归档账户不能再校准。
                         val canCalibrate = acc != null && !acc.isArchived
                         Column(
@@ -232,18 +236,13 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                                     hapticNavigation()
                                     showCalibrate = true
                                 }
-                                .padding(start = LedgerSpacing.sm),
                         ) {
                             Text(
                                 stringResource(R.string.account_current_balance),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            MoneyText(
-                                text = signedMoney(balance, currency, explicitPlus = false),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                prominent = true,
-                            )
+                            BigAmount(balance, currency, fontSize = 44.sp)
                         }
                         if (canCalibrate) {
                             TextButton(onClick = {
@@ -325,14 +324,14 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
             item {
                 LedgerSectionHeader(
                     title = stringResource(R.string.account_transactions),
-                    modifier = Modifier.padding(start = LedgerSpacing.xxs, top = LedgerSpacing.lg, bottom = LedgerSpacing.xxs),
+                    modifier = Modifier.padding(start = LedgerSpacing.xs, top = LedgerSpacing.lg, bottom = LedgerSpacing.xxs),
                 )
             }
             item {
                 // 账户跨账本共享：列表默认显示全部账本，可切换为仅当前账本。
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                    modifier = Modifier.padding(bottom = LedgerSpacing.xs),
+                    modifier = Modifier.padding(start = LedgerSpacing.xs, bottom = LedgerSpacing.xs),
                 ) {
                     FilterChip(
                         selected = !onlyCurrentLedger,
@@ -404,7 +403,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                                 navController.navigate(Routes.add(tx.id))
                             }
                             .heightIn(min = 56.dp)
-                            .padding(horizontal = LedgerSpacing.md, vertical = 10.dp),
+                            .padding(horizontal = LedgerSpacing.xs, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = LedgerSpacing.sm)) {
@@ -422,13 +421,15 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        MoneyText(
-                            text = when (tx.type) {
-                                TransactionType.TRANSFER -> signedMoney(if (outgoingTransfer) -tx.amount else tx.amount, currency)
-                                TransactionType.EXPENSE -> signedMoney(-tx.amount, currency)
-                                TransactionType.INCOME -> signedMoney(tx.amount, currency)
+                        // 转账在这里仍带正负号：看得出是转入还是转出。
+                        TransactionAmount(
+                            tx.type,
+                            tx.amount,
+                            text = if (tx.type == TransactionType.TRANSFER) {
+                                amountText(if (outgoingTransfer) -tx.amount else tx.amount, explicitPlus = true)
+                            } else {
+                                transactionAmountText(tx.type, tx.amount)
                             },
-                            color = amountColor(tx.type),
                         )
                     }
                 }

@@ -77,7 +77,7 @@ import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.MultiSelection
 import io.github.twc528491.betterledger.ui.common.SelectionCheckCircle
 import io.github.twc528491.betterledger.ui.common.SelectionTopBar
-import io.github.twc528491.betterledger.ui.common.amountColor
+import io.github.twc528491.betterledger.ui.common.TransactionAmount
 import io.github.twc528491.betterledger.ui.common.cardColor
 import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
@@ -85,12 +85,12 @@ import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberMultiSelection
 import io.github.twc528491.betterledger.ui.common.selectionHighlightColor
+import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddActivity
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
-import io.github.twc528491.betterledger.util.Money
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -411,12 +411,12 @@ private fun PendingPaymentCard(
     val locale = LocalConfiguration.current.locales[0]
     val payment = item.payment
     val channelLabel = PaymentChannelLabels.displayName(context, payment.channelKey)
-    val amountPrefix = when (payment.predictedType) {
-        TransactionType.EXPENSE -> "-"
-        TransactionType.INCOME -> "+"
-        TransactionType.TRANSFER -> "⇄ "
+    // 付款可能是外币，这里保留币种符号。
+    val amountDisplay = when (payment.predictedType) {
+        TransactionType.EXPENSE -> signedMoney(-payment.amount, payment.currency)
+        TransactionType.INCOME -> signedMoney(payment.amount, payment.currency)
+        TransactionType.TRANSFER -> signedMoney(payment.amount, payment.currency, explicitPlus = false)
     }
-    val amountDisplay = "$amountPrefix${Money.formatWithCurrency(payment.amount, payment.currency)}"
     val timeText = remember(payment.occurredAt, locale) {
         formatOccurredTime(payment.occurredAt, locale)
     }
@@ -482,12 +482,7 @@ private fun PendingPaymentCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = amountDisplay,
-                    style = LedgerNumerals.of(MaterialTheme.typography.titleMedium),
-                    fontWeight = FontWeight.SemiBold,
-                    color = amountColor(payment.predictedType),
-                )
+                TransactionAmount(payment.predictedType, payment.amount, text = amountDisplay)
             }
 
             Text(

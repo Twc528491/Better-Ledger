@@ -446,7 +446,7 @@ fun AddTransactionScreen(
             val isTransfer = state.type == TransactionType.TRANSFER
             if (isTransfer) {
                 Spacer(Modifier.height(20.dp))
-                AccountOptions(stringResource(R.string.add_field_from_account), state.accounts, state.accountId, vm::setAccountId)
+                AccountOptions(stringResource(R.string.add_transfer_from), state.accounts, state.accountId, vm::setAccountId)
                 Row(
                     Modifier
                         .padding(start = 76.dp)
@@ -462,7 +462,7 @@ fun AddTransactionScreen(
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = color)
                 }
                 AccountOptions(
-                    stringResource(R.string.add_field_to_account), state.accounts.filter { it.id != state.accountId },
+                    stringResource(R.string.add_transfer_to), state.accounts.filter { it.id != state.accountId },
                     state.targetAccountId, vm::setTargetAccountId,
                 )
                 Spacer(Modifier.height(20.dp))

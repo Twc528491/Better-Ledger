@@ -588,7 +588,7 @@ private fun ArchivedCategoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .padding(start = LedgerSpacing.md, end = LedgerSpacing.xxs),
+            .padding(start = LedgerSpacing.xs, end = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryBadge(
