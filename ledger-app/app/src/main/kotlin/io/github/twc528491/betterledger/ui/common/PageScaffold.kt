@@ -42,7 +42,7 @@ import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 val FloatingBarHeight = 60.dp
 
 /** 悬浮导航上方渐隐的高度。 */
-val FloatingBarFade = 48.dp
+val FloatingBarFade = 28.dp
 
 @Composable
 fun floatingBarBottomGap(): Dp =

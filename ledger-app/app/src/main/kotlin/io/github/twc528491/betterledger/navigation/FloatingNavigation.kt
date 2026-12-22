@@ -1,0 +1,305 @@
+package io.github.twc528491.betterledger.navigation
+
+import android.graphics.BlurMaskFilter
+import android.os.Build
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.ui.common.FIGURE_TRANSITION_MS
+import io.github.twc528491.betterledger.ui.common.FloatingBarFade
+import io.github.twc528491.betterledger.ui.common.FloatingBarHeight
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.floatingBarBottomGap
+import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
+
+private data class TabItem(val route: String, @StringRes val label: Int, val icon: ImageVector)
+
+private val tabs = listOf(
+    TabItem(Routes.HOME, R.string.core_tab_home, LedgerIcons.Home),
+    TabItem(Routes.TRANSACTIONS, R.string.core_tab_transactions, LedgerIcons.Bills),
+    TabItem(Routes.STATISTICS, R.string.core_tab_statistics, LedgerIcons.Statistics),
+    TabItem(Routes.ACCOUNTS, R.string.core_tab_accounts, LedgerIcons.Assets),
+)
+
+internal val tabRoutes = tabs.map { it.route }
+
+/**
+ * 悬浮胶囊导航：只有当前标签显示文字，右侧单独一个墨色加号。
+ *
+ * 从胶囊顶边到屏幕底边、整个屏幕宽度都不让触摸落到后面的列表；胶囊以上的渐隐部分仍能看清内容，照常可点可滚。
+ */
+@Composable
+internal fun FloatingNavigation(
+    currentRoute: String?,
+    onSelect: (String) -> Unit,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val background = MaterialTheme.colorScheme.background
+    val gap = floatingBarBottomGap()
+    val tones = if (LocalLedgerDarkTheme.current) DarkBar else LightBar
+    Box(modifier.fillMaxWidth()) {
+        val fadeHeight = gap + FloatingBarHeight + FloatingBarFade
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(fadeHeight)
+                .background(
+                    // 胶囊顶边处约六成，到中线以下完全不透明。
+                    Brush.verticalGradient(
+                        0f to background.copy(alpha = 0f),
+                        (FloatingBarFade + 2.dp) / fadeHeight to background.copy(alpha = 0.65f),
+                        (FloatingBarFade + 43.dp) / fadeHeight to background,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(gap + FloatingBarHeight)
+                .blockTouches(),
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 520.dp)
+                .padding(start = 20.dp, end = 20.dp, bottom = gap),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(FloatingBarHeight)
+                    .floatingSurface(tones.capsule)
+                    .padding(6.dp)
+                    .selectableGroup(),
+            ) {
+                tabs.forEach { tab ->
+                    val selected = tab.route == currentRoute
+                    val weight by animateFloatAsState(if (selected) 1.7f else 1f, tween(FIGURE_TRANSITION_MS), label = "tab")
+                    val container by animateColorAsState(
+                        if (selected) tones.selected else tones.selected.copy(alpha = 0f), tween(FIGURE_TRANSITION_MS), label = "tab-bg",
+                    )
+                    val label = stringResource(tab.label)
+                    Row(
+                        modifier = Modifier
+                            .weight(weight)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(container)
+                            .selectable(selected = selected, role = Role.Tab) { onSelect(tab.route) }
+                            .semantics(mergeDescendants = true) { contentDescription = label }
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            tab.icon,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.onSurface else tones.icon,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        if (selected) {
+                            Spacer(Modifier.width(6.dp))
+                            TabLabel(label)
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(FloatingBarHeight)
+                    .floatingSurface(tones.add)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onAdd),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    LedgerIcons.Add,
+                    contentDescription = stringResource(R.string.core_add_transaction),
+                    tint = MaterialTheme.colorScheme.inverseOnSurface,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 接住落在这里的触摸：点按、长按、拖动都不再传给后面的内容。没有水波纹，读屏也不会读到。 */
+private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+    }
+}
+
+/** 当前标签的文字：英文较长或字体放大时缩小字号，不截断。 */
+@Composable
+private fun TabLabel(text: String) {
+    BasicText(
+        text = text,
+        modifier = Modifier.clearAndSetSemantics {},
+        style = MaterialTheme.typography.labelLarge.copy(
+            color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
+        ),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
+    )
+}
+
+@Immutable
+private class BarShadow(val color: Color, val offsetY: Dp, val blur: Dp, val spread: Dp)
+
+/** 悬浮表面的材质：上下渐变的底色、内侧一圈亮边（[highlight] 为顶部更亮的一道）、外侧极细的暗线、两层阴影。 */
+@Immutable
+private class SurfaceTones(
+    val top: Color,
+    val bottom: Color,
+    val bottomAt: Float,
+    val ring: Color,
+    val highlight: Color,
+    val highlightHeight: Dp,
+    val hairline: Color,
+    val shadows: List<BarShadow>,
+)
+
+/** 导航的颜色只有中性色，不随主题色变化。 */
+@Immutable
+private class BarTones(val capsule: SurfaceTones, val add: SurfaceTones, val selected: Color, val icon: Color)
+
+private val Ink = Color(0xFF111214)
+
+private val LightBar = BarTones(
+    capsule = SurfaceTones(
+        top = Color(0xFFFEFEFE), bottom = Color(0xFFFAFAFB), bottomAt = 1f,
+        ring = Color.White.copy(alpha = 0.75f), highlight = Color.White, highlightHeight = 1.5.dp,
+        hairline = Ink.copy(alpha = 0.10f),
+        shadows = listOf(
+            BarShadow(Ink.copy(alpha = 0.08f), 1.dp, 2.dp, 0.dp),
+            BarShadow(Ink.copy(alpha = 0.20f), 12.dp, 28.dp, (-6).dp),
+        ),
+    ),
+    add = SurfaceTones(
+        top = Color(0xFF2A2C32), bottom = Ink, bottomAt = 0.7f,
+        ring = Color.Transparent, highlight = Color.White.copy(alpha = 0.18f), highlightHeight = 1.dp,
+        hairline = Ink.copy(alpha = 0.5f),
+        shadows = listOf(
+            BarShadow(Ink.copy(alpha = 0.16f), 1.dp, 2.dp, 0.dp),
+            BarShadow(Ink.copy(alpha = 0.38f), 12.dp, 28.dp, (-6).dp),
+        ),
+    ),
+    selected = Ink.copy(alpha = 0.075f),
+    icon = Color(0xFF5A5D64),
+)
+
+private val DarkBar = BarTones(
+    capsule = SurfaceTones(
+        top = Color(0xFF26282D), bottom = Color(0xFF191A1D), bottomAt = 1f,
+        ring = Color.White.copy(alpha = 0.07f), highlight = Color.White.copy(alpha = 0.16f), highlightHeight = 1.dp,
+        hairline = Color.Black.copy(alpha = 0.6f),
+        shadows = listOf(BarShadow(Color.Black.copy(alpha = 0.6f), 12.dp, 28.dp, (-6).dp)),
+    ),
+    add = SurfaceTones(
+        top = Color(0xFFF6F7F8), bottom = Color(0xFFDCDEE2), bottomAt = 1f,
+        ring = Color.Transparent, highlight = Color.White, highlightHeight = 1.dp,
+        hairline = Color.Black.copy(alpha = 0.6f),
+        shadows = listOf(BarShadow(Color.Black.copy(alpha = 0.6f), 12.dp, 28.dp, (-6).dp)),
+    ),
+    selected = Color.White.copy(alpha = 0.12f),
+    icon = Color(0xFFABAEB5),
+)
+
+private val canBlurMask = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
+/** 画出胶囊或圆形的悬浮表面。阴影只画在形状之外；Android 8 不能用硬件画模糊遮罩，改用系统阴影。 */
+private fun Modifier.floatingSurface(tones: SurfaceTones): Modifier =
+    then(if (canBlurMask) Modifier else Modifier.shadow(10.dp, CircleShape)).drawWithCache {
+        val radius = size.minDimension / 2f
+        fun capsule(inset: Float, dy: Float = 0f) = Path().apply {
+            addRoundRect(
+                RoundRect(inset, inset + dy, size.width - inset, size.height - inset + dy, CornerRadius((radius - inset).coerceAtLeast(0f))),
+            )
+        }
+        val shape = capsule(0f)
+        val shadows = if (!canBlurMask) emptyList() else tones.shadows.map { shadow ->
+            // CSS 的模糊值是标准差的两倍；BlurMaskFilter 的标准差约为半径的 0.577 倍。
+            val sigma = shadow.blur.toPx() / 2f
+            val paint = Paint().apply {
+                color = shadow.color
+                asFrameworkPaint().maskFilter = BlurMaskFilter((sigma - 0.5f).coerceAtLeast(0.3f) / 0.57735f, BlurMaskFilter.Blur.NORMAL)
+            }
+            capsule(-shadow.spread.toPx(), shadow.offsetY.toPx()) to paint
+        }
+        val fill = Brush.verticalGradient(0f to tones.top, tones.bottomAt to tones.bottom)
+        val hairline = 0.5.dp.toPx().coerceAtLeast(1f)
+        val outer = capsule(-hairline / 2f)
+        val ringWidth = 1.dp.toPx()
+        val ring = capsule(ringWidth / 2f)
+        // 顶部的亮边：原形状减去下移一点的自己，两侧自然收细。
+        val highlight = Path().apply { op(shape, capsule(0f, tones.highlightHeight.toPx()), PathOperation.Difference) }
+        onDrawBehind {
+            if (shadows.isNotEmpty()) {
+                clipPath(shape, ClipOp.Difference) {
+                    drawIntoCanvas { canvas -> shadows.forEach { (path, paint) -> canvas.drawPath(path, paint) } }
+                }
+            }
+            drawPath(outer, tones.hairline, style = Stroke(hairline))
+            drawPath(shape, fill)
+            if (tones.ring.alpha > 0f) drawPath(ring, tones.ring, style = Stroke(ringWidth))
+            drawPath(highlight, tones.highlight)
+        }
+    }
