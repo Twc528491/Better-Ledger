@@ -5,15 +5,17 @@ import io.github.twc528491.betterledger.data.local.dao.AccountBalance
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
 import io.github.twc528491.betterledger.domain.calc.InterestEstimate
+import io.github.twc528491.betterledger.domain.calc.NetWorthHistory
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.AccountWithBalance
 import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
+import java.time.YearMonth
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.util.UUID
 
 /**
  * 账户（全局实体，所有账本共享）。
@@ -42,6 +44,16 @@ class AccountRepository(database: AppDatabase) {
 
     fun observeWithBalance(id: String): Flow<AccountWithBalance?> =
         checkpointDao.observeBalance(id).map { it?.toDomain() }
+
+    /** 近几个月月末各账户的余额（[NetWorthHistory.monthEnds]）：月份 → 账户 ID → 余额。 */
+    fun observeMonthEndBalances(current: YearMonth): Flow<Map<YearMonth, Map<String, Long>>> {
+        val months = NetWorthHistory.monthEnds(current)
+        val times = months.map { TimeUtils.monthEndMs(it) - 1 }
+        val monthOf = times.zip(months).toMap()
+        return checkpointDao.observeBookBalancesAt(times[0], times[1], times[2], times[3], times[4], times[5]).map { rows ->
+            rows.groupBy({ monthOf.getValue(it.asOf) }, { it.accountId to it.balance }).mapValues { (_, list) -> list.toMap() }
+        }
+    }
 
     private fun AccountBalance.toDomain() = AccountWithBalance(
         account = account.toDomain(),

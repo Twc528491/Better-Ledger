@@ -44,14 +44,29 @@ private const val ACCOUNT_BALANCES_SQL =
         "FROM account a LEFT JOIN balance_checkpoint b ON b.id = " +
         "(SELECT k.id FROM balance_checkpoint k WHERE k.accountId = a.id $NEWEST_FIRST)"
 
-/** 某时刻（含）为止的账面余额：以该时刻及之前最近的校准点为基准。 */
+/** 时刻 `p.asOf`（含）为止的账面余额；外层查询提供账户 `a` 与时刻表 `p`，并接上 [BASE_AT_POINT]。 */
+private const val BOOK_BALANCE_AT_POINT =
+    "COALESCE(b.balance, a.initialBalance) + " +
+        "$OWN_FLOWS$AFTER_BASE AND t.transactionTime <= p.asOf$END + " +
+        "$INCOMING_FLOWS$AFTER_BASE AND t.transactionTime <= p.asOf$END"
+
+/** 以 `p.asOf` 及之前最近的校准点为基准。 */
+private const val BASE_AT_POINT =
+    "LEFT JOIN balance_checkpoint b ON b.id = " +
+        "(SELECT k.id FROM balance_checkpoint k WHERE k.accountId = a.id AND k.time <= p.asOf $NEWEST_FIRST)"
+
+/** 某时刻（含）为止的账面余额。 */
 private const val BOOK_BALANCE_AT_SQL =
-    "SELECT COALESCE(b.balance, a.initialBalance) + " +
-        "$OWN_FLOWS$AFTER_BASE AND t.transactionTime <= :asOf$END + " +
-        "$INCOMING_FLOWS$AFTER_BASE AND t.transactionTime <= :asOf$END " +
-        "FROM account a LEFT JOIN balance_checkpoint b ON b.id = " +
-        "(SELECT k.id FROM balance_checkpoint k WHERE k.accountId = a.id AND k.time <= :asOf $NEWEST_FIRST) " +
-        "WHERE a.id = :accountId"
+    "SELECT $BOOK_BALANCE_AT_POINT FROM account a JOIN (SELECT :asOf AS asOf) p $BASE_AT_POINT WHERE a.id = :accountId"
+
+/**
+ * 全部账户 × 六个时刻的账面余额，规则与 [BOOK_BALANCE_AT_SQL] 相同。
+ * 早于账户初始时间的时刻既没有账单也没有校准点，得到初始余额，即往前补。
+ */
+private const val BOOK_BALANCES_AT_POINTS_SQL =
+    "SELECT a.id AS accountId, p.asOf AS asOf, $BOOK_BALANCE_AT_POINT AS balance FROM account a " +
+        "JOIN (SELECT :t1 AS asOf UNION ALL SELECT :t2 UNION ALL SELECT :t3 " +
+        "UNION ALL SELECT :t4 UNION ALL SELECT :t5 UNION ALL SELECT :t6) p $BASE_AT_POINT"
 
 /** 不考虑校准点的全部账单增减。 */
 private const val RAW_FLOWS_SQL =
@@ -76,6 +91,13 @@ data class AccountBalance(
     val checkpointTime: Long?,
 )
 
+/** 某账户在某时刻（含）的账面余额。 */
+data class BalanceAtPoint(
+    val accountId: String,
+    val asOf: Long,
+    val balance: Long,
+)
+
 data class CheckpointWithDifference(
     @Embedded val checkpoint: BalanceCheckpointEntity,
     val difference: Long,
@@ -93,6 +115,10 @@ interface BalanceCheckpointDao {
 
     @Query(BOOK_BALANCE_AT_SQL)
     suspend fun bookBalanceAt(accountId: String, asOf: Long): Long?
+
+    /** 全部账户（含已归档）在六个时刻的账面余额；时刻个数固定，因为 SQL 的时刻表不能按列表展开成多行。 */
+    @Query(BOOK_BALANCES_AT_POINTS_SQL)
+    fun observeBookBalancesAt(t1: Long, t2: Long, t3: Long, t4: Long, t5: Long, t6: Long): Flow<List<BalanceAtPoint>>
 
     @Query(RAW_FLOWS_SQL)
     suspend fun rawFlows(accountId: String): Long?

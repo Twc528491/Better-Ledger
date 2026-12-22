@@ -196,6 +196,38 @@ class BalanceCheckpointTest {
         assertEquals(listOf(100L, 100L), differences(a.id))
     }
 
+    /** 六个时刻一次查出的余额，与逐个时刻的账面余额一致：多个校准点、只有一端校准的转账、中途新增与归档的账户。 */
+    @Test
+    fun balancesAtSeveralTimesFollowTheSameRules() = runTest {
+        val l = ledger()
+        val a = account("a", initial = 1_000)
+        val b = account("b", initial = 500)
+        val late = accountRepo.addAccount("late", AccountType.CASH, "CNY", 300, t0 + 20 * DAY).getOrThrow().id
+        expense(l, a, 100, t0 + DAY)
+        transfer(l, a, b, 200, t0 + 5 * DAY)
+        calibrate(a, 5_000, t0 + 10 * DAY)
+        transfer(l, b, a, 50, t0 + 10 * DAY)
+        transfer(l, a, b, 70, t0 + 12 * DAY)
+        calibrate(a, 4_000, t0 + 25 * DAY)
+        expense(l, late, 30, t0 + 26 * DAY)
+        accountRepo.setArchived(b, true)
+
+        val times = listOf(0L, 3L, 7L, 10L, 15L, 30L).map { t0 + it * DAY }
+        val rows = db.balanceCheckpointDao()
+            .observeBookBalancesAt(times[0], times[1], times[2], times[3], times[4], times[5]).first()
+        fun series(id: String) = times.map { t -> rows.single { it.accountId == id && it.asOf == t }.balance }
+        assertEquals(18, rows.size)
+        assertEquals(listOf(1_000L, 900L, 700L, 5_000L, 4_930L, 4_000L), series(a))
+        // 对方校准不影响这一端。
+        assertEquals(listOf(500L, 500L, 700L, 650L, 720L, 720L), series(b))
+        // 初始时间之前往前补初始余额。
+        assertEquals(listOf(300L, 300L, 300L, 300L, 300L, 270L), series(late))
+        for (id in listOf(a, b, late)) {
+            assertEquals(times.map { checkpoints.bookBalance(id, it) }, series(id))
+            assertEquals(balanceOf(id), series(id).last())
+        }
+    }
+
     @Test
     fun bookBalanceExcludesBillsAfterTheRequestedTime() = runTest {
         val l = ledger()

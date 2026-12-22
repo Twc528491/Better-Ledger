@@ -232,6 +232,11 @@
     <string name="account_archive">Archive account</string>
     <string name="account_name_required">Name can\'t be empty</string>
     <string name="account_net_worth_in">Net worth (%1$s)</string>
+    <string name="account_net_worth_month_end">Net worth at end of %1$s</string>
+    <string name="account_previous_month_end">the end of last month</string>
+    <string name="account_chart_cd">Net worth over %1$d months, from %2$s to %3$s</string>
+    <string name="account_row_cd">%1$s, %2$s, balance %3$s</string>
+    <string name="account_row_share_cd">, %1$d%% of total</string>
     <string name="account_other_currencies">Other currencies (not in net worth)</string>
     <string name="account_filter_all_ledgers">All ledgers</string>
     <string name="account_filter_current_ledger">Only this ledger</string>
@@ -326,7 +331,7 @@
     <string name="stats_empty_daily_hint">Add a transaction to see your cumulative spending</string>
     <string name="stats_empty_changes">No spending in the last two months</string>
     <string name="stats_empty_changes_hint">Category changes will be compared here once you have spending</string>
-    <string name="stats_category_details">All categories</string>
+    <string name="stats_category_details">Categories</string>
     <string name="stats_expense_unlinked">This month\'s spending isn\'t linked to any available category</string>
     <string name="stats_no_category_expense">No category spending this month</string>
     <string name="stats_expand_subcategories">Show subcategories</string>
@@ -336,9 +341,36 @@
     <string name="stats_subcategory_share_cd">%1$s %2$s, %4$d%% of %3$s</string>
     <string name="stats_budgets">Budgets</string>
     <string name="stats_no_budget">No budgets set for this month</string>
-    <string name="stats_tab_breakdown">Categories</string>
+    <string name="stats_tab_breakdown">Breakdown</string>
     <string name="stats_tab_trend">Trend</string>
     <string name="stats_tab_daily">Daily</string>
+    <string name="stats_ring_cd">Spending by category: %1$s</string>
+    <plurals name="stats_bill_count">
+        <item quantity="one">%1$d transaction</item>
+        <item quantity="other">%1$d transactions</item>
+    </plurals>
+    <string name="stats_name_separator">, </string>
+    <string name="stats_items_more">%1$s and %3$d more</string>
+    <string name="stats_budget_left">%1$s left in budget</string>
+    <string name="stats_budget_over">%1$s over budget</string>
+    <string name="stats_previous_month">last month</string>
+    <string name="stats_days_expense">%1$s 1–%2$d spending</string>
+    <string name="stats_first_day_expense">%1$s 1 spending</string>
+    <string name="stats_same_period">Same days</string>
+    <string name="stats_whole_month">Full month</string>
+    <string name="stats_average_line">Dashed: avg %1$s</string>
+    <string name="stats_month_bar_cd">%1$s: income %2$s, spending %3$s</string>
+    <string name="stats_category_trend">Category trends</string>
+    <string name="stats_category_trend_same_period">Category trends vs same days last month</string>
+    <string name="stats_category_trend_previous">Category trends vs last month</string>
+    <string name="stats_share_of_month">%1$s%% of month</string>
+    <string name="stats_month_to_day">Month to date</string>
+    <string name="stats_daily_average">Daily average</string>
+    <plurals name="stats_day_count">
+        <item quantity="one">%1$d that day</item>
+        <item quantity="other">%1$d that day</item>
+    </plurals>
+    <string name="stats_heat_legend_cd">Darker means more spending; darkest is %1$s or more</string>
     <string name="stats_tab_changes">Changes</string>
     <string name="stats_total_budget">Total budget</string>
 

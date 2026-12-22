@@ -35,6 +35,7 @@ import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
 import io.github.twc528491.betterledger.domain.calc.CategoryColorSlots
 import io.github.twc528491.betterledger.ui.theme.LocalCategorySlots
+import io.github.twc528491.betterledger.ui.theme.readableOn
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 
@@ -316,13 +317,13 @@ object CategoryVisuals {
 }
 
 /**
- * 分类的十二种颜色，由 [CategoryColorSlots] 分配。前五种来自设计稿，其余在色弱模拟（红、绿色盲）下
- * 逐个挑选与已有颜色差别最大的；深浅主题共用，圆标、圆环和走势线都由同一个颜色得出。
+ * 分类的十二种颜色，由 [CategoryColorSlots] 分配。前五种来自设计稿，其余七种由搜索得出：在正常视觉与
+ * 红、绿色盲模拟下，与其他颜色的差别都尽量大。圆标、圆环和走势线都由同一个颜色得出。
  */
 internal val CategoryPalette = listOf(
     Color(0xFFF47230), Color(0xFFD6457F), Color(0xFF3B8FE8), Color(0xFF00A88C), Color(0xFF8A5CE0),
-    Color(0xFF5E6B12), Color(0xFF3862A7), Color(0xFF8E4C57), Color(0xFFEC86CC), Color(0xFFA87346),
-    Color(0xFFA02A83), Color(0xFFAF76BC),
+    Color(0xFFEB96D7), Color(0xFF8E2698), Color(0xFFEAA950), Color(0xFF98374A), Color(0xFF0A5E14),
+    Color(0xFF2251C6), Color(0xFF667900),
 )
 
 /** 图表里并在一起的“其他”专用，不分配给任何分类。 */
@@ -342,10 +343,12 @@ internal fun categoryTones(visualKey: String, dark: Boolean, slots: Map<String, 
 private fun categoryBaseColor(visualKey: String, slots: Map<String, Int>): Color =
     CategoryPalette[slots[visualKey] ?: CategoryColorSlots.preferred(visualKey)]
 
-/** 分类颜色：圆环、走势线直接使用。 */
+/** 分类颜色：圆环、走势线直接使用；深色背景上过暗的几种提亮到看得清。 */
 @Composable
 @ReadOnlyComposable
-fun categoryColor(visualKey: String): Color = categoryBaseColor(visualKey, LocalCategorySlots.current)
+fun categoryColor(visualKey: String): Color =
+    categoryBaseColor(visualKey, LocalCategorySlots.current)
+        .let { if (LocalLedgerDarkTheme.current) it.readableOn(MaterialTheme.colorScheme.background, 3.5f) else it }
 
 /** 分类圆标图标色。 */
 @Composable

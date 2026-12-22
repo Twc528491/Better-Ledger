@@ -1,34 +1,30 @@
 package io.github.twc528491.betterledger.ui.account
 
-import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.LedgerButton
-import io.github.twc528491.betterledger.ui.common.SettingsActionButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,37 +32,55 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.AccountWithBalance
 import io.github.twc528491.betterledger.navigation.Routes
 import io.github.twc528491.betterledger.ui.common.AccountBadge
-import io.github.twc528491.betterledger.ui.common.HeroFigure
-import io.github.twc528491.betterledger.ui.common.HeroTone
-import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
-import io.github.twc528491.betterledger.ui.common.LedgerHeroCard
-import io.github.twc528491.betterledger.ui.common.LedgerSectionHeader
-import io.github.twc528491.betterledger.ui.common.MoneyText
+import io.github.twc528491.betterledger.ui.common.AccountVisuals
+import io.github.twc528491.betterledger.ui.common.BigAmount
+import io.github.twc528491.betterledger.ui.common.DeltaMeaning
+import io.github.twc528491.betterledger.ui.common.DeltaText
+import io.github.twc528491.betterledger.ui.common.LedgerButton
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.LedgerProgressBar
+import io.github.twc528491.betterledger.ui.common.PageAction
+import io.github.twc528491.betterledger.ui.common.PageTitle
+import io.github.twc528491.betterledger.ui.common.PageTopBar
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
-import io.github.twc528491.betterledger.ui.common.cardColor
+import io.github.twc528491.betterledger.ui.common.amountText
+import io.github.twc528491.betterledger.ui.common.animatedMinor
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.floatingBarClearance
+import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.signedMoney
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
-import androidx.compose.ui.res.stringResource
-import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.PageMargin
+import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
+import io.github.twc528491.betterledger.viewmodel.AccountsUiState
 import io.github.twc528491.betterledger.viewmodel.AccountsViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsScreen(container: AppContainer, navController: NavHostController) {
     val vm: AccountsViewModel = viewModel {
@@ -79,18 +93,24 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
     val hapticConfirm = rememberHapticConfirm()
     val hapticReject = rememberHapticReject()
 
+    // 按住曲线时选中的月份；松手后为 null，回到现在。
+    var scrubIndex by remember(state.history) { mutableStateOf<Int?>(null) }
+    val openAccount: (AccountWithBalance) -> Unit = {
+        hapticLight()
+        navController.navigate(Routes.accountDetail(it.account.id))
+    }
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.account_title)) },
+            PageTopBar(
+                title = { PageTitle(stringResource(R.string.account_title)) },
                 actions = {
-                    IconButton(onClick = {
+                    PageAction(LedgerIcons.Add, stringResource(R.string.account_new)) {
                         hapticNavigation()
                         showAddDialog = true
-                    }) {
-                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.account_new))
                     }
-                    SettingsActionButton {
+                    PageAction(LedgerIcons.Settings, stringResource(R.string.action_settings)) {
                         hapticNavigation()
                         navController.navigate(Routes.SETTINGS)
                     }
@@ -99,138 +119,65 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(
-                start = LedgerSpacing.md,
-                top = LedgerSpacing.xs,
-                end = LedgerSpacing.md,
-                bottom = LedgerSpacing.xl,
-            ),
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(bottom = floatingBarClearance()),
         ) {
-            item {
-                // 净资产主卡片：净资产为主数字，资产 / 负债合计为次级信息（内容色 + 显式正负号）。
-                // 账户全局共享：汇总全部账本；只计当前账本本位币的账户（V1 不做汇率）。
-                val assetTotal = state.assets.sumOf { it.balance }
-                val liabilityTotal = state.liabilities.sumOf { it.balance }
-                LedgerHeroCard {
-                    HeroFigure(
-                        label = if (state.otherCurrencies.isEmpty()) {
-                            stringResource(R.string.account_net_worth)
-                        } else {
-                            stringResource(R.string.account_net_worth_in, state.currency)
-                        },
-                        value = signedMoney(state.netWorth, state.currency, explicitPlus = false),
-                        large = true,
-                    )
-                    Spacer(Modifier.height(LedgerSpacing.md))
-                    Row(horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.sm)) {
-                        HeroFigure(
-                            label = stringResource(R.string.account_assets),
-                            value = signedMoney(assetTotal, state.currency, explicitPlus = false),
-                            tone = HeroTone.INCOME,
-                            modifier = Modifier.weight(1f),
-                        )
-                        HeroFigure(
-                            label = stringResource(R.string.account_liabilities),
-                            value = signedMoney(liabilityTotal, state.currency, explicitPlus = false),
-                            tone = HeroTone.NEGATIVE,
-                            divider = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+            item(key = "net_worth") {
+                NetWorthFigures(state, scrubIndex)
+                // 不足两个月时没有走势可看，只显示数字。
+                if (state.history.size >= 2) {
+                    NetWorthChart(state.history, state.currency, scrubIndex, { scrubIndex = it }, Modifier.padding(top = 10.dp))
                 }
             }
-
-            item {
-                AccountSectionHeader(
-                    stringResource(R.string.account_assets),
-                    actionLabel = stringResource(R.string.account_calibrate).takeIf { state.hasActiveAccounts },
-                    onAction = {
-                        hapticNavigation()
-                        navController.navigate(Routes.CALIBRATION)
-                    },
-                )
+            val assetTotal = state.assets.sumOf { it.balance }
+            item(key = "assets") {
+                GroupHeader(stringResource(R.string.account_assets), amountText(assetTotal), Modifier.padding(top = 10.dp)) {
+                    if (state.hasActiveAccounts) {
+                        TextButton(onClick = {
+                            hapticNavigation()
+                            navController.navigate(Routes.CALIBRATION)
+                        }) { Text(stringResource(R.string.account_calibrate)) }
+                    }
+                }
             }
             if (state.assets.isEmpty()) {
-                item {
-                    SectionEmptyCard(
-                        title = stringResource(R.string.account_no_assets),
-                        subtitle = stringResource(R.string.account_no_assets_hint),
+                item(key = "no_assets") {
+                    Text(
+                        stringResource(R.string.account_no_assets_hint),
+                        Modifier.padding(horizontal = PageMargin, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                val count = state.assets.size
-                itemsIndexed(state.assets, key = { _, awb -> awb.account.id }) { index, awb ->
-                    LedgerGroupItem(index = index, count = count) {
-                        AccountRow(
-                            awb,
-                            onClick = {
-                                hapticLight()
-                                navController.navigate(Routes.accountDetail(awb.account.id))
-                            },
-                        )
-                    }
+            }
+            items(state.assets, key = { it.account.id }) { awb ->
+                AccountRow(awb, amountText(awb.balance), share(awb.balance, assetTotal), MaterialTheme.colorScheme.primary) { openAccount(awb) }
+            }
+            if (state.liabilities.isNotEmpty()) {
+                val liabilityTotal = state.liabilities.sumOf { it.balance }
+                // 负债写正数：分组名已经说明它是欠款。
+                item(key = "liabilities") {
+                    GroupHeader(stringResource(R.string.account_liabilities), amountText(-liabilityTotal), Modifier.padding(top = 6.dp))
+                }
+                items(state.liabilities, key = { it.account.id }) { awb ->
+                    AccountRow(awb, amountText(-awb.balance), share(awb.balance, liabilityTotal), overspendColor()) { openAccount(awb) }
                 }
             }
-
-            item { AccountSectionHeader(stringResource(R.string.account_liabilities)) }
-            if (state.liabilities.isEmpty()) {
-                item {
-                    SectionEmptyCard(
-                        title = stringResource(R.string.account_no_liabilities),
-                        subtitle = stringResource(R.string.account_no_liabilities_hint),
-                    )
-                }
-            } else {
-                val count = state.liabilities.size
-                itemsIndexed(state.liabilities, key = { _, awb -> awb.account.id }) { index, awb ->
-                    LedgerGroupItem(index = index, count = count) {
-                        AccountRow(
-                            awb,
-                            onClick = {
-                                hapticLight()
-                                navController.navigate(Routes.accountDetail(awb.account.id))
-                            },
-                        )
-                    }
-                }
-            }
-
             // 其他币种账户：单独列出（显示币种），不计入净资产
             if (state.otherCurrencies.isNotEmpty()) {
-                item { AccountSectionHeader(stringResource(R.string.account_other_currencies)) }
-                val count = state.otherCurrencies.size
-                itemsIndexed(state.otherCurrencies, key = { _, awb -> "currency_" + awb.account.id }) { index, awb ->
-                    LedgerGroupItem(index = index, count = count) {
-                        AccountRow(
-                            awb,
-                            showCurrency = true,
-                            onClick = {
-                                hapticLight()
-                                navController.navigate(Routes.accountDetail(awb.account.id))
-                            },
-                        )
-                    }
+                item(key = "other_currencies") {
+                    GroupHeader(stringResource(R.string.account_other_currencies), null, Modifier.padding(top = 6.dp))
+                }
+                items(state.otherCurrencies, key = { "currency_" + it.account.id }) { awb ->
+                    AccountRow(awb, "${awb.account.currency} ${amountText(awb.balance)}", null, Color.Unspecified) { openAccount(awb) }
                 }
             }
-
             // 已归档账户（全局归档，所有账本都不再提供）：点击进入详情，可恢复或彻底删除
             if (state.archived.isNotEmpty()) {
-                item { AccountSectionHeader(stringResource(R.string.account_archived)) }
-                val count = state.archived.size
-                itemsIndexed(state.archived, key = { _, awb -> "archived_" + awb.account.id }) { index, awb ->
-                    LedgerGroupItem(index = index, count = count) {
-                        AccountRow(
-                            awb,
-                            showCurrency = awb.account.currency != state.currency,
-                            onClick = {
-                                hapticLight()
-                                navController.navigate(Routes.accountDetail(awb.account.id))
-                            },
-                        )
-                    }
+                item(key = "archived") { GroupHeader(stringResource(R.string.account_archived), null, Modifier.padding(top = 6.dp)) }
+                items(state.archived, key = { "archived_" + it.account.id }) { awb ->
+                    val prefix = if (awb.account.currency != state.currency) awb.account.currency + " " else ""
+                    AccountRow(awb, prefix + amountText(awb.balance), null, Color.Unspecified, muted = true) { openAccount(awb) }
                 }
             }
         }
@@ -251,72 +198,100 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
     }
 }
 
-@Composable
-private fun AccountSectionHeader(title: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-    LedgerSectionHeader(
-        title = title,
-        actionLabel = actionLabel,
-        onAction = onAction,
-        modifier = Modifier.padding(
-            start = LedgerSpacing.xxs,
-            top = LedgerSpacing.lg,
-            bottom = LedgerSpacing.xxs,
-        ),
-    )
-}
+private fun share(balance: Long, total: Long): Float =
+    if (total == 0L) 0f else (balance.toDouble() / total).toFloat().coerceIn(0f, 1f)
 
+/** 净资产大数字与比上月末的变化；按住曲线时换成那个月末。账户全局共享，只计当前账本本位币的账户。 */
 @Composable
-private fun SectionEmptyCard(title: String, subtitle: String) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = cardColor(),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = LedgerSpacing.md, vertical = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun NetWorthFigures(state: AccountsUiState, scrubIndex: Int?) {
+    val point = state.history.getOrNull(scrubIndex ?: state.history.lastIndex)
+    val isPast = scrubIndex != null && scrubIndex < state.history.lastIndex
+    val amount = if (isPast) point!!.amount else state.netWorth
+    Column(Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, top = 4.dp)) {
+        Text(
+            when {
+                isPast -> stringResource(
+                    R.string.account_net_worth_month_end,
+                    DateLabels.month(point!!.month.monthValue, LocalConfiguration.current.locales[0]),
+                )
+                state.otherCurrencies.isEmpty() -> stringResource(R.string.account_net_worth)
+                else -> stringResource(R.string.account_net_worth_in, state.currency)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        BigAmount(
+            animatedMinor(amount, animate = scrubIndex == null), state.currency, fontSize = 56.sp,
+            spoken = signedMoney(amount, state.currency, explicitPlus = false),
+        )
+        Box(Modifier.padding(top = 4.dp).heightIn(min = 20.dp)) {
+            DeltaText(amount, point?.previous, DeltaMeaning.WEALTH, stringResource(R.string.account_previous_month_end))
         }
     }
 }
 
 @Composable
-private fun AccountRow(awb: AccountWithBalance, onClick: () -> Unit, showCurrency: Boolean = false) {
+private fun GroupHeader(title: String, total: String?, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = LedgerSpacing.md, vertical = 10.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = PageMargin, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AccountBadge(type = awb.account.type, sizeDp = 40)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = LedgerSpacing.sm),
-        ) {
-            Text(
-                awb.account.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                if (showCurrency) "${accountTypeLabel(awb.account.type)} · ${awb.account.currency}"
-                else accountTypeLabel(awb.account.type),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (total != null) {
+                Text(
+                    total, Modifier.padding(start = 6.dp),
+                    style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium), fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        MoneyText(
-            text = signedMoney(awb.balance, awb.account.currency, explicitPlus = false),
-            color = MaterialTheme.colorScheme.onSurface,
+        action()
+    }
+}
+
+/** 图标、名称、余额，下面一条细条表示占本组合计的比例；账户类型只给读屏读出。 */
+@Composable
+private fun AccountRow(
+    awb: AccountWithBalance,
+    amount: String,
+    share: Float?,
+    barColor: Color,
+    muted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val description = stringResource(R.string.account_row_cd, awb.account.name, accountTypeLabel(awb.account.type), amount) +
+        if (share != null) stringResource(R.string.account_row_share_cd, Math.round(share * 100)) else ""
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = if (share != null) 66.dp else 56.dp)
+            .padding(horizontal = PageMargin)
+            .clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            AccountVisuals.iconFor(awb.account.type), null, Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    awb.account.name, Modifier.weight(1f).padding(end = 10.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    amount, style = LedgerNumerals.of(MaterialTheme.typography.bodyLarge), fontWeight = FontWeight.Medium,
+                    color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified, maxLines = 1,
+                )
+            }
+            if (share != null) LedgerProgressBar(share, barColor, Modifier.padding(top = 8.dp), height = 3.dp)
+        }
     }
 }
 

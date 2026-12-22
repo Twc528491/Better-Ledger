@@ -11,6 +11,7 @@ import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -45,9 +46,11 @@ class CategoryRepository(
     fun observeByLedger(ledgerId: String): Flow<List<Category>> =
         categoryDao.observeByLedger(ledgerId).map { list -> list.map { it.toDomain() } }
 
-    /** 全部账本的分类取色；与名称、排序无关，只在分类增减时变化。 */
-    val colorSlots: Flow<Map<String, Int>> =
-        categoryDao.observeAll().map { list -> CategoryColorSlots.assign(list.map { it.toDomain() }) }.distinctUntilChanged()
+    /** 全部账本的分类取色；与名称、排序无关，只在增减分类或第一次用到某个分类时变化。 */
+    val colorSlots: Flow<Map<String, Int>> = combine(
+        categoryDao.observeAll(),
+        database.transactionDao().observeUsedCategoryIds().map { it.toSet() }.distinctUntilChanged(),
+    ) { categories, used -> CategoryColorSlots.assign(categories.map { it.toDomain() }, used) }.distinctUntilChanged()
 
     suspend fun getByLedger(ledgerId: String): List<Category> =
         categoryDao.getByLedger(ledgerId).map { it.toDomain() }

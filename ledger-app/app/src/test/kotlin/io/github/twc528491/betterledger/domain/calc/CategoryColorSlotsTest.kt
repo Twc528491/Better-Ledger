@@ -18,6 +18,15 @@ class CategoryColorSlotsTest {
     }
 
     @Test
+    fun `分类超过十二种时，记过账的先取，仍互不重复`() {
+        val many = (1..30).map { root("many-$it") } + root("child").copy(parentId = "many-30")
+        val used = setOf("many-2", "many-9", "many-14", "many-21", "many-26", "child")
+        val slots = CategoryColorSlots.assign(many, used)
+        assertEquals(6, slots.filterKeys { it in used }.values.toSet().size)
+        assertTrue(slots.filterKeys { it != "child" }.values.groupingBy { it }.eachCount().values.all { it in 2..3 })
+    }
+
+    @Test
     fun `改名、排序和归档不影响颜色`() {
         val changed = twelve.shuffled().mapIndexed { i, c -> c.copy(name = "新$i", sortOrder = i, isArchived = !c.isArchived) }
         assertEquals(CategoryColorSlots.assign(twelve), CategoryColorSlots.assign(changed))

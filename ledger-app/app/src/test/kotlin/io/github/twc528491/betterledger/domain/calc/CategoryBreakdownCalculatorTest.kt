@@ -81,13 +81,11 @@ class CategoryBreakdownCalculatorTest {
 
     @Test
     fun rolledUpMonthsCompareAtTopLevel() {
-        // 本月早餐多、午餐少，但餐饮整体只多 200；分类环比按一级分类只出现“餐饮”一行。
+        // 本月早餐多、午餐少，但餐饮整体只多 200；分类走势按一级分类比较。
         val current = CategoryBreakdownCalculator.rollUpToRoots(parentOf, mapOf("breakfast" to 1200L, "lunch" to 1000L))
         val previous = CategoryBreakdownCalculator.rollUpToRoots(parentOf, mapOf("breakfast" to 200L, "lunch" to 1800L))
-        val changes = CategoryChangeCalculator.compare(current, previous)
-        assertEquals(1, changes.size)
-        assertEquals("food", changes.single().categoryId)
-        assertEquals(200L, changes.single().delta)
+        assertEquals(mapOf("food" to 2200L), current)
+        assertEquals(mapOf("food" to 2000L), previous)
     }
 
     @Test

@@ -114,6 +114,10 @@ interface TransactionDao {
         endMs: Long,
     ): List<CategorySum>
 
+    /** 记过账的分类（全部账本，含回收站：删除再恢复不影响分类取色）。 */
+    @Query("SELECT DISTINCT categoryId FROM `transaction` WHERE categoryId IS NOT NULL")
+    fun observeUsedCategoryIds(): Flow<List<String>>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(transaction: TransactionEntity)
 
