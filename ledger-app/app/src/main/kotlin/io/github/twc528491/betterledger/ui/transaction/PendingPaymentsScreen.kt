@@ -1,9 +1,9 @@
 package io.github.twc528491.betterledger.ui.transaction
 
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,18 +14,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,11 +71,15 @@ import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.navigation.Routes
 import io.github.twc528491.betterledger.sensing.PaymentChannelLabels
 import io.github.twc528491.betterledger.ui.common.EmptyState
+import io.github.twc528491.betterledger.ui.common.Hairline
+import io.github.twc528491.betterledger.ui.common.LedgerButton
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.MultiSelection
 import io.github.twc528491.betterledger.ui.common.SelectionCheckCircle
 import io.github.twc528491.betterledger.ui.common.SelectionTopBar
 import io.github.twc528491.betterledger.ui.common.amountColor
 import io.github.twc528491.betterledger.ui.common.cardColor
+import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
@@ -83,14 +88,14 @@ import io.github.twc528491.betterledger.ui.common.selectionHighlightColor
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddActivity
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
-import io.github.twc528491.betterledger.util.TimeUtils
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 /**
  * 首页与账单页共用的待确认账单提示横幅（仅在 `pendingCount > 0` 时展示）。
@@ -102,43 +107,32 @@ fun PendingPaymentsBanner(
     modifier: Modifier = Modifier,
 ) {
     if (pendingCount <= 0) return
-    Surface(
+    NoticeRow(
+        text = pluralStringResource(R.plurals.pending_banner_title, pendingCount, pendingCount),
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
+        Icon(
+            LedgerIcons.ChevronRight, null,
+            Modifier.padding(end = 2.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 一行提示：左侧小圆点，上下各一条细线，整行可点。 */
+@Composable
+private fun NoticeRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = PageMargin)) {
+        Hairline()
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LedgerSpacing.md, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.NotificationsActive,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = pluralStringResource(R.plurals.pending_banner_title, pendingCount, pendingCount),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                Text(
-                    text = stringResource(R.string.pending_banner_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
+            Box(Modifier.size(7.dp).background(overspendColor(), CircleShape))
+            Text(text, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            trailing()
         }
+        Hairline()
     }
 }
 
@@ -151,44 +145,8 @@ fun AutoBookkeepingOffBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onOpen,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = LedgerSpacing.md, top = 4.dp, bottom = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.NotificationsNone,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.home_auto_off_banner_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-                Text(
-                    text = stringResource(R.string.home_auto_off_banner_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
-                )
-            }
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = stringResource(R.string.home_auto_off_banner_dismiss),
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            }
-        }
+    NoticeRow(stringResource(R.string.home_auto_off_banner_title), onOpen, modifier) {
+        TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_auto_off_banner_dismiss)) }
     }
 }
 

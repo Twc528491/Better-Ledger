@@ -164,11 +164,23 @@
     <string name="home_month_expense">Spent in %1$s</string>
     <string name="home_recent">Recent transactions</string>
     <string name="home_view_all">View all</string>
+    <string name="home_budget_line">Budget %1$s</string>
+    <string name="home_day_expense">%1$s · %2$s that day</string>
+    <string name="home_budget_left">Budget left</string>
+    <string name="home_budget_over">Over budget</string>
+    <string name="home_set_budget">Set budget</string>
+    <string name="home_previous_period">the same days last month</string>
+    <string name="home_chart_cd">Spent this month: %1$s</string>
+    <string name="home_chart_cd_previous">last month: %1$s</string>
+    <string name="home_chart_cd_budget">budget: %1$s</string>
+    <string name="home_chart_cd_income">income: %1$s</string>
+    <string name="home_chart_cd_income_broken">income: %1$s, not drawn to scale</string>
+    <string name="home_chart_day_cd">%1$s: %2$s so far, %3$s that day</string>
     <string name="delta_same_cd">Same as %1$s</string>
     <string name="delta_more_cd">%2$s more than %1$s</string>
     <string name="delta_less_cd">%2$s less than %1$s</string>
-    <string name="home_empty_title">No transactions yet</string>
-    <string name="home_empty_subtitle">Tap + at the bottom to add one</string>
+    <string name="home_empty_title">No transactions this month</string>
+    <string name="home_empty_subtitle">Tap + to add one</string>
     <string name="home_budget">Budget</string>
     <string name="home_no_budget">No total budget set for this month</string>
 
@@ -444,10 +456,9 @@
 
     <string name="pending_title">Pending Bills</string>
     <plurals name="pending_banner_title">
-        <item quantity="one">%1$d pending bill to review</item>
-        <item quantity="other">%1$d pending bills to review</item>
+        <item quantity="one">%1$d payment to confirm</item>
+        <item quantity="other">%1$d payments to confirm</item>
     </plurals>
-    <string name="pending_banner_subtitle">Tap to confirm detected payments, duplicates, or cross-source merges</string>
     <string name="pending_action_cleanup">Clean up processed records older than 7 days</string>
     <string name="pending_action_dismiss_all">Dismiss all</string>
     <string name="pending_action_dismiss_selected">Dismiss selected</string>
@@ -477,6 +488,5 @@
     <string name="pending_category_unassigned">Category needed</string>
 
     <string name="home_auto_off_banner_title">Notification access is on, but live bookkeeping is off</string>
-    <string name="home_auto_off_banner_subtitle">Tap to turn it on so payments can be detected</string>
     <string name="home_auto_off_banner_dismiss">Dismiss</string>
 </resources>
