@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.account
 
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -124,7 +124,7 @@ fun CalibrationListScreen(container: AppContainer, navController: NavHostControl
                     )
                 }
                 val count = state.filledCount
-                Button(
+                LedgerButton(
                     onClick = {
                         focusManager.clearFocus()
                         val missing = state.missingCategory

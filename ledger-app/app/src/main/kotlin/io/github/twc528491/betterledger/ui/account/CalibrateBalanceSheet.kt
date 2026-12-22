@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.account
 
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +51,7 @@ import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.navigation.AddPrefill
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
-import io.github.twc528491.betterledger.ui.common.expenseAmountColor
+import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticReject
@@ -245,7 +245,7 @@ internal fun CalibrateBalanceSheet(
                 FilledTonalButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.action_cancel))
                 }
-                Button(
+                LedgerButton(
                     onClick = ::submit,
                     enabled = difference != null && !saving,
                     modifier = Modifier.weight(2f).heightIn(min = 48.dp),
@@ -371,6 +371,6 @@ internal fun differenceLabel(difference: Long, currency: String): String {
 @Composable
 internal fun differenceColor(difference: Long): Color = when {
     difference > 0 -> MaterialTheme.colorScheme.primary
-    difference < 0 -> expenseAmountColor()
+    difference < 0 -> overspendColor()
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }

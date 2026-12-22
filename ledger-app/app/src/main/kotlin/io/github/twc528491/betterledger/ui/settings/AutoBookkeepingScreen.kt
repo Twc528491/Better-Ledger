@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.settings
 
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import android.Manifest
 import android.os.Build
 import android.text.format.DateUtils
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Update
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -518,7 +518,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                     )
-                    Button(
+                    LedgerButton(
                         onClick = {
                             openSettingsWithFeedback {
                                 SensingPermissions.openAppDetailsSettings(context)

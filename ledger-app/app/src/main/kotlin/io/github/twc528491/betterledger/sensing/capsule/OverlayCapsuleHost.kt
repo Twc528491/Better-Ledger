@@ -32,12 +32,12 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.twc528491.betterledger.R
-import io.github.twc528491.betterledger.data.settings.SettingsRepository
+import io.github.twc528491.betterledger.ui.theme.Appearance
+import kotlinx.coroutines.flow.Flow
 import io.github.twc528491.betterledger.sensing.NotificationActionReceiver
 import io.github.twc528491.betterledger.sensing.SensingPermissions
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
 import io.github.twc528491.betterledger.util.LocaleContext
-import kotlinx.coroutines.flow.combine
 
 /**
  * 用系统悬浮窗（`TYPE_APPLICATION_OVERLAY`）承载胶囊。
@@ -48,7 +48,7 @@ import kotlinx.coroutines.flow.combine
  */
 class OverlayCapsuleHost(
     context: Context,
-    private val settings: SettingsRepository,
+    private val appearance: Flow<Appearance>,
 ) : CapsuleHost {
 
     private val appContext = context.applicationContext
@@ -120,13 +120,11 @@ class OverlayCapsuleHost(
                 ComposeView(root.context).apply {
                     setContent {
                         val state by controller.state.collectAsState()
-                        val appearance by remember {
-                            combine(settings.themeMode, settings.colorPalette, ::Pair)
-                        }.collectAsState(initial = null)
+                        val look by appearance.collectAsState(initial = null)
                         val shown = state
-                        val look = appearance
-                        if (shown != null && look != null) {
-                            LedgerTheme(mode = look.first, palette = look.second) {
+                        val current = look
+                        if (shown != null && current != null) {
+                            LedgerTheme(current) {
                                 PaymentCapsule(shown, controller)
                             }
                         }

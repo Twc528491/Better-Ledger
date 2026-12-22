@@ -14,6 +14,9 @@ object LedgerSpacing {
     val xxl = 32.dp
 }
 
+/** 主要页面内容与屏幕左右边缘的距离。 */
+val PageMargin = 24.dp
+
 object LedgerShapes {
     val compact = RoundedCornerShape(12.dp)
     val medium = RoundedCornerShape(16.dp)

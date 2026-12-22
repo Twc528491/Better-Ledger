@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.ui.transaction
 
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -134,7 +135,7 @@ internal fun EntryPickerSheet(
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = if (noneSelected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainer,
+                            else fillColor(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             .selectable(selected = noneSelected, role = Role.RadioButton, onClick = onClear),
                     ) {
@@ -198,7 +199,7 @@ internal fun EntryPickerSheet(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         )
-                        Button(
+                        LedgerButton(
                             enabled = !isAdding && newName.isNotBlank(),
                             onClick = {
                                 focusManager.clearFocus()
@@ -229,7 +230,7 @@ internal fun EntryPickerSheet(
                     TextButton(onClick = { focusManager.clearFocus(); onDismiss() },
                         modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_cancel)) }
                     if (multiSelect) {
-                        Button(onClick = { focusManager.clearFocus(); onDone?.invoke(stagedIds) },
+                        LedgerButton(onClick = { focusManager.clearFocus(); onDone?.invoke(stagedIds) },
                             modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_done)) }
                     }
                 }
@@ -243,7 +244,7 @@ private fun EntryChoiceRow(option: EntryPickerOption, multiSelect: Boolean, onCl
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = if (option.selected) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceContainer,
+            else fillColor(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .selectable(
                 selected = option.selected,
@@ -339,7 +340,7 @@ internal fun NoteEditorSheet(
                     TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.action_cancel))
                     }
-                    Button(
+                    LedgerButton(
                         onClick = {
                             focusManager.clearFocus()
                             keyboardController?.hide()

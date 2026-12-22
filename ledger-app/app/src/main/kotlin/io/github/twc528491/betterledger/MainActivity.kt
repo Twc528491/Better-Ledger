@@ -58,13 +58,13 @@ class MainActivity : FragmentActivity() {
         }
         enableEdgeToEdge()
         // 深色模式与配色一起读取；读到之前只显示窗口背景，避免冷启动先画默认配色再跳变。
-        val appearance = combine(settings.themeMode, settings.colorPalette) { mode, palette -> Appearance(mode, palette) }
+        val appearance = (application as LedgerApplication).container.appearance
         setContent {
             val container = (application as LedgerApplication).container
             val current by appearance.collectAsStateWithLifecycle(initialValue = null)
             val contentState = rememberSaveableStateHolder()
-            current?.let { (themeMode, palette) ->
-                LedgerTheme(mode = themeMode, palette = palette) {
+            current?.let { look ->
+                LedgerTheme(look) {
                     when (appLock.state) {
                         // 上锁时整个应用内容（含对话框与底部面板）移出界面，页面位置与未保存的输入解锁后恢复。
                         AppLockState.UNLOCKED -> contentState.SaveableStateProvider("app") { LedgerApp(container) }
@@ -109,5 +109,3 @@ class MainActivity : FragmentActivity() {
 
     private val contentView: View get() = findViewById(android.R.id.content)
 }
-
-private data class Appearance(val themeMode: ThemeMode, val palette: ColorPalette)

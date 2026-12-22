@@ -1,5 +1,10 @@
 package io.github.twc528491.betterledger.ui.settings
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -439,7 +444,7 @@ private fun paletteLabel(palette: ColorPalette): String = stringResource(
 )
 
 /**
- * 配色选项：迷你预览（页面背景 + 概览卡片 + 选中态 / 主按钮）与名称。
+ * 配色选项：迷你预览（页面背景 + 曲线 + 选中态 / 墨色主按钮）与名称。
  * 预览跟随当前深浅模式，选中项为主色粗描边 + 对勾。
  */
 @Composable
@@ -452,7 +457,6 @@ private fun PaletteSwatch(
     val dark = LocalLedgerDarkTheme.current
     val spec = LedgerPalettes.of(palette)
     val scheme = spec.scheme(dark)
-    val hero = spec.hero(dark)
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier = modifier
@@ -474,20 +478,13 @@ private fun PaletteSwatch(
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .background(hero.container, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(5.dp)
-                        .background(hero.content, CircleShape),
-                )
+            Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                val curve = Path().apply {
+                    moveTo(0f, size.height * 0.9f)
+                    cubicTo(size.width * 0.35f, size.height * 0.8f, size.width * 0.5f, size.height * 0.25f, size.width * 0.9f, size.height * 0.2f)
+                }
+                drawPath(curve, scheme.primary, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                drawCircle(scheme.primary, 3.dp.toPx(), Offset(size.width * 0.9f, size.height * 0.2f))
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -503,7 +500,7 @@ private fun PaletteSwatch(
                     Modifier
                         .width(18.dp)
                         .height(10.dp)
-                        .background(scheme.primary, CircleShape),
+                        .background(scheme.inverseSurface, CircleShape),
                 )
             }
         }

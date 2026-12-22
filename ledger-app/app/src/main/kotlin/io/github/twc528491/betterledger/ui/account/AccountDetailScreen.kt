@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.account
 
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.outlined.Merge
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -90,7 +90,6 @@ import io.github.twc528491.betterledger.ui.common.MoneyText
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
 import io.github.twc528491.betterledger.ui.common.amountColor
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.expenseAmountColor
 import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
@@ -242,7 +241,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                             )
                             MoneyText(
                                 text = signedMoney(balance, currency, explicitPlus = false),
-                                color = if (balance < 0) expenseAmountColor() else MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 prominent = true,
                             )
                         }
@@ -863,21 +862,21 @@ private fun EditAccountDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            LedgerButton(onClick = {
                 if (name.isBlank()) {
                     hapticReject()
                     nameError = nameRequiredMessage
-                    return@Button
+                    return@LedgerButton
                 }
                 val minor = Money.parseToMinor(initialText, allowNegative = true) ?: run {
                     hapticReject()
-                    return@Button
+                    return@LedgerButton
                 }
                 val rate = rateText.takeIf { interestBearing && it.isNotBlank() }?.let {
                     InterestEstimate.parsePercent(it) ?: run {
                         hapticReject()
                         rateInvalid = true
-                        return@Button
+                        return@LedgerButton
                     }
                 }
                 onConfirm(AccountEdit(name.trim(), type, minor, initialTime, archived, interestBearing, rate))

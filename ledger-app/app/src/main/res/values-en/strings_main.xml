@@ -164,6 +164,9 @@
     <string name="home_month_expense">Spent in %1$s</string>
     <string name="home_recent">Recent transactions</string>
     <string name="home_view_all">View all</string>
+    <string name="delta_same_cd">Same as %1$s</string>
+    <string name="delta_more_cd">%2$s more than %1$s</string>
+    <string name="delta_less_cd">%2$s less than %1$s</string>
     <string name="home_empty_title">No transactions yet</string>
     <string name="home_empty_subtitle">Tap + at the bottom to add one</string>
     <string name="home_budget">Budget</string>

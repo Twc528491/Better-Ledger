@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.ui.settings
 
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,7 +66,6 @@ import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.EmptyState
 import io.github.twc528491.betterledger.ui.common.MoneyText
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.insetColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
@@ -131,7 +131,7 @@ fun RecurringChargesScreen(container: AppContainer, navController: NavHostContro
             item {
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = insetColor(),
+                    color = fillColor(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(modifier = Modifier.padding(LedgerSpacing.md)) {
@@ -480,7 +480,7 @@ private fun RecurringChargeEditor(
             }
         },
         confirmButton = {
-            Button(enabled = !isSaving, onClick = {
+            LedgerButton(enabled = !isSaving, onClick = {
                 val amount = Money.parseToMinor(amountText)
                 val start = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
                 val time = runCatching { LocalTime.parse(timeText.trim()) }.getOrNull()

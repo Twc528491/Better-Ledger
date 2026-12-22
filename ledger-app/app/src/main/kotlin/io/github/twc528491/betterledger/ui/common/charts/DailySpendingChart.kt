@@ -38,8 +38,8 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.calc.DailyExpenseComparison
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.expenseAmountColor
-import io.github.twc528491.betterledger.ui.common.incomeAmountColor
+import io.github.twc528491.betterledger.ui.common.overspendColor
+import io.github.twc528491.betterledger.ui.common.incomeColor
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 
@@ -101,8 +101,8 @@ fun DailySpendingChart(
     }
     val deltaColor = when {
         !hasPrevious || delta == 0L -> MaterialTheme.colorScheme.onSurfaceVariant
-        delta > 0L -> expenseAmountColor()
-        else -> incomeAmountColor()
+        delta > 0L -> overspendColor()
+        else -> incomeColor()
     }
     val descriptionBase = stringResource(
         R.string.chart_daily_cd_base,

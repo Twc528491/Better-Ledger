@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.sensing.capsule
 
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -232,7 +232,7 @@ private fun ExpandedCard(state: CapsuleState, busy: Boolean, controller: Payment
                     listOfNotNull(item.reviewReason, stringResource(R.string.capsule_review_text)).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Button(
+                LedgerButton(
                     onClick = controller::openDetails,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -267,7 +267,7 @@ private fun ExpandedCard(state: CapsuleState, busy: Boolean, controller: Payment
                     enabled = !busy,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.quick_add_more), maxLines = 1) }
-                Button(
+                LedgerButton(
                     onClick = {
                         hapticSave()
                         controller.record()

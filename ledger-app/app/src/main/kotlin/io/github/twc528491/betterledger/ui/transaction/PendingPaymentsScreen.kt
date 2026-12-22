@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.transaction
 
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -409,7 +409,7 @@ fun PendingPaymentsScreen(container: AppContainer, navController: NavHostControl
             },
             text = { Text(stringResource(R.string.pending_dismiss_batch_message)) },
             confirmButton = {
-                Button(
+                LedgerButton(
                     onClick = {
                         confirmDismissIds = null
                         selection = MultiSelection.None

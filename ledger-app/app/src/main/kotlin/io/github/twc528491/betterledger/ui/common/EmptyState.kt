@@ -45,7 +45,7 @@ fun EmptyState(
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                .background(fillColor(), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

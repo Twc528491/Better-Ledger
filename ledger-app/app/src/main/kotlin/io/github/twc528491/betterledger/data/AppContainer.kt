@@ -1,6 +1,9 @@
 package io.github.twc528491.betterledger.data
 
 import android.content.Context
+import io.github.twc528491.betterledger.ui.theme.Appearance
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import io.github.twc528491.betterledger.data.backup.BackupRepository
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.repository.AccountMergeRepository
@@ -38,6 +41,10 @@ class AppContainer(context: Context) {
     val textResolver: TextResolver = TextResolver.of(context)
 
     val categoryRepository = CategoryRepository(database, textResolver)
+    /** 主界面、记账小窗与悬浮胶囊共用的外观设置。 */
+    val appearance: Flow<Appearance> =
+        combine(settings.themeMode, settings.colorPalette, categoryRepository.colorSlots, ::Appearance)
+
     val merchantRepository = MerchantRepository(database)
     val tagRepository = TagRepository(database.tagDao())
     val accountRepository = AccountRepository(database)
@@ -88,6 +95,6 @@ class AppContainer(context: Context) {
         paymentEventMatcher = paymentEventMatcher,
         categoryPredictor = categoryPredictor,
         paymentNotificationPresenter = paymentNotificationPresenter,
-        capsuleHost = OverlayCapsuleHost(context.applicationContext, settings),
+        capsuleHost = OverlayCapsuleHost(context.applicationContext, appearance),
     )
 }

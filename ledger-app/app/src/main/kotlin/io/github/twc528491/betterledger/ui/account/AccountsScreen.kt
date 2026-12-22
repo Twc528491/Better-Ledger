@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.ui.account
 
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import io.github.twc528491.betterledger.ui.common.SettingsActionButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +19,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +54,6 @@ import io.github.twc528491.betterledger.ui.common.LedgerHeroCard
 import io.github.twc528491.betterledger.ui.common.LedgerSectionHeader
 import io.github.twc528491.betterledger.ui.common.MoneyText
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
-import io.github.twc528491.betterledger.ui.common.balanceColor
 import io.github.twc528491.betterledger.ui.common.cardColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
@@ -315,7 +315,7 @@ private fun AccountRow(awb: AccountWithBalance, onClick: () -> Unit, showCurrenc
         }
         MoneyText(
             text = signedMoney(awb.balance, awb.account.currency, explicitPlus = false),
-            color = balanceColor(awb.balance),
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -368,7 +368,7 @@ private fun AddAccountDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            LedgerButton(onClick = {
                 val minor = Money.parseToMinor(initialText, allowNegative = true)
                 if (name.isNotBlank() && minor != null) {
                     onConfirm(name.trim(), type, minor)
@@ -417,7 +417,7 @@ private fun AccountTypeOptionCard(
         onClick = onClick,
         selected = selected,
         shape = MaterialTheme.shapes.small,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else fillColor(),
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
     ) {

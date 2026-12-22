@@ -17,10 +17,19 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /**
- * 界面配色（主色与主卡片色），与 [ThemeMode] 独立组合。按枚举名保存：已发布的名称不得更改；
- * 未知值（如降级后读到新版本写入的值）回退到默认 [PINE]。
+ * 主题色，与 [ThemeMode] 独立组合。按枚举名保存：已发布的名称不得更改，显示名与色值可以变
+ * （1.0.0 起 OCEAN 为“钴蓝”、CLAY 为“柿橙”、GRAPHITE 为“纯墨”）。
  */
-enum class ColorPalette { PINE, OCEAN, DUSK, ROSE, CLAY, GRAPHITE }
+enum class ColorPalette {
+    PINE, OCEAN, DUSK, ROSE, CLAY, GRAPHITE;
+
+    companion object {
+        val DEFAULT = OCEAN
+
+        /** 没有保存过选择，或读到未知值（如降级后读到新版本写入的值）时用 [DEFAULT]。 */
+        fun fromStored(name: String?): ColorPalette = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
 
 /**
  * App 设置（DataStore）。属于 App 设置，不参与备份与恢复。
@@ -56,8 +65,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     val colorPalette: Flow<ColorPalette> = context.dataStore.data.map { prefs ->
-        runCatching { ColorPalette.valueOf(prefs[Keys.COLOR_PALETTE] ?: ColorPalette.PINE.name) }
-            .getOrDefault(ColorPalette.PINE)
+        ColorPalette.fromStored(prefs[Keys.COLOR_PALETTE])
     }
 
     val securityLockEnabled: Flow<Boolean> =

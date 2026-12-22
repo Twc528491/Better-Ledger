@@ -77,7 +77,7 @@ fun SelectionTopBar(
             actions()
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = fillColor(),
         ),
     )
 }

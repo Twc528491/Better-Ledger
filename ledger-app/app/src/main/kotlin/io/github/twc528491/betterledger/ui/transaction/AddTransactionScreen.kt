@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.transaction
 
+import io.github.twc528491.betterledger.ui.common.fillColor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -92,8 +93,6 @@ import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
 import io.github.twc528491.betterledger.ui.common.amountColor
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.expenseContainerColor
-import io.github.twc528491.betterledger.ui.common.incomeContainerColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
 import io.github.twc528491.betterledger.ui.common.transferContainerColor
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
@@ -746,7 +745,7 @@ internal fun BeforeCalibrationSwitch(checked: Boolean, onChange: (Boolean) -> Un
 private fun TypeSwitcher(selected: TransactionType, onSelect: (TransactionType) -> Unit) {
     Row(
         modifier = Modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+            .background(fillColor(), CircleShape)
             .padding(3.dp)
             .selectableGroup(),
     ) {
@@ -789,8 +788,8 @@ private fun AmountPanel(
 ) {
     val background by animateColorAsState(
         when (type) {
-            TransactionType.EXPENSE -> expenseContainerColor()
-            TransactionType.INCOME -> incomeContainerColor()
+            TransactionType.EXPENSE -> fillColor()
+            TransactionType.INCOME -> fillColor()
             TransactionType.TRANSFER -> transferContainerColor()
         },
         animationSpec = tween(200), label = "amount-bg",
@@ -1029,7 +1028,7 @@ private fun AmountKeyboard(
                         keys.forEach { key ->
                             KeyCap(
                                 modifier = Modifier.weight(1f).height(keyHeight),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                color = fillColor(),
                                 onClick = { onKey(key) },
                             ) {
                                 if (key == AmountEntry.BACKSPACE) {
@@ -1047,7 +1046,7 @@ private fun AmountKeyboard(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
                 KeyCap(
                     modifier = Modifier.fillMaxWidth().height(keyHeight),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = fillColor(),
                     onClick = { onKey(AmountEntry.CLEAR) },
                 ) {
                     Text(stringResource(R.string.add_key_clear), style = MaterialTheme.typography.labelLarge,

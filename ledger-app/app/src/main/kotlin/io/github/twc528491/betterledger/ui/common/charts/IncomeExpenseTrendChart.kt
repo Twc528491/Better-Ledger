@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.common.charts
 
+import io.github.twc528491.betterledger.ui.common.fillColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,7 +47,7 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.calc.MonthTrendCalculator
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.expenseAmountColor
+import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import java.time.YearMonth
 
@@ -81,7 +82,7 @@ fun IncomeExpenseTrendChart(
     val expenseColor = chartExpenseColor()
     val contextColor = chartContextColor()
     val gridColor = MaterialTheme.colorScheme.outlineVariant
-    val columnHighlight = MaterialTheme.colorScheme.surfaceContainerHigh
+    val columnHighlight = fillColor()
     val labelStyle = axisLabelStyle()
     val strongLabelStyle = labelStyle.copy(
         color = MaterialTheme.colorScheme.onSurface,
@@ -155,7 +156,7 @@ fun IncomeExpenseTrendChart(
                 ReadoutFigure(
                     label = stringResource(R.string.label_balance),
                     value = ChartAxis.readoutMoney(balance, currency, explicitPlus = true, locale = locale),
-                    valueColor = if (balance < 0L) expenseAmountColor() else MaterialTheme.colorScheme.onSurface,
+                    valueColor = if (balance < 0L) overspendColor() else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -260,7 +261,7 @@ private fun SpanToggle(span: Int, onChange: (Int) -> Unit) {
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(fillColor())
             .padding(2.dp),
     ) {
         listOf(6, 12).forEach { option ->

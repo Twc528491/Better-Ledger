@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.common.charts
 
+import io.github.twc528491.betterledger.ui.common.fillColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,8 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.twc528491.betterledger.ui.common.expenseAmountColor
-import io.github.twc528491.betterledger.ui.common.incomeAmountColor
+import io.github.twc528491.betterledger.ui.common.overspendColor
+import io.github.twc528491.betterledger.ui.common.incomeColor
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import androidx.compose.ui.res.pluralStringResource
@@ -71,7 +72,7 @@ fun CategoryChangeChart(
     val increaseColor = chartExpenseColor()
     val decreaseColor = chartIncomeColor()
     val axisColor = MaterialTheme.colorScheme.outline
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val trackColor = fillColor()
     val reveal by rememberChartReveal(revealKey)
     val totalDelta = currentTotal - previousTotal
     val totalPercent = if (previousTotal > 0L) Math.round(totalDelta * 100.0 / previousTotal) else null
@@ -150,8 +151,8 @@ private fun shortMoney(minor: Long, currency: String, locale: Locale): String =
 
 @Composable
 private fun changeTextColor(delta: Long): Color = when {
-    delta > 0L -> expenseAmountColor()
-    delta < 0L -> incomeAmountColor()
+    delta > 0L -> overspendColor()
+    delta < 0L -> incomeColor()
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 

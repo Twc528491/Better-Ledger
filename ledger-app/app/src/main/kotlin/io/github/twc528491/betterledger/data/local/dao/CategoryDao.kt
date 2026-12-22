@@ -28,6 +28,9 @@ interface CategoryDao {
     suspend fun getById(id: String): CategoryEntity?
 
     @Query("SELECT * FROM category")
+    fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM category")
     suspend fun getAll(): List<CategoryEntity>
 
     @Query("DELETE FROM category")

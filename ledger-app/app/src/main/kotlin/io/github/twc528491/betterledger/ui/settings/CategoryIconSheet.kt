@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.ui.settings
 
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.ui.res.stringResource
 import io.github.twc528491.betterledger.R
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,7 +57,6 @@ import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.CategoryIconLibrary
 import io.github.twc528491.betterledger.ui.common.CategoryVisuals
 import io.github.twc528491.betterledger.ui.common.LibraryIcon
-import io.github.twc528491.betterledger.ui.common.insetColor
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 
 /**
@@ -198,7 +198,7 @@ internal fun CategoryIconSheet(
                     TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.action_cancel))
                     }
-                    Button(
+                    LedgerButton(
                         onClick = { if (canConfirm) onConfirm(name.trim(), selectedIconKey) },
                         enabled = canConfirm,
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -270,7 +270,7 @@ private fun IconCircle(icon: ImageVector, contentDescription: String?, selected:
     val base = Modifier
         .size(44.dp)
         .clip(CircleShape)
-        .background(if (selected) colors.primaryContainer else insetColor(), CircleShape)
+        .background(if (selected) colors.primaryContainer else fillColor(), CircleShape)
     Box(
         modifier = if (selected) base.border(2.dp, colors.primary, CircleShape) else base,
         contentAlignment = Alignment.Center,

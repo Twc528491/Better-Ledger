@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.common.charts
 
+import io.github.twc528491.betterledger.ui.common.fillColor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -261,7 +262,7 @@ fun RingChart(
         String.format(itemFormat, it.label, Money.formatWithCurrency(it.value, currency), percentage)
     }
     val fullDescription = stringResource(R.string.chart_ring_description, centerLabel, chartDescription)
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val trackColor = fillColor()
     val reveal by rememberChartReveal(revealKey)
     Canvas(modifier = modifier.semantics { contentDescription = fullDescription }) {
         val stroke = Stroke(width = size.minDimension * 0.14f, cap = StrokeCap.Butt)
@@ -409,7 +410,7 @@ fun RingChartWithLegend(
                             .fillMaxWidth()
                             .heightIn(min = 30.dp)
                             .background(
-                                if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+                                if (isSelected) fillColor() else Color.Transparent,
                                 MaterialTheme.shapes.small,
                             )
                             .clickable(role = Role.Button) { select(index) }

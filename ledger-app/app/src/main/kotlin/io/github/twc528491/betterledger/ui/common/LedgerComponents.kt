@@ -21,6 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -46,9 +51,6 @@ import androidx.compose.ui.unit.dp
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.util.Money
-
-/** 卡片 / 分组统一圆角，与 MaterialTheme.shapes.large 保持一致。 */
-private val CardRadius = 18.dp
 
 /** 全应用统一的内容容器；扁平、低层级，不额外制造强阴影。 */
 @Composable
@@ -118,129 +120,45 @@ fun MoneyText(
     )
 }
 
-/**
- * 符号在前的金额文本，如 +¥3,000.00 / -¥1,980.00（UI.md：负债明确使用负号）。
- * 零值不带符号。
- */
+/** 带币种符号的金额，符号在前，如 +¥3,000.00 / −¥1,980.00。零值不带符号。 */
 fun signedMoney(minor: Long, currency: String = "CNY", explicitPlus: Boolean = true): String {
     val body = Money.formatSignedMinor(minor).removePrefix("-")
     val sign = when {
-        minor < 0 -> "-"
+        minor < 0 -> MINUS
         minor > 0 && explicitPlus -> "+"
         else -> ""
     }
     return sign + Money.symbolFor(currency) + body
 }
 
-/**
- * 主卡片（本月概览 / 净资产）：品牌深青绿底 + 内容色文字。
- * 卡片内一律使用 [LocalContentColor] 的透明度变体，不叠加红绿语义色。
- */
+/** 主按钮：墨色底（深色主题下为浅色底），用于保存、确认等。 */
 @Composable
-fun LedgerHeroCard(
+fun LedgerButton(
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
+    enabled: Boolean = true,
+    shape: Shape = ButtonDefaults.shape,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = highlightCardColor(),
-        contentColor = highlightCardContentColor(),
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = LedgerSpacing.lg, vertical = 18.dp),
-            content = content,
-        )
-    }
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = shape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        ),
+        contentPadding = contentPadding,
+        content = content,
+    )
 }
 
-/** 主卡片内的次要文字色（标签 / 说明）。 */
+/** 分组之间的细线。 */
 @Composable
-fun heroSecondaryColor(): Color = LocalContentColor.current.copy(alpha = 0.72f)
-
-/** 主卡片次要数字的语义色调：收入 / 资产、结余、负结余 / 负债。 */
-enum class HeroTone { INCOME, BALANCE, NEGATIVE }
-
-/**
- * 品牌色主卡片上的语义浅色：与白色主数字同一明度层级，只改变色相，
- * 在深青绿底上自然融合，同时仍能一眼区分收入（绿）、结余（蓝）与负数（红）。
- */
-internal fun heroToneColor(tone: HeroTone): Color = when (tone) {
-    HeroTone.INCOME -> Color(0xFFB6F3C8)
-    HeroTone.BALANCE -> Color(0xFFC4E1FF)
-    HeroTone.NEGATIVE -> Color(0xFFFFC6BC)
-}
-
-/**
- * 主卡片内的「标签 + 金额」块；[large] 为页面主数字。
- * 传入 [tone] 时标签前加同色小圆点、金额使用语义浅色；[divider] 在左侧画一条细分隔线。
- */
-@Composable
-fun HeroFigure(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    large: Boolean = false,
-    tone: HeroTone? = null,
-    divider: Boolean = false,
-) {
-    if (tone != null) {
-        val toneColor = heroToneColor(tone)
-        val dividerColor = LocalContentColor.current.copy(alpha = 0.18f)
-        Column(
-            modifier = modifier
-                .then(
-                    if (divider) Modifier.drawBehind {
-                        drawLine(dividerColor, Offset(0f, 2.dp.toPx()), Offset(0f, size.height - 2.dp.toPx()),
-                            strokeWidth = 1.dp.toPx())
-                    }.padding(start = LedgerSpacing.md) else Modifier,
-                ),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).background(toneColor, CircleShape))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = heroSecondaryColor(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                value,
-                style = LedgerNumerals.of(MaterialTheme.typography.titleMedium),
-                fontWeight = FontWeight.SemiBold,
-                color = toneColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        return
-    }
-    Column(modifier = modifier) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = heroSecondaryColor(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(if (large) 4.dp else 2.dp))
-        Text(
-            value,
-            style = LedgerNumerals.of(
-                if (large) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleMedium,
-            ),
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+fun Hairline(modifier: Modifier = Modifier) {
+    HorizontalDivider(modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** 扁平圆角进度条（替代带停止点的 M3 进度条），可读屏为进度信息。 */
@@ -278,13 +196,13 @@ fun LedgerProgressBar(
 fun LedgerGroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        modifier = modifier.padding(start = LedgerSpacing.xxs, top = LedgerSpacing.xxs, bottom = LedgerSpacing.xs),
+        modifier = modifier.padding(start = LedgerSpacing.xs, top = LedgerSpacing.xs, bottom = LedgerSpacing.xs),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
-/** 非懒加载的分组：白色卡片内直接堆叠 [LedgerListRow]，不加分隔线。 */
+/** 非懒加载的分组：[LedgerListRow] 直接铺在背景上，末尾一条细线与下一组分开。 */
 @Composable
 fun LedgerGroup(
     modifier: Modifier = Modifier,
@@ -293,29 +211,12 @@ fun LedgerGroup(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (title != null) LedgerGroupLabel(title)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = cardColor(),
-            tonalElevation = 0.dp,
-        ) {
-            Column(modifier = Modifier.padding(vertical = LedgerSpacing.xxs), content = content)
-        }
+        content()
+        Hairline(Modifier.padding(start = LedgerSpacing.xs, end = LedgerSpacing.xs, top = LedgerSpacing.xs))
     }
 }
 
-/** 懒加载列表中连续条目拼成一张卡片时，第 [index] / [count] 项的外形。 */
-fun ledgerGroupShape(index: Int, count: Int): Shape = when {
-    count <= 1 -> RoundedCornerShape(CardRadius)
-    index == 0 -> RoundedCornerShape(topStart = CardRadius, topEnd = CardRadius)
-    index >= count - 1 -> RoundedCornerShape(bottomStart = CardRadius, bottomEnd = CardRadius)
-    else -> RectangleShape
-}
-
-/**
- * LazyColumn 中的分组条目：相邻条目共同组成一张白色卡片。
- * 使用时 LazyColumn 不要设置 verticalArrangement 间距，组间距离由调用方显式留白。
- */
+/** LazyColumn 中的分组条目：直接铺在背景上，最后一项下面有一条细线。 */
 @Composable
 fun LedgerGroupItem(
     index: Int,
@@ -323,19 +224,11 @@ fun LedgerGroupItem(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = ledgerGroupShape(index, count),
-        color = cardColor(),
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(
-                top = if (index == 0) LedgerSpacing.xxs else 0.dp,
-                bottom = if (index >= count - 1) LedgerSpacing.xxs else 0.dp,
-            ),
-            content = content,
-        )
+    Column(modifier.fillMaxWidth()) {
+        content()
+        if (index >= count - 1) {
+            Hairline(Modifier.padding(start = LedgerSpacing.xs, end = LedgerSpacing.xs, top = LedgerSpacing.xs))
+        }
     }
 }
 
@@ -380,7 +273,7 @@ fun LedgerListRow(
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 56.dp)
-            .padding(horizontal = LedgerSpacing.md, vertical = 10.dp),
+            .padding(horizontal = LedgerSpacing.xs, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {

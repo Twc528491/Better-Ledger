@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.statistics
 
+import io.github.twc528491.betterledger.ui.common.fillColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -18,7 +19,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import io.github.twc528491.betterledger.ui.common.insetColor
 import io.github.twc528491.betterledger.viewmodel.CategoryGroupStat
 import io.github.twc528491.betterledger.viewmodel.CategorySubStat
 import io.github.twc528491.betterledger.navigation.Routes
@@ -85,7 +85,7 @@ import io.github.twc528491.betterledger.ui.common.LedgerProgressBar
 import io.github.twc528491.betterledger.ui.common.LedgerSectionHeader
 import io.github.twc528491.betterledger.ui.common.budgetColor
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.categoryChartColor
+import io.github.twc528491.betterledger.ui.common.categoryColor
 import io.github.twc528491.betterledger.ui.common.charts.CategoryChangeChart
 import io.github.twc528491.betterledger.ui.common.charts.CategoryChangeRow
 import io.github.twc528491.betterledger.ui.common.charts.ChartPageHeight
@@ -132,7 +132,7 @@ fun StatisticsScreen(container: AppContainer, navController: NavHostController) 
     val monthLabel = DateLabels.yearMonth(state.month, LocalConfiguration.current.locales[0])
     val chartSlices = buildList {
         topCategories.forEach { group ->
-            add(ChartSlice(group.category.name, group.amount, categoryChartColor(group.category.id)))
+            add(ChartSlice(group.category.name, group.amount, categoryColor(group.category.id)))
         }
         val represented = topCategories.sumOf { it.amount }
         val remainder = (state.expense - represented).coerceAtLeast(0L)
@@ -149,7 +149,7 @@ fun StatisticsScreen(container: AppContainer, navController: NavHostController) 
     val changeRows = state.categoryChanges.map { stat ->
         CategoryChangeRow(
             label = stat.category.name,
-            color = categoryChartColor(stat.category.id),
+            color = categoryColor(stat.category.id),
             current = stat.change.current,
             previous = stat.change.previous,
             percent = stat.change.percent,
@@ -537,7 +537,7 @@ private fun CategoryGroupRow(
                 name = group.category.name,
                 amount = group.amount,
                 fraction = group.fraction,
-                barColor = categoryChartColor(group.category.id),
+                barColor = categoryColor(group.category.id),
                 currency = currency,
                 emphasized = true,
                 modifier = Modifier.weight(1f).padding(start = LedgerSpacing.sm),
@@ -567,7 +567,7 @@ private fun CategoryGroupRow(
                     .fillMaxWidth()
                     .padding(start = LedgerSpacing.md, end = LedgerSpacing.md, bottom = LedgerSpacing.xs),
                 shape = MaterialTheme.shapes.medium,
-                color = insetColor(),
+                color = fillColor(),
             ) {
                 Column(Modifier.padding(vertical = LedgerSpacing.xxs)) {
                     group.children.forEach { child ->
@@ -604,7 +604,7 @@ private fun SubCategoryRow(stat: CategorySubStat, parentName: String, currency: 
             name = name,
             amount = stat.amount,
             fraction = stat.fractionOfParent,
-            barColor = categoryChartColor(stat.category.id),
+            barColor = categoryColor(stat.category.id),
             currency = currency,
             emphasized = false,
             modifier = Modifier.weight(1f).padding(start = 10.dp),

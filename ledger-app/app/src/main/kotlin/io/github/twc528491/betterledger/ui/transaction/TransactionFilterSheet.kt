@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.ui.transaction
 
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -23,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -125,7 +126,7 @@ internal fun TransactionFilterSheet(
             }
         }
         val count = state.transactions.size
-        Button(
+        LedgerButton(
             onClick = onDismiss,
             modifier = Modifier
                 .fillMaxWidth()
@@ -254,7 +255,7 @@ private fun CategoryGroupChips(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = LedgerSpacing.xs)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
+                .background(fillColor(), MaterialTheme.shapes.medium)
                 .padding(horizontal = LedgerSpacing.sm, vertical = LedgerSpacing.xs),
         ) {
             Text(
@@ -292,7 +293,7 @@ private fun TypeFilterSwitcher(selected: TransactionType?, onSelect: (Transactio
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+            .background(fillColor(), CircleShape)
             .padding(3.dp)
             .selectableGroup(),
     ) {

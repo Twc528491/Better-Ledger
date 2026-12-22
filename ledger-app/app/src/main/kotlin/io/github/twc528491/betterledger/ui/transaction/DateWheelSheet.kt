@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.ui.transaction
 
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -137,7 +138,7 @@ internal fun DateWheelSheet(
                 // 三列共用一条选中带，视觉上是一行“当前日期”。
                 Box(
                     Modifier.align(Alignment.Center).fillMaxWidth().height(WheelItemHeight)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium),
+                        .background(fillColor(), MaterialTheme.shapes.medium),
                 )
                 Row(Modifier.fillMaxWidth()) {
                     WheelColumn(
@@ -181,7 +182,7 @@ internal fun DateWheelSheet(
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
                     Text(stringResource(R.string.action_cancel))
                 }
-                Button(
+                LedgerButton(
                     onClick = {
                         onConfirm(DatePickerSelection.withPickedDate(initialTime, selectedDate, zone))
                     },

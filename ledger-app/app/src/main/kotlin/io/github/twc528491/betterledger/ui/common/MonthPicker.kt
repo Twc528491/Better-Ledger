@@ -129,7 +129,7 @@ fun MonthPickerSheet(
                                     .clip(MaterialTheme.shapes.medium)
                                     .background(
                                         if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.surfaceContainer,
+                                        else fillColor(),
                                     )
                                     .then(
                                         if (isThisMonth && !selected) Modifier.border(

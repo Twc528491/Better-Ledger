@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.ui.settings
 
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -217,7 +218,7 @@ fun NotificationSamplesScreen(container: AppContainer, navController: NavHostCon
                                 style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Button(
+                            LedgerButton(
                                 enabled = selectedIds.isNotEmpty(),
                                 onClick = {
                                     hapticLight()
@@ -255,7 +256,7 @@ fun NotificationSamplesScreen(container: AppContainer, navController: NavHostCon
             verticalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
         ) {
             item {
-                LedgerCard(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                LedgerCard(containerColor = fillColor()) {
                     Text(
                         text = stringResource(R.string.set_samples_policy_banner, samples.size),
                         style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
@@ -350,7 +351,7 @@ fun NotificationSamplesScreen(container: AppContainer, navController: NavHostCon
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = fillColor(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()

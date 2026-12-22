@@ -33,84 +33,50 @@ import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
-import io.github.twc528491.betterledger.ui.theme.LocalLedgerHeroColors
+import io.github.twc528491.betterledger.domain.calc.CategoryColorSlots
+import io.github.twc528491.betterledger.ui.theme.LocalCategorySlots
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 
 /**
  * UI 视觉语义（配色 / 分类与账户图标），按主题分支。
- * 表面保持中性，语义色只落在金额、分类圆标和少量状态容器上。
- * 收入 / 支出 / 负债除颜色外始终配合 + / - 号（UI.md 第 9 节）。
+ * 表面保持中性，语义色只落在金额、变化量和分类圆标上。
+ * 收入 / 支出除颜色外始终配合 + / − 号，转账配合双向箭头（UI.md 第 9 节）。
  */
 
-private val LightExpenseContainer = Color(0xFFFCEBE8)
-private val LightIncomeContainer = Color(0xFFE3F2E6)
-private val LightTransferContainer = Color(0xFFE5EDFA)
-private val LightExpenseAmount = Color(0xFFC0392B)
-private val LightIncomeAmount = Color(0xFF1E7B3A)
-private val LightTransferAmount = Color(0xFF2F5FA8)
-private val LightWarningAmount = Color(0xFF9A5B00)
-
-/** 卡片容器色：浅色为纯白卡片落在暖灰底上，深色为略亮一级的表面。 */
+/** 浮层容器色：卡片、面板、导航。 */
 @Composable fun cardColor(): Color = MaterialTheme.colorScheme.surfaceContainerLow
 
-/** 卡片内的次级分区 / 输入格底色。 */
-@Composable fun insetColor(): Color = MaterialTheme.colorScheme.surfaceContainer
+/** 填充块：输入格、未选中的圆标、次级分区。 */
+@Composable fun fillColor(): Color = MaterialTheme.colorScheme.surfaceVariant
 
-/** 主卡片（本月支出 / 净资产）背景色：随所选配色，浅色为品牌色、深色为压暗的品牌色。 */
-@Composable fun highlightCardColor(): Color = LocalLedgerHeroColors.current.container
+/** 收入，以及“变好”的变化量（支出减少、净资产增加）。 */
+@Composable fun incomeColor(): Color =
+    if (LocalLedgerDarkTheme.current) Color(0xFF86D39A) else Color(0xFF1E7B3A)
 
-/** 主卡片内容色。 */
-@Composable fun highlightCardContentColor(): Color = LocalLedgerHeroColors.current.content
+/** 花得更多、超出预算，以及“变差”的变化量。 */
+@Composable fun overspendColor(): Color =
+    if (LocalLedgerDarkTheme.current) Color(0xFFFFA66B) else Color(0xFFB54E08)
 
-/** 支出语义色。 */
-@Composable fun expenseAmountColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFFFF9A8E) else LightExpenseAmount
+/** 转账：固定蓝色，不随主题色变化。 */
+@Composable fun transferColor(): Color = MaterialTheme.colorScheme.tertiary
 
-/** 支出容器色。 */
-@Composable fun expenseContainerColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFF3A2320) else LightExpenseContainer
+@Composable fun transferContainerColor(): Color = MaterialTheme.colorScheme.tertiaryContainer
 
-/** 收入语义色。 */
-@Composable fun incomeAmountColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFF86D39A) else LightIncomeAmount
-
-/** 收入容器色。 */
-@Composable fun incomeContainerColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFF1C3323) else LightIncomeContainer
-
-/** 转账语义色。 */
-@Composable fun transferAmountColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFF9DBDF5) else LightTransferAmount
-
-/** 转账容器色。 */
-@Composable fun transferContainerColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFF1D2A3D) else LightTransferContainer
-
-/** 警示（预算 80~100%）。 */
-@Composable fun warningColor(): Color =
-    if (LocalLedgerDarkTheme.current) Color(0xFFFFC069) else LightWarningAmount
-
-/** 金额颜色：浅色和深色均按支出红 / 收入绿 / 转账蓝区分。 */
+/** 金额颜色：支出用正文色（靠负号区分），收入绿色，转账蓝色。 */
 @Composable
 fun amountColor(type: TransactionType): Color = when (type) {
-    TransactionType.EXPENSE -> expenseAmountColor()
-    TransactionType.INCOME -> incomeAmountColor()
-    TransactionType.TRANSFER -> transferAmountColor()
+    TransactionType.EXPENSE -> MaterialTheme.colorScheme.onSurface
+    TransactionType.INCOME -> incomeColor()
+    TransactionType.TRANSFER -> transferColor()
 }
 
-/** 余额颜色：正数使用收入色，负数使用支出色。 */
+/** 预算进度颜色：<80% 用 [fallback]，80~100% 橙，超支红。 */
 @Composable
-fun balanceColor(balance: Long): Color =
-    if (balance >= 0) incomeAmountColor() else expenseAmountColor()
-
-/** 预算进度颜色：<80% 绿 / 80~100% 橙 / 超支红。 */
-@Composable
-fun budgetColor(permille: Int?, fallback: Color): Color {
-    return when {
-        permille == null -> fallback
-        permille < 800 -> incomeAmountColor()
-        permille < 1000 -> warningColor()
-        else -> expenseAmountColor()
-    }
+fun budgetColor(permille: Int?, fallback: Color): Color = when {
+    permille == null || permille < 800 -> fallback
+    permille <= 1000 -> overspendColor()
+    else -> MaterialTheme.colorScheme.error
 }
 
 /** 分类 emoji（种子分类与自定义分类均使用可预测的名称 / 类型映射）。 */
@@ -350,51 +316,43 @@ object CategoryVisuals {
 }
 
 /**
- * 分类色相表：挑选彼此区分明显、且在浅 / 深色下都不发灰发脏的色相。
- * 按稳定标识（分类 ID）哈希取色，重命名不会改变颜色。
+ * 分类的十二种颜色，由 [CategoryColorSlots] 分配。前五种来自设计稿，其余在色弱模拟（红、绿色盲）下
+ * 逐个挑选与已有颜色差别最大的；深浅主题共用，圆标、圆环和走势线都由同一个颜色得出。
  */
-private val CategoryHues = floatArrayOf(4f, 22f, 38f, 88f, 142f, 168f, 190f, 208f, 226f, 256f, 284f, 318f, 340f)
+internal val CategoryPalette = listOf(
+    Color(0xFFF47230), Color(0xFFD6457F), Color(0xFF3B8FE8), Color(0xFF00A88C), Color(0xFF8A5CE0),
+    Color(0xFF5E6B12), Color(0xFF3862A7), Color(0xFF8E4C57), Color(0xFFEC86CC), Color(0xFFA87346),
+    Color(0xFFA02A83), Color(0xFFAF76BC),
+)
 
-private fun categoryHue(visualKey: String): Float =
-    CategoryHues[Math.floorMod(visualKey.hashCode(), CategoryHues.size)]
+/** 图表里并在一起的“其他”专用，不分配给任何分类。 */
+internal val OtherCategoryColor = Color(0xFF8E939C)
 
-/**
- * 分类的底色与图标色：底色为同色相的浅色调（深色下为低亮度色调），图标更高饱和以保证识别度。
- * 通知图标没有 Compose 主题可用，因此深浅色由调用方给出。
- */
-internal fun categoryTones(visualKey: String, dark: Boolean): Pair<Color, Color> {
-    val hue = categoryHue(visualKey)
-    return if (dark) {
-        Color.hsv(hue, 0.34f, 0.30f) to Color.hsv(hue, 0.40f, 0.95f)
+/** 圆标的底色与图标色。通知图标没有 Compose 主题可用，因此深浅色由调用方给出。 */
+internal fun badgeTones(color: Color, dark: Boolean): Pair<Color, Color> =
+    if (dark) {
+        color.copy(alpha = 0.30f).compositeOver(Color(0xFF0E0F11)) to lerp(color, Color.White, 0.55f)
     } else {
-        Color.hsv(hue, 0.12f, 0.97f) to Color.hsv(hue, 0.70f, 0.60f)
+        color.copy(alpha = 0.16f).compositeOver(Color.White) to lerp(Color.Black, color, 0.68f)
     }
-}
 
-/** 分类圆标底色。 */
+internal fun categoryTones(visualKey: String, dark: Boolean, slots: Map<String, Int> = emptyMap()): Pair<Color, Color> =
+    badgeTones(categoryBaseColor(visualKey, slots), dark)
+
+private fun categoryBaseColor(visualKey: String, slots: Map<String, Int>): Color =
+    CategoryPalette[slots[visualKey] ?: CategoryColorSlots.preferred(visualKey)]
+
+/** 分类颜色：圆环、走势线直接使用。 */
 @Composable
-fun categoryColor(visualKey: String): Color = categoryTones(visualKey, LocalLedgerDarkTheme.current).first
+@ReadOnlyComposable
+fun categoryColor(visualKey: String): Color = categoryBaseColor(visualKey, LocalCategorySlots.current)
 
 /** 分类圆标图标色。 */
 @Composable
-fun categoryIconColor(visualKey: String): Color = categoryTones(visualKey, LocalLedgerDarkTheme.current).second
+fun categoryIconColor(visualKey: String): Color =
+    badgeTones(categoryColor(visualKey), LocalLedgerDarkTheme.current).second
 
-/** 分类列表的低强度底色；颜色与分类圆标同色相，便于快速扫读。 */
-@Composable
-fun categoryContainerColor(visualKey: String): Color = categoryColor(visualKey)
-
-/** 图表使用更高对比度的分类色，和列表中的分类色保持同一色相。 */
-@Composable
-fun categoryChartColor(visualKey: String): Color {
-    val hue = categoryHue(visualKey)
-    return if (LocalLedgerDarkTheme.current) {
-        Color.hsv(hue, 0.55f, 0.88f)
-    } else {
-        Color.hsv(hue, 0.62f, 0.74f)
-    }
-}
-
-/** 账户类型视觉：Material Rounded 图标 + 固定色相，与分类圆标同一风格。 */
+/** 账户类型图标：Material Rounded，统一用中性色。 */
 object AccountVisuals {
     fun iconFor(type: AccountType): ImageVector = when (type) {
         AccountType.CASH -> Icons.Rounded.Payments
@@ -406,19 +364,6 @@ object AccountVisuals {
         AccountType.INVESTMENT -> Icons.AutoMirrored.Rounded.ShowChart
         AccountType.LOAN -> Icons.Rounded.RequestQuote
         AccountType.OTHER -> Icons.Rounded.MoreHoriz
-    }
-
-    /** 固定色相；null 表示中性灰（“其他”）。 */
-    fun hueFor(type: AccountType): Float? = when (type) {
-        AccountType.CASH -> 142f
-        AccountType.BANK -> 226f
-        AccountType.ALIPAY -> 204f
-        AccountType.WECHAT -> 160f
-        AccountType.CREDIT_CARD -> 284f
-        AccountType.SAVINGS -> 30f
-        AccountType.INVESTMENT -> 340f
-        AccountType.LOAN -> 4f
-        AccountType.OTHER -> null
     }
 }
 
@@ -487,29 +432,16 @@ fun EmojiBadge(
     }
 }
 
-/**
- * 扁平色调圆标：浅色调圆底 + 同色相高饱和图标，分类与账户共用。
- * [hue] 为 null 时使用中性灰。
- */
+/** 圆标：浅色调圆底 + 同色相图标，分类与账户共用。 */
 @Composable
 fun TonalIconBadge(
     icon: ImageVector,
-    hue: Float?,
+    background: Color,
+    tint: Color,
     contentDescription: String?,
     modifier: Modifier = Modifier,
     sizeDp: Int = 36,
 ) {
-    val dark = LocalLedgerDarkTheme.current
-    val background = when {
-        hue == null -> MaterialTheme.colorScheme.surfaceContainerHigh
-        dark -> Color.hsv(hue, 0.34f, 0.30f)
-        else -> Color.hsv(hue, 0.12f, 0.97f)
-    }
-    val tint = when {
-        hue == null -> MaterialTheme.colorScheme.onSurfaceVariant
-        dark -> Color.hsv(hue, 0.40f, 0.95f)
-        else -> Color.hsv(hue, 0.70f, 0.60f)
-    }
     Box(
         modifier = modifier
             .size(sizeDp.dp)
@@ -520,7 +452,7 @@ fun TonalIconBadge(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size((sizeDp * 0.56f).coerceAtLeast(16f).dp),
+            modifier = Modifier.size((sizeDp * 0.53f).coerceAtLeast(16f).dp),
         )
     }
 }
@@ -535,9 +467,11 @@ fun CategoryBadge(
     visualKey: String = name,
     iconKey: String? = null,
 ) {
+    val (background, tint) = badgeTones(categoryColor(visualKey), LocalLedgerDarkTheme.current)
     TonalIconBadge(
         icon = CategoryVisuals.iconFor(name, type, iconKey),
-        hue = categoryHue(visualKey),
+        background = background,
+        tint = tint,
         contentDescription = stringResource(R.string.core_cd_category_icon, name),
         modifier = modifier,
         sizeDp = sizeDp,
@@ -549,7 +483,8 @@ fun CategoryBadge(
 fun AccountBadge(type: AccountType, modifier: Modifier = Modifier, sizeDp: Int = 36) {
     TonalIconBadge(
         icon = AccountVisuals.iconFor(type),
-        hue = AccountVisuals.hueFor(type),
+        background = fillColor(),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
         contentDescription = stringResource(R.string.core_cd_account_icon, accountTypeLabel(type)),
         modifier = modifier,
         sizeDp = sizeDp,

@@ -561,6 +561,7 @@ class SensingCoordinator(
             categoryLabel = CategorySelection.label(categories, payment.predictedCategoryId),
             alertAgain = alertAgain,
             silent = silent,
+            categoryColorSlots = if (categories.isEmpty()) emptyMap() else categoryRepository.colorSlots.first(),
         )
     }
 

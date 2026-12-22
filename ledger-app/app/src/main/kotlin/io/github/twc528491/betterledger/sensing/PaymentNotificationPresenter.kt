@@ -122,6 +122,7 @@ class PaymentNotificationPresenter(context: Context) {
         categoryLabel: String?,
         alertAgain: Boolean = true,
         silent: Boolean = false,
+        categoryColorSlots: Map<String, Int> = emptyMap(),
     ): Boolean {
         if (!SensingPermissions.hasPostNotificationsPermission(appContext)) return false
         if (silent) ensureQuietChannel() else ensureChannel()
@@ -161,7 +162,7 @@ class PaymentNotificationPresenter(context: Context) {
         val notification = NotificationCompat.Builder(appContext, channelId)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             // 图标画不出来不影响通知本身。
-            .setLargeIcon(category?.let { runCatching { CategoryIconBitmap.render(appContext, it) }.getOrNull() })
+            .setLargeIcon(category?.let { runCatching { CategoryIconBitmap.render(appContext, it, categoryColorSlots) }.getOrNull() })
             .setContentTitle(copy.privateTitle)
             .setContentText(copy.privateText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(copy.privateText))

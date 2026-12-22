@@ -28,10 +28,10 @@ internal object CategoryIconBitmap {
     private const val CORNER_FRACTION = 0.22f
     private const val ICON_FRACTION = 0.58f
 
-    fun render(context: Context, category: Category): Bitmap {
+    fun render(context: Context, category: Category, colorSlots: Map<String, Int> = emptyMap()): Bitmap {
         val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
-        val (background, tint) = categoryTones(category.id, dark)
+        val (background, tint) = categoryTones(category.id, dark, colorSlots)
         val size = (SIZE_DP * context.resources.displayMetrics.density).toInt()
         val bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)

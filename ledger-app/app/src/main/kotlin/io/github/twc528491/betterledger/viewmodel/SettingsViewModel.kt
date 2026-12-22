@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val colorPalette: ColorPalette = ColorPalette.PINE,
+    val colorPalette: ColorPalette = ColorPalette.DEFAULT,
     val securityLockEnabled: Boolean = false,
     val ledgers: List<Ledger> = emptyList(),
     val currentLedgerName: String = "",

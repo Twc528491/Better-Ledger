@@ -53,9 +53,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.SwapHoriz
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.expenseAmountColor
-import io.github.twc528491.betterledger.ui.common.incomeAmountColor
-import io.github.twc528491.betterledger.ui.common.transferAmountColor
+import io.github.twc528491.betterledger.ui.common.incomeColor
+import io.github.twc528491.betterledger.ui.common.transferColor
 import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import androidx.compose.ui.text.font.FontWeight
@@ -539,8 +538,8 @@ private fun MonthSummary(expense: Long, income: Long, currency: String, modifier
             .background(cardColor(), MaterialTheme.shapes.large)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        SummaryCell(stringResource(R.string.type_expense), Money.formatWithCurrency(expense, currency), expenseAmountColor(), Modifier.weight(1f))
-        SummaryCell(stringResource(R.string.type_income), Money.formatWithCurrency(income, currency), incomeAmountColor(), Modifier.weight(1f))
+        SummaryCell(stringResource(R.string.type_expense), Money.formatWithCurrency(expense, currency), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+        SummaryCell(stringResource(R.string.type_income), Money.formatWithCurrency(income, currency), incomeColor(), Modifier.weight(1f))
         val balance = income - expense
         SummaryCell(
             stringResource(R.string.label_balance),
@@ -647,7 +646,7 @@ private fun TransactionItem(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.SwapHoriz, contentDescription = stringResource(R.string.type_transfer),
-                        tint = transferAmountColor(), modifier = Modifier.size(20.dp))
+                        tint = transferColor(), modifier = Modifier.size(20.dp))
                 }
               } else {
                 val categoryName = categoryNames[tx.categoryId] ?: stringResource(R.string.label_other)

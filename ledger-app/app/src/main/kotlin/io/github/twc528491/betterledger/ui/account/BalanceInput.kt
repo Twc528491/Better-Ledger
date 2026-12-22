@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.account
 
+import io.github.twc528491.betterledger.ui.common.fillColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.twc528491.betterledger.R
-import io.github.twc528491.betterledger.ui.common.insetColor
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.util.Money
 
@@ -146,4 +146,4 @@ internal fun BalanceField(
 /** [BalanceField] 的浅色圆角底。 */
 @Composable
 internal fun Modifier.balanceFieldBackground(): Modifier =
-    background(insetColor(), MaterialTheme.shapes.medium).heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp)
+    background(fillColor(), MaterialTheme.shapes.medium).heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp)

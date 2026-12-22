@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.ui.quickadd
 
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -57,7 +59,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -109,9 +110,6 @@ import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
 import io.github.twc528491.betterledger.ui.common.amountColor
 import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.expenseContainerColor
-import io.github.twc528491.betterledger.ui.common.incomeContainerColor
-import io.github.twc528491.betterledger.ui.common.insetColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
 import io.github.twc528491.betterledger.ui.common.transferContainerColor
@@ -182,10 +180,7 @@ class QuickAddActivity : ComponentActivity() {
         }
 
         enableEdgeToEdge()
-        val appearance = combine(
-            container.settings.themeMode,
-            container.settings.colorPalette,
-        ) { mode, palette -> QuickAddAppearance(mode, palette) }
+        val appearance = container.appearance
 
         setContent {
             val currentAppearance by appearance.collectAsStateWithLifecycle(initialValue = null)
@@ -199,8 +194,8 @@ class QuickAddActivity : ComponentActivity() {
             }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-            currentAppearance?.let { (themeMode, palette) ->
-                LedgerTheme(mode = themeMode, palette = palette) {
+            currentAppearance?.let { look ->
+                LedgerTheme(look) {
                     QuickAddOverlay(
                         state = uiState,
                         actions = viewModel,
@@ -258,10 +253,6 @@ class QuickAddActivity : ComponentActivity() {
     }
 }
 
-private data class QuickAddAppearance(
-    val themeMode: ThemeMode,
-    val palette: ColorPalette,
-)
 
 /** 小窗卡片默认高度上限占屏幕高度的比例（紧凑态约 40%）；展开「更多」后放宽。 */
 private const val COMPACT_MAX_HEIGHT_FRACTION = 0.45f
@@ -387,7 +378,7 @@ internal fun QuickAddOverlay(
                                 ),
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            Button(onClick = requestClose, modifier = Modifier.fillMaxWidth()) {
+                            LedgerButton(onClick = requestClose, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.action_close))
                             }
                         }
@@ -548,7 +539,7 @@ internal fun QuickAddOverlay(
                 }
             },
             confirmButton = {
-                Button(onClick = actions::confirmMoveAccountStart) {
+                LedgerButton(onClick = actions::confirmMoveAccountStart) {
                     Text(stringResource(R.string.add_move_start_confirm))
                 }
             },
@@ -680,11 +671,7 @@ private fun QuickAddSheetBody(
             }
 
             // 金额编辑面板（使用等宽数字 tnum，语义色容器）
-            val amountContainer = when (state.type) {
-                TransactionType.EXPENSE -> expenseContainerColor()
-                TransactionType.INCOME -> incomeContainerColor()
-                TransactionType.TRANSFER -> transferContainerColor()
-            }
+            val amountContainer = if (state.type == TransactionType.TRANSFER) transferContainerColor() else fillColor()
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = amountContainer,
@@ -1073,7 +1060,7 @@ private fun QuickAddSheetBody(
             ) {
                 Text(stringResource(R.string.quick_add_action_dismiss))
             }
-            Button(
+            LedgerButton(
                 onClick = onSave,
                 enabled = !state.isSaving,
                 modifier = Modifier
@@ -1185,7 +1172,7 @@ private fun CategoryChip(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else insetColor(),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else fillColor(),
         border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Row(

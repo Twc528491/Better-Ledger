@@ -73,7 +73,7 @@ import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.signedMoney
-import io.github.twc528491.betterledger.ui.common.transferAmountColor
+import io.github.twc528491.betterledger.ui.common.transferColor
 import io.github.twc528491.betterledger.ui.common.transferContainerColor
 import io.github.twc528491.betterledger.ui.settings.UpdateDialogs
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
@@ -446,7 +446,7 @@ private fun TransactionRow(
                 Icon(
                     Icons.Filled.SwapHoriz,
                     contentDescription = transferLabel,
-                    tint = transferAmountColor(),
+                    tint = transferColor(),
                     modifier = Modifier.size(22.dp),
                 )
             }
