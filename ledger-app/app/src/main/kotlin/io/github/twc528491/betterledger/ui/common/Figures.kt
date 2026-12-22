@@ -118,7 +118,7 @@ fun BigAmount(
         fraction = "." + text.substringAfter('.'),
         muted = mutedColor,
     )
-    val description = spoken ?: signedMoney(minor, currency, explicitPlus = false)
+    val description = spoken ?: signedMoney(minor, currency)
     ShrinkToFit(
         annotated,
         fontSize,

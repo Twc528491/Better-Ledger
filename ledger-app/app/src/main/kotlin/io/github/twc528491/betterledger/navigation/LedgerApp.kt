@@ -9,10 +9,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -58,10 +59,8 @@ data class AddPrefill(
 )
 
 object Routes {
-    const val HOME = "home"
-    const val TRANSACTIONS = "transactions"
-    const val STATISTICS = "statistics"
-    const val ACCOUNTS = "accounts"
+    /** 首页、账单、统计、资产四个主页面，见 [MainPager]。 */
+    const val MAIN = "main"
     const val SETTINGS = "settings"
     const val APPEARANCE = "appearance"
     const val BOOKKEEPING_SETTINGS = "bookkeeping_settings"
@@ -100,27 +99,13 @@ object Routes {
     fun accountDetail(accountId: String) = "account/$accountId"
 }
 
-/**
- * 根标签统一导航。首页优先直接回退到现有实例，避免从“最近交易 → 查看全部”
- * 进入账单页后，再点首页时被重复的已保存标签栈吞掉。
- */
-fun androidx.navigation.NavHostController.navigateToRootTab(route: String) {
-    if (route == Routes.HOME && popBackStack(Routes.HOME, inclusive = false)) return
-    navigate(route) {
-        popUpTo(graph.findStartDestination().id) {
-            saveState = true
-        }
-        launchSingleTop = true
-        restoreState = true
-    }
-}
-
 @Composable
 fun LedgerApp(container: AppContainer) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val isTabRoute = currentRoute in tabRoutes
+    // 放在 NavHost 之外：从设置、记一笔等页面返回，或系统回收进程后恢复，仍停在原来的主页面。
+    val mainPager = rememberMainPagerState()
     val hapticNavigation = rememberHapticNavigation()
     val hapticStrong = rememberHapticStrong()
 
@@ -132,16 +117,25 @@ fun LedgerApp(container: AppContainer) {
 
     // “面”风格的首页，状态栏后面是大块主题色。
     SystemBarIcons(
-        statusBarOnDark = LocalLedgerDarkTheme.current || LocalUiStyle.current == UiStyle.PLANE && currentRoute == Routes.HOME,
+        statusBarOnDark = LocalLedgerDarkTheme.current || LocalUiStyle.current == UiStyle.PLANE &&
+            currentRoute == Routes.MAIN && mainPager.current == MainPage.HOME,
     )
 
     // 各页自己处理状态栏与底部手势区；四个主页面的内容从悬浮导航下面穿过。
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        NavHost(navController = navController, startDestination = Routes.HOME) {
-            composable(Routes.HOME) { HomeScreen(container, navController) }
-            composable(Routes.TRANSACTIONS) { TransactionsScreen(container, navController) }
-            composable(Routes.STATISTICS) { StatisticsScreen(container, navController) }
-            composable(Routes.ACCOUNTS) { AccountsScreen(container, navController) }
+        NavHost(navController = navController, startDestination = Routes.MAIN) {
+            composable(Routes.MAIN) {
+                // 账单页在多选或搜索时不能滑走。
+                var billsBusy by remember { mutableStateOf(false) }
+                MainPager(mainPager, swipeEnabled = !(billsBusy && mainPager.current == MainPage.BILLS)) { page, isCurrent ->
+                    when (page) {
+                        MainPage.HOME -> HomeScreen(container, navController, isCurrent, onOpenBills = { mainPager.goTo(MainPage.BILLS) })
+                        MainPage.BILLS -> TransactionsScreen(container, navController, isCurrent, onBusyChange = { billsBusy = it })
+                        MainPage.STATISTICS -> StatisticsScreen(container, navController)
+                        MainPage.ACCOUNTS -> AccountsScreen(container, navController)
+                    }
+                }
+            }
             composable(Routes.SETTINGS) { SettingsScreen(container, navController) }
             composable(Routes.APPEARANCE) { AppearanceScreen(container, navController) }
             composable(Routes.RECURRING_CHARGES) { RecurringChargesScreen(container, navController) }
@@ -167,12 +161,13 @@ fun LedgerApp(container: AppContainer) {
                 AccountDetailScreen(container, navController, id)
             }
         }
-        if (isTabRoute) {
+        if (currentRoute == Routes.MAIN) {
             FloatingNavigation(
-                currentRoute = currentRoute,
-                onSelect = { route ->
+                current = mainPager.current,
+                position = { mainPager.position },
+                onSelect = { page ->
                     hapticNavigation()
-                    navController.navigateToRootTab(route)
+                    mainPager.goTo(page)
                 },
                 onAdd = {
                     hapticStrong()

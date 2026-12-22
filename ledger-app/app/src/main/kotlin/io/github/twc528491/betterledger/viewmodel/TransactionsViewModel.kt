@@ -174,12 +174,6 @@ class TransactionsViewModel(
     /** 清除筛选面板中的条件，保留搜索词。 */
     fun clearConditions() = filter.update { it.withoutConditions() }
 
-    /** 换到月份条上相邻的月份；已经在两端时不动。 */
-    fun stepMonth(step: Int) {
-        val state = uiState.value
-        state.months.getOrNull(state.months.indexOf(state.selectedMonth) + step)?.let(::setMonth)
-    }
-
     /** 多选批量删除：单个事务内全部软删除进回收站，回调实际删除笔数。 */
     fun deleteAll(ids: List<String>, onDone: (Result<Int>) -> Unit = {}) {
         if (ids.isEmpty()) return

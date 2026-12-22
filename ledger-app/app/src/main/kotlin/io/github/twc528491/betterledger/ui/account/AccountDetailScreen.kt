@@ -256,7 +256,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                         Text(
                             stringResource(
                                 R.string.account_estimate,
-                                signedMoney(balance + accrued, currency, explicitPlus = false),
+                                signedMoney(balance + accrued, currency),
                                 Money.formatWithCurrency(accrued, currency),
                             ),
                             style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium),
@@ -664,11 +664,11 @@ private fun CheckpointRow(checkpoint: BalanceCheckpoint, currency: String, local
     val difference = if (checkpoint.difference == 0L) {
         stringResource(R.string.account_checkpoint_no_difference)
     } else {
-        stringResource(R.string.account_checkpoint_difference, signedMoney(checkpoint.difference, currency))
+        stringResource(R.string.account_checkpoint_difference, signedMoney(checkpoint.difference, currency, explicitPlus = true))
     }
     LedgerListRow(
         title = stringResource(
-            R.string.account_checkpoint, signedMoney(checkpoint.balance, currency, explicitPlus = false),
+            R.string.account_checkpoint, signedMoney(checkpoint.balance, currency),
         ),
         subtitle = "$date · $difference",
         trailing = {

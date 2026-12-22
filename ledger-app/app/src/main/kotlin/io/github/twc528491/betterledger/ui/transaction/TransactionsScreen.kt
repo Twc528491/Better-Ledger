@@ -10,7 +10,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,7 +64,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -104,10 +102,12 @@ import io.github.twc528491.betterledger.ui.common.TabSnackbarHost
 import io.github.twc528491.betterledger.ui.common.TransactionRow
 import io.github.twc528491.betterledger.ui.common.amountText
 import io.github.twc528491.betterledger.ui.common.animatedMinor
+import io.github.twc528491.betterledger.ui.common.canScrollHorizontally
 import io.github.twc528491.betterledger.ui.common.dayLabel
 import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.floatingBarClearance
 import io.github.twc528491.betterledger.ui.common.incomeColor
+import io.github.twc528491.betterledger.ui.common.keepHorizontalDrag
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
@@ -125,7 +125,12 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
-fun TransactionsScreen(container: AppContainer, navController: NavHostController) {
+fun TransactionsScreen(
+    container: AppContainer,
+    navController: NavHostController,
+    isCurrent: Boolean,
+    onBusyChange: (Boolean) -> Unit,
+) {
     val vm: TransactionsViewModel = viewModel {
         TransactionsViewModel(
             container.ledgerRepository,
@@ -173,9 +178,13 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
         setSearch("")
         searchOpen = false
     }
-    BackHandler(enabled = searchOpen) { closeSearch() }
+    // 正在搜索或多选时，不能左右滑到其他主页面。
+    val busy = searchOpen || selection.active
+    LaunchedEffect(busy) { onBusyChange(busy) }
+    // 滑到其他主页面时账单页仍在，返回键只归当前页。
+    BackHandler(enabled = isCurrent && searchOpen) { closeSearch() }
     // 后注册的优先：多选时返回键先退出多选。
-    BackHandler(enabled = selection.active) { selection = MultiSelection.None }
+    BackHandler(enabled = isCurrent && selection.active) { selection = MultiSelection.None }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -252,7 +261,7 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
             if (searchOpen) {
                 SearchField(searchText, ::setSearch, searchFocus)
                 // 只在打开搜索时弹出键盘；从账单详情返回（仍有搜索词）时不抢焦点。
-                LaunchedEffect(Unit) { if (searchText.isEmpty()) searchFocus.requestFocus() }
+                LaunchedEffect(Unit) { if (isCurrent && searchText.isEmpty()) searchFocus.requestFocus() }
             }
 
             // 搜索覆盖全部月份，此时不显示月份条。
@@ -295,11 +304,10 @@ fun TransactionsScreen(container: AppContainer, navController: NavHostController
 
             MonthSummary(state)
 
-            // 换月时列表整体横移；多选时关闭左右滑动，免得选到一半换了月份。
-            val swipe = if (selection.active || state.filter.isSearching) Modifier else Modifier.monthSwipe(vm::stepMonth)
+            // 换月时列表整体横移。
             AnimatedContent(
                 targetState = state,
-                modifier = Modifier.fillMaxSize().then(swipe),
+                modifier = Modifier.fillMaxSize(),
                 contentKey = { it.selectedMonth to it.filter.isSearching },
                 transitionSpec = {
                     val forward = targetState.selectedMonth > initialState.selectedMonth
@@ -445,7 +453,11 @@ private fun MonthStrip(months: List<YearMonth>, selected: YearMonth, locale: Loc
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         val width = maxWidth / STRIP_VISIBLE
-        LazyRow(state = listState, modifier = Modifier.selectableGroup()) {
+        LazyRow(
+            state = listState,
+            modifier = Modifier.selectableGroup().keepHorizontalDrag(),
+            userScrollEnabled = listState.canScrollHorizontally(),
+        ) {
             items(months, key = { it.toString() }) { month ->
                 val isSelected = month == selected
                 val description = DateLabels.yearMonth(month, locale)
@@ -477,18 +489,6 @@ private fun MonthStrip(months: List<YearMonth>, selected: YearMonth, locale: Loc
 }
 
 private const val STRIP_VISIBLE = 6
-
-/** 横向滑过一定距离后换月；纵向滑动仍由列表处理。 */
-private fun Modifier.monthSwipe(onStep: (Int) -> Unit): Modifier = pointerInput(Unit) {
-    var distance = 0f
-    detectHorizontalDragGestures(
-        onDragStart = { distance = 0f },
-        onDragEnd = { if (kotlin.math.abs(distance) > 50.dp.toPx()) onStep(if (distance < 0) 1 else -1) },
-    ) { change, amount ->
-        change.consume()
-        distance += amount
-    }
-}
 
 /** 支出 / 收入 / 结余，只计列表中的账单；有筛选条件或在搜索时，结余没有意义，不显示。 */
 @Composable

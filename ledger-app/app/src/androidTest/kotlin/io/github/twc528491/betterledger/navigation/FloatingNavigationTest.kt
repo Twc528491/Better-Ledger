@@ -39,7 +39,7 @@ class FloatingNavigationTest {
     private var behindClicks = 0
     private var behindLongClicks = 0
     private var behindDrag = 0f
-    private val selected = mutableListOf<String>()
+    private val selected = mutableListOf<MainPage>()
     private var adds = 0
 
     @OptIn(ExperimentalFoundationApi::class)
@@ -52,7 +52,7 @@ class FloatingNavigationTest {
                         .draggable(rememberDraggableState { behindDrag += it }, Orientation.Vertical)
                         .combinedClickable(onLongClick = { behindLongClicks++ }) { behindClicks++ },
                 )
-                FloatingNavigation(Routes.HOME, { selected += it }, { adds++ }, Modifier.align(Alignment.BottomCenter))
+                FloatingNavigation(MainPage.HOME, { 0f }, { selected += it }, { adds++ }, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -109,7 +109,7 @@ class FloatingNavigationTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.core_tab_statistics)).performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.core_add_transaction), useUnmergedTree = true).performClick()
         composeRule.runOnIdle {
-            assertEquals(listOf(Routes.STATISTICS), selected)
+            assertEquals(listOf(MainPage.STATISTICS), selected)
             assertEquals(1, adds)
             assertEquals(0, behindClicks)
         }

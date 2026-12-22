@@ -209,12 +209,12 @@ private fun BudgetNote(state: HomeUiState, data: HomeChartData, scrubDay: Int?, 
             style = small,
         )
         ShrinkingAmount(
-            signedMoney(kotlin.math.abs(left), state.baseCurrency, explicitPlus = false),
+            signedMoney(kotlin.math.abs(left), state.baseCurrency),
             if (left < 0L) overspendColor() else MaterialTheme.colorScheme.primary, 26.sp, weight = FontWeight.SemiBold,
         )
         val remaining = state.month.lengthOfMonth() - state.today.dayOfMonth
         when {
-            scrubDay != null -> Text(stringResource(R.string.home_budget_line, signedMoney(budget, state.baseCurrency, explicitPlus = false)), style = small)
+            scrubDay != null -> Text(stringResource(R.string.home_budget_line, signedMoney(budget, state.baseCurrency)), style = small)
             left > 0L && remaining > 0 -> Text(
                 pluralStringResource(R.plurals.home_budget_per_day, remaining, remaining, perDayText(left / remaining, state.baseCurrency)),
                 style = small,
@@ -225,5 +225,5 @@ private fun BudgetNote(state: HomeUiState, data: HomeChartData, scrubDay: Int?, 
 
 /** 每天约可花的金额：十元以上不写小数。 */
 internal fun perDayText(minor: Long, currency: String): String =
-    signedMoney(if (minor >= 1_000L) minor / 100L * 100L else minor, currency, explicitPlus = false)
+    signedMoney(if (minor >= 1_000L) minor / 100L * 100L else minor, currency)
         .let { if (minor >= 1_000L) it.removeSuffix(".00") else it }

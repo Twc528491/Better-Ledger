@@ -174,7 +174,7 @@ internal fun CalibrateBalanceSheet(
                 stringResource(
                     R.string.account_calibrate_book,
                     account.name,
-                    signedMoney(bookBalance, account.currency, explicitPlus = false),
+                    signedMoney(bookBalance, account.currency),
                 ),
                 style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

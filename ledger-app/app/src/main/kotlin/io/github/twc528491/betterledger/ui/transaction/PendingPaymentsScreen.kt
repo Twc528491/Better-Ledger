@@ -414,8 +414,8 @@ private fun PendingPaymentCard(
     // 付款可能是外币，这里保留币种符号。
     val amountDisplay = when (payment.predictedType) {
         TransactionType.EXPENSE -> signedMoney(-payment.amount, payment.currency)
-        TransactionType.INCOME -> signedMoney(payment.amount, payment.currency)
-        TransactionType.TRANSFER -> signedMoney(payment.amount, payment.currency, explicitPlus = false)
+        TransactionType.INCOME -> signedMoney(payment.amount, payment.currency, explicitPlus = true)
+        TransactionType.TRANSFER -> signedMoney(payment.amount, payment.currency)
     }
     val timeText = remember(payment.occurredAt, locale) {
         formatOccurredTime(payment.occurredAt, locale)

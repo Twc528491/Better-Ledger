@@ -52,7 +52,6 @@ import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.domain.model.Transaction
 import io.github.twc528491.betterledger.navigation.Routes
-import io.github.twc528491.betterledger.navigation.navigateToRootTab
 import io.github.twc528491.betterledger.ui.common.BigAmount
 import io.github.twc528491.betterledger.ui.common.DayExpenseText
 import io.github.twc528491.betterledger.ui.common.DeltaMeaning
@@ -91,7 +90,7 @@ import io.github.twc528491.betterledger.viewmodel.HomeViewModel
 import kotlinx.coroutines.launch
 
 @Composable
-fun HomeScreen(container: AppContainer, navController: NavHostController) {
+fun HomeScreen(container: AppContainer, navController: NavHostController, isCurrent: Boolean, onOpenBills: () -> Unit) {
     val vm: HomeViewModel = viewModel {
         HomeViewModel(
             container.ledgerRepository,
@@ -155,7 +154,7 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
                 title = {
                     Crossfade(collapsed, animationSpec = tween(FIGURE_TRANSITION_MS), label = "home-title") { compact ->
                         if (compact) {
-                            CollapsedTotal(monthLabel, signedMoney(state.expense, state.baseCurrency, explicitPlus = false), barColor, barMuted)
+                            CollapsedTotal(monthLabel, signedMoney(state.expense, state.baseCurrency), barColor, barMuted)
                         } else {
                             Box {
                                 PageTitle(
@@ -307,7 +306,7 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
                     TextButton(
                         onClick = {
                             hapticNavigation()
-                            navController.navigateToRootTab(Routes.TRANSACTIONS)
+                            onOpenBills()
                         },
                         modifier = Modifier.padding(start = 12.dp, top = 4.dp).heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.home_view_all)) }
@@ -322,7 +321,8 @@ fun HomeScreen(container: AppContainer, navController: NavHostController) {
         onDelete = { tx, onFinished -> vm.delete(tx.id) { onFinished() } },
     )
 
-    UpdateDialogs(
+    // 滑到其他主页面时首页仍在，更新提示只在首页弹出。
+    if (isCurrent) UpdateDialogs(
         updateRepository = container.updateRepository,
         showManualFeedback = false,
     )

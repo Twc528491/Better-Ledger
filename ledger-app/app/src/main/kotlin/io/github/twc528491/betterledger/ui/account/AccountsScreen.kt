@@ -237,7 +237,7 @@ private fun NetWorthFigures(state: AccountsUiState, scrubIndex: Int?) {
         )
         BigAmount(
             animatedMinor(amount, animate = scrubIndex == null), state.currency, fontSize = 56.sp,
-            spoken = signedMoney(amount, state.currency, explicitPlus = false),
+            spoken = signedMoney(amount, state.currency),
         )
         Box(Modifier.padding(top = 4.dp).heightIn(min = 20.dp)) {
             DeltaText(amount, point?.previous, DeltaMeaning.WEALTH, stringResource(R.string.account_previous_month_end))
@@ -258,7 +258,7 @@ private fun PlaneNetWorth(state: AccountsUiState, onCalibrate: () -> Unit) {
         )
         BigAmount(
             animatedMinor(state.netWorth), state.currency, Modifier.padding(end = PageMargin), fontSize = 52.sp, weight = FontWeight.Medium,
-            spoken = signedMoney(state.netWorth, state.currency, explicitPlus = false),
+            spoken = signedMoney(state.netWorth, state.currency),
         )
         Row(Modifier.heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {

@@ -81,11 +81,13 @@ import io.github.twc528491.betterledger.ui.common.TonalIconBadge
 import io.github.twc528491.betterledger.ui.common.amountText
 import io.github.twc528491.betterledger.ui.common.animatedMinor
 import io.github.twc528491.betterledger.ui.common.badgeTones
+import io.github.twc528491.betterledger.ui.common.canScrollHorizontally
 import io.github.twc528491.betterledger.ui.common.categoryColor
 import io.github.twc528491.betterledger.ui.common.charts.AxisScale
 import io.github.twc528491.betterledger.ui.common.charts.ChartGeometry
 import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.floatingBarClearance
+import io.github.twc528491.betterledger.ui.common.keepHorizontalDrag
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
@@ -303,7 +305,8 @@ private fun MonthBars(
         }
         LazyRow(
             state = rowState,
-            modifier = Modifier.width(plotWidth).fillMaxSize(),
+            modifier = Modifier.width(plotWidth).fillMaxSize().keepHorizontalDrag(),
+            userScrollEnabled = rowState.canScrollHorizontally(),
             flingBehavior = rememberSnapFlingBehavior(rowState, SnapPosition.Start),
         ) {
             itemsIndexed(months, key = { _, m -> m.month.toString() }) { _, month ->

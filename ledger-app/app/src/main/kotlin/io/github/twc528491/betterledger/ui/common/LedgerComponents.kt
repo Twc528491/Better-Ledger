@@ -120,8 +120,8 @@ fun MoneyText(
     )
 }
 
-/** 带币种符号的金额，符号在前，如 +¥3,000.00 / −¥1,980.00。零值不带符号。 */
-fun signedMoney(minor: Long, currency: String = "CNY", explicitPlus: Boolean = true): String {
+/** 带币种符号的金额，如 ¥2,646.50 / −¥1,980.00。只有收入明细和差额才用 [explicitPlus] 给正数加“+”；零值不带符号。 */
+fun signedMoney(minor: Long, currency: String = "CNY", explicitPlus: Boolean = false): String {
     val body = Money.formatSignedMinor(minor).removePrefix("-")
     val sign = when {
         minor < 0 -> MINUS

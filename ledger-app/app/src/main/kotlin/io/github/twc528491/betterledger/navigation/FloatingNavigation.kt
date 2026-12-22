@@ -2,16 +2,12 @@ package io.github.twc528491.betterledger.navigation
 
 import android.graphics.BlurMaskFilter
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas as DrawCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -41,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -51,46 +49,63 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
-import io.github.twc528491.betterledger.ui.common.FIGURE_TRANSITION_MS
 import io.github.twc528491.betterledger.ui.common.FloatingBarFade
 import io.github.twc528491.betterledger.ui.common.FloatingBarHeight
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.floatingBarBottomGap
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
-private data class TabItem(val route: String, @StringRes val label: Int, val icon: ImageVector)
+private data class TabItem(val page: MainPage, @StringRes val label: Int, val icon: ImageVector)
 
 private val tabs = listOf(
-    TabItem(Routes.HOME, R.string.core_tab_home, LedgerIcons.Home),
-    TabItem(Routes.TRANSACTIONS, R.string.core_tab_transactions, LedgerIcons.Bills),
-    TabItem(Routes.STATISTICS, R.string.core_tab_statistics, LedgerIcons.Statistics),
-    TabItem(Routes.ACCOUNTS, R.string.core_tab_accounts, LedgerIcons.Assets),
+    TabItem(MainPage.HOME, R.string.core_tab_home, LedgerIcons.Home),
+    TabItem(MainPage.BILLS, R.string.core_tab_transactions, LedgerIcons.Bills),
+    TabItem(MainPage.STATISTICS, R.string.core_tab_statistics, LedgerIcons.Statistics),
+    TabItem(MainPage.ACCOUNTS, R.string.core_tab_accounts, LedgerIcons.Assets),
 )
 
-internal val tabRoutes = tabs.map { it.route }
+/** 选中的标签比其他标签宽的倍数，留给文字。 */
+private const val SELECTED_WEIGHT = 1.7f
+
+/** 第 [index] 个标签被选中的程度：[position] 正好在它上面为 1，离开一格以上为 0。 */
+internal fun tabSelection(index: Int, position: Float): Float = (1f - abs(position - index)).coerceIn(0f, 1f)
+
+/** 各标签的宽度；选中底色从 position × 一格处开始，宽度始终是 [SELECTED_WEIGHT] 格。 */
+internal fun tabWidths(position: Float, unit: Float): List<Float> =
+    tabs.indices.map { unit * (1f + (SELECTED_WEIGHT - 1f) * tabSelection(it, position)) }
 
 /**
  * 悬浮胶囊导航：只有当前标签显示文字，右侧单独一个墨色加号。
+ *
+ * [position] 是选中底色的位置（0 为首页），左右滑动时跟着手指连续变化；它只在布局和绘制时读取，滑动中不重组。
  *
  * 从胶囊顶边到屏幕底边、整个屏幕宽度都不让触摸落到后面的列表；胶囊以上的渐隐部分仍能看清内容，照常可点可滚。
  */
 @Composable
 internal fun FloatingNavigation(
-    currentRoute: String?,
-    onSelect: (String) -> Unit,
+    current: MainPage,
+    position: () -> Float,
+    onSelect: (MainPage) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -127,46 +142,14 @@ internal fun FloatingNavigation(
                 .padding(start = 20.dp, end = 20.dp, bottom = gap),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier
+            TabStrip(
+                current, position, tones, onSelect,
+                Modifier
                     .weight(1f)
                     .height(FloatingBarHeight)
                     .floatingSurface(tones.capsule)
-                    .padding(6.dp)
-                    .selectableGroup(),
-            ) {
-                tabs.forEach { tab ->
-                    val selected = tab.route == currentRoute
-                    val weight by animateFloatAsState(if (selected) 1.7f else 1f, tween(FIGURE_TRANSITION_MS), label = "tab")
-                    val container by animateColorAsState(
-                        if (selected) tones.selected else tones.selected.copy(alpha = 0f), tween(FIGURE_TRANSITION_MS), label = "tab-bg",
-                    )
-                    val label = stringResource(tab.label)
-                    Row(
-                        modifier = Modifier
-                            .weight(weight)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(container)
-                            .selectable(selected = selected, role = Role.Tab) { onSelect(tab.route) }
-                            .semantics(mergeDescendants = true) { contentDescription = label }
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            tab.icon,
-                            contentDescription = null,
-                            tint = if (selected) MaterialTheme.colorScheme.onSurface else tones.icon,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        if (selected) {
-                            Spacer(Modifier.width(6.dp))
-                            TabLabel(label)
-                        }
-                    }
-                }
-            }
+                    .padding(6.dp),
+            )
             Box(
                 modifier = Modifier
                     .size(FloatingBarHeight)
@@ -186,6 +169,74 @@ internal fun FloatingNavigation(
     }
 }
 
+@Composable
+private fun TabStrip(
+    current: MainPage,
+    position: () -> Float,
+    tones: BarTones,
+    onSelect: (MainPage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val unitCount = tabs.size - 1 + SELECTED_WEIGHT
+    Layout(
+        content = {
+            tabs.forEachIndexed { index, tab ->
+                Tab(tab, selected = tab.page == current, selection = { tabSelection(index, position()) }, tones) { onSelect(tab.page) }
+            }
+        },
+        modifier = modifier
+            .selectableGroup()
+            .drawBehind {
+                val unit = size.width / unitCount
+                drawRoundRect(
+                    tones.selected, Offset(unit * position(), 0f), Size(unit * SELECTED_WEIGHT, size.height), CornerRadius(size.height / 2f),
+                )
+            },
+    ) { measurables, constraints ->
+        val widths = tabWidths(position(), constraints.maxWidth / unitCount)
+        // 先算各标签的边界再取整，相邻标签之间不留缝。
+        val edges = widths.runningFold(0f) { edge, width -> edge + width }.map { it.roundToInt() }
+        val placeables = measurables.mapIndexed { i, measurable ->
+            measurable.measure(Constraints.fixed((edges[i + 1] - edges[i]).coerceAtLeast(0), constraints.maxHeight))
+        }
+        layout(constraints.maxWidth, constraints.maxHeight) { placeables.forEachIndexed { i, tab -> tab.place(edges[i], 0) } }
+    }
+}
+
+/** 一个标签：图标居中；选中程度越高，图标越往左让，文字越清楚。 */
+@Composable
+private fun Tab(tab: TabItem, selected: Boolean, selection: () -> Float, tones: BarTones, onClick: () -> Unit) {
+    val label = stringResource(tab.label)
+    val ink = MaterialTheme.colorScheme.onSurface
+    val painter = rememberVectorPainter(tab.icon)
+    Layout(
+        content = {
+            DrawCanvas(Modifier.size(22.dp)) {
+                with(painter) { draw(size, colorFilter = ColorFilter.tint(lerp(tones.icon, ink, selection()))) }
+            }
+            // 文字不够清楚时先不画，免得与相邻图标挤在一起。
+            TabLabel(label, Modifier.graphicsLayer { alpha = ((selection() - 0.4f) / 0.6f).coerceIn(0f, 1f) })
+        },
+        modifier = Modifier
+            .clip(CircleShape)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label },
+    ) { (iconMeasurable, labelMeasurable), constraints ->
+        val fraction = selection()
+        val icon = iconMeasurable.measure(Constraints())
+        val gap = 6.dp.roundToPx()
+        // 按完全选中时的宽度排文字，滑动中字号不变。
+        val fullWidth = constraints.maxWidth * SELECTED_WEIGHT / (1f + (SELECTED_WEIGHT - 1f) * fraction)
+        val text = labelMeasurable.measure(Constraints(maxWidth = (fullWidth - icon.width - gap - 8.dp.roundToPx()).toInt().coerceAtLeast(0)))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val content = icon.width + (gap + text.width) * fraction
+            val left = ((constraints.maxWidth - content) / 2f).roundToInt()
+            icon.place(left, (constraints.maxHeight - icon.height) / 2)
+            text.place(left + icon.width + gap, (constraints.maxHeight - text.height) / 2)
+        }
+    }
+}
+
 /** 接住落在这里的触摸：点按、长按、拖动都不再传给后面的内容。没有水波纹，读屏也不会读到。 */
 private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
@@ -195,10 +246,10 @@ private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
 
 /** 当前标签的文字：英文较长或字体放大时缩小字号，不截断。 */
 @Composable
-private fun TabLabel(text: String) {
+private fun TabLabel(text: String, modifier: Modifier = Modifier) {
     BasicText(
         text = text,
-        modifier = Modifier.clearAndSetSemantics {},
+        modifier = modifier.clearAndSetSemantics {},
         style = MaterialTheme.typography.labelLarge.copy(
             color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
         ),

@@ -81,10 +81,10 @@ internal fun NetWorthChart(
     }
     val description = stringResource(
         R.string.account_chart_cd, points.size,
-        signedMoney(points.first().amount, currency, explicitPlus = false),
-        signedMoney(points.last().amount, currency, explicitPlus = false),
+        signedMoney(points.first().amount, currency),
+        signedMoney(points.last().amount, currency),
     )
-    val state = "${DateLabels.yearMonth(points[index].month, locale)} ${signedMoney(points[index].amount, currency, explicitPlus = false)}"
+    val state = "${DateLabels.yearMonth(points[index].month, locale)} ${signedMoney(points[index].amount, currency)}"
     val tick = rememberHapticTick()
     val currentIndex by rememberUpdatedState(index)
     val select by rememberUpdatedState(onSelect)

@@ -234,7 +234,7 @@ private fun CalibrationRowView(
                 Text(
                     stringResource(
                         R.string.account_calibrate_book_short,
-                        signedMoney(row.bookBalance, account.currency, explicitPlus = false),
+                        signedMoney(row.bookBalance, account.currency),
                     ),
                     style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
