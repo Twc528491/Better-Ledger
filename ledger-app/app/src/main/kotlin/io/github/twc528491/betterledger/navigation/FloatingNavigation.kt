@@ -1,7 +1,6 @@
 package io.github.twc528491.betterledger.navigation
 
 import android.graphics.BlurMaskFilter
-import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -35,16 +34,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -63,6 +69,7 @@ import io.github.twc528491.betterledger.ui.common.FloatingBarHeight
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.floatingBarBottomGap
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
+import kotlin.math.ceil
 
 private data class TabItem(val route: String, @StringRes val label: Int, val icon: ImageVector)
 
@@ -263,43 +270,44 @@ private val DarkBar = BarTones(
     icon = Color(0xFFABAEB5),
 )
 
-private val canBlurMask = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+/**
+ * 画出胶囊或圆形的悬浮表面。模糊阴影每帧重画很慢，因此连同底色和边缘先画进一张位图，滚动时只贴图；
+ * 尺寸或颜色变化时才重画。阴影只画在形状之外。
+ */
+private fun Modifier.floatingSurface(tones: SurfaceTones): Modifier = drawWithCache {
+    val margin = tones.shadows.maxOf { it.offsetY + it.blur + it.spread }.roundToPx().coerceAtLeast(2)
+    val bitmap = ImageBitmap(ceil(size.width).toInt() + 2 * margin, ceil(size.height).toInt() + 2 * margin)
+    val shapeSize = size
+    CanvasDrawScope().draw(this, layoutDirection, Canvas(bitmap), Size(bitmap.width.toFloat(), bitmap.height.toFloat())) {
+        translate(margin.toFloat(), margin.toFloat()) { drawFloatingSurface(tones, shapeSize) }
+    }
+    onDrawBehind { drawImage(bitmap, Offset(-margin.toFloat(), -margin.toFloat())) }
+}
 
-/** 画出胶囊或圆形的悬浮表面。阴影只画在形状之外；Android 8 不能用硬件画模糊遮罩，改用系统阴影。 */
-private fun Modifier.floatingSurface(tones: SurfaceTones): Modifier =
-    then(if (canBlurMask) Modifier else Modifier.shadow(10.dp, CircleShape)).drawWithCache {
-        val radius = size.minDimension / 2f
-        fun capsule(inset: Float, dy: Float = 0f) = Path().apply {
-            addRoundRect(
-                RoundRect(inset, inset + dy, size.width - inset, size.height - inset + dy, CornerRadius((radius - inset).coerceAtLeast(0f))),
-            )
-        }
-        val shape = capsule(0f)
-        val shadows = if (!canBlurMask) emptyList() else tones.shadows.map { shadow ->
+private fun DrawScope.drawFloatingSurface(tones: SurfaceTones, size: Size) {
+    val radius = size.minDimension / 2f
+    fun capsule(inset: Float, dy: Float = 0f) = Path().apply {
+        addRoundRect(
+            RoundRect(inset, inset + dy, size.width - inset, size.height - inset + dy, CornerRadius((radius - inset).coerceAtLeast(0f))),
+        )
+    }
+    val shape = capsule(0f)
+    clipPath(shape, ClipOp.Difference) {
+        tones.shadows.forEach { shadow ->
             // CSS 的模糊值是标准差的两倍；BlurMaskFilter 的标准差约为半径的 0.577 倍。
             val sigma = shadow.blur.toPx() / 2f
             val paint = Paint().apply {
                 color = shadow.color
                 asFrameworkPaint().maskFilter = BlurMaskFilter((sigma - 0.5f).coerceAtLeast(0.3f) / 0.57735f, BlurMaskFilter.Blur.NORMAL)
             }
-            capsule(-shadow.spread.toPx(), shadow.offsetY.toPx()) to paint
-        }
-        val fill = Brush.verticalGradient(0f to tones.top, tones.bottomAt to tones.bottom)
-        val hairline = 0.5.dp.toPx().coerceAtLeast(1f)
-        val outer = capsule(-hairline / 2f)
-        val ringWidth = 1.dp.toPx()
-        val ring = capsule(ringWidth / 2f)
-        // 顶部的亮边：原形状减去下移一点的自己，两侧自然收细。
-        val highlight = Path().apply { op(shape, capsule(0f, tones.highlightHeight.toPx()), PathOperation.Difference) }
-        onDrawBehind {
-            if (shadows.isNotEmpty()) {
-                clipPath(shape, ClipOp.Difference) {
-                    drawIntoCanvas { canvas -> shadows.forEach { (path, paint) -> canvas.drawPath(path, paint) } }
-                }
-            }
-            drawPath(outer, tones.hairline, style = Stroke(hairline))
-            drawPath(shape, fill)
-            if (tones.ring.alpha > 0f) drawPath(ring, tones.ring, style = Stroke(ringWidth))
-            drawPath(highlight, tones.highlight)
+            drawIntoCanvas { it.drawPath(capsule(-shadow.spread.toPx(), shadow.offsetY.toPx()), paint) }
         }
     }
+    val hairline = 0.5.dp.toPx().coerceAtLeast(1f)
+    drawPath(capsule(-hairline / 2f), tones.hairline, style = Stroke(hairline))
+    drawPath(shape, Brush.verticalGradient(0f to tones.top, tones.bottomAt to tones.bottom, startY = 0f, endY = size.height))
+    val ringWidth = 1.dp.toPx()
+    if (tones.ring.alpha > 0f) drawPath(capsule(ringWidth / 2f), tones.ring, style = Stroke(ringWidth))
+    // 顶部的亮边：原形状减去下移一点的自己，两侧自然收细。
+    drawPath(Path().apply { op(shape, capsule(0f, tones.highlightHeight.toPx()), PathOperation.Difference) }, tones.highlight)
+}
