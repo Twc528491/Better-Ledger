@@ -62,6 +62,7 @@ import io.github.twc528491.betterledger.ui.account.AccountDetailScreen
 import io.github.twc528491.betterledger.ui.account.AccountsScreen
 import io.github.twc528491.betterledger.ui.account.CalibrationListScreen
 import io.github.twc528491.betterledger.ui.common.FIGURE_TRANSITION_MS
+import io.github.twc528491.betterledger.ui.common.FloatingBarFade
 import io.github.twc528491.betterledger.ui.common.FloatingBarHeight
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.cardColor
@@ -242,7 +243,7 @@ private fun FloatingNavigation(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(gap + FloatingBarHeight + 48.dp)
+                .height(gap + FloatingBarHeight + FloatingBarFade)
                 .background(Brush.verticalGradient(0f to background.copy(alpha = 0f), 0.38f to background)),
         )
         Row(

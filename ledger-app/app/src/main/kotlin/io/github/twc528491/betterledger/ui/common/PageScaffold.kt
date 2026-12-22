@@ -41,6 +41,9 @@ import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 /** 悬浮导航的高度，以及它与屏幕底部（或手势条、三键导航）的距离。 */
 val FloatingBarHeight = 60.dp
 
+/** 悬浮导航上方渐隐的高度。 */
+val FloatingBarFade = 48.dp
+
 @Composable
 fun floatingBarBottomGap(): Dp =
     maxOf(20.dp, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp)
@@ -49,10 +52,10 @@ fun floatingBarBottomGap(): Dp =
 @Composable
 fun floatingBarClearance(): Dp = floatingBarBottomGap() + FloatingBarHeight + 30.dp
 
-/** 主页面的 Snackbar：浮在悬浮导航上方。 */
+/** 主页面的 Snackbar：放在悬浮导航的渐隐区域之上，否则下半截会被盖淡。 */
 @Composable
 fun TabSnackbarHost(state: SnackbarHostState) =
-    SnackbarHost(state, Modifier.padding(bottom = floatingBarBottomGap() + FloatingBarHeight))
+    SnackbarHost(state, Modifier.padding(bottom = floatingBarBottomGap() + FloatingBarHeight + FloatingBarFade))
 
 /** 主页面顶栏：左侧标题（或可点的选择项），右侧图标按钮。 */
 @Composable
