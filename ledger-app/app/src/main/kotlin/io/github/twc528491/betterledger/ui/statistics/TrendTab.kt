@@ -25,13 +25,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +48,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.domain.calc.MonthlyCategoryCalculator
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.ui.common.BigAmount
@@ -75,6 +75,7 @@ import io.github.twc528491.betterledger.ui.common.DeltaText
 import io.github.twc528491.betterledger.ui.common.FIGURE_TRANSITION_MS
 import io.github.twc528491.betterledger.ui.common.ListCaption
 import io.github.twc528491.betterledger.ui.common.OtherCategoryColor
+import io.github.twc528491.betterledger.ui.common.SegmentedControl
 import io.github.twc528491.betterledger.ui.common.ShrinkingAmount
 import io.github.twc528491.betterledger.ui.common.SummaryFigure
 import io.github.twc528491.betterledger.ui.common.TonalIconBadge
@@ -85,11 +86,11 @@ import io.github.twc528491.betterledger.ui.common.canScrollHorizontally
 import io.github.twc528491.betterledger.ui.common.categoryColor
 import io.github.twc528491.betterledger.ui.common.charts.AxisScale
 import io.github.twc528491.betterledger.ui.common.charts.ChartGeometry
-import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.floatingBarClearance
 import io.github.twc528491.betterledger.ui.common.keepHorizontalDrag
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.LocalColorPalette
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
@@ -105,105 +106,80 @@ private val PlotHeight = 184.dp
 @Composable
 private fun surplusColor(): Color = if (LocalLedgerDarkTheme.current) Color(0xFF2F5C40) else Color(0xFFC0E2CD)
 
+/**
+ * 支出超过收入的部分：红色。柿橙、玫瑰与通用的红色太接近（柿橙的 OKLab 色差只有 4），
+ * 这两种主题色下换一种分得清的红，不改主题色。
+ */
+internal fun overIncomeColor(palette: ColorPalette, dark: Boolean): Color = when {
+    dark && palette == ColorPalette.CLAY -> Color(0xFFD93A3A)
+    dark -> Color(0xFFE5645E)
+    palette == ColorPalette.CLAY -> Color(0xFF8C0F2B)
+    palette == ColorPalette.ROSE -> Color(0xFFE5392B)
+    else -> Color(0xFFD3342F)
+}
+
+@Composable
+private fun overIncomeColor(): Color = overIncomeColor(LocalColorPalette.current, LocalLedgerDarkTheme.current)
+
 @Composable
 internal fun TrendTab(state: StatisticsUiState) {
-    // “同期”只在查看本月时有；已经结束的月份直接按整月。
-    var samePeriodChosen by rememberSaveable { mutableStateOf(true) }
-    val samePeriod = samePeriodChosen && state.trendSamePeriod != null
-    val all = if (samePeriod) state.trendSamePeriod!! else state.trendWhole
-    // 开始记账前的空月份不占位置，但至少显示六个月。
-    val firstUsed = all.drop(1).indexOfFirst { !it.isEmpty }
+    // 两种看法互不混在一起：“每月 1–22 日”只看支出快慢，“整月”看每个月的收支。已经结束的月份只有整月。
+    var firstDaysChosen by rememberSaveable { mutableStateOf(true) }
+    val firstDays = firstDaysChosen && state.trendSamePeriod != null
+    val all = if (firstDays) state.trendSamePeriod!! else state.trendWhole
+    // 开始记账前的空月份不占位置，但至少显示六个月；两种看法显示的月份相同。
+    val firstUsed = state.trendWhole.drop(1).indexOfFirst { !it.isEmpty }
     if (firstUsed < 0) {
         EmptyNote(stringResource(R.string.stats_empty_trend))
         return
     }
     val months = remember(all) { all.drop(1).let { it.drop(minOf(firstUsed, it.size - VISIBLE_MONTHS)) } }
     val currentMonth = YearMonth.from(state.today)
-    // 点某个月只换这一页的数字与走势，顶部所选月份不变；换了月份后回到最后一个月。
-    var pickedMonth by rememberSaveable(state.month.toString()) { mutableStateOf(state.month.toString()) }
-    val index = months.indexOfFirst { it.month.toString() == pickedMonth }.takeIf { it >= 0 } ?: months.lastIndex
-    val shown = months[index]
+    // 点某个月只换这一页的数字与走势，顶部所选月份不变；换了月份或看法后回到默认的那个月。
+    var pickedMonth by rememberSaveable(state.month.toString(), firstDays) { mutableStateOf<String?>(null) }
+    // 整月里本月还没过完，没有可比的数：默认停在最近一个已经结束的月份。
+    val initialMonth = remember(months, firstDays, currentMonth) {
+        if (firstDays) months.last().month
+        else (months.lastOrNull { it.month < currentMonth && !it.isEmpty } ?: months.last()).month
+    }
+    val shown = months.firstOrNull { it.month.toString() == pickedMonth } ?: months.first { it.month == initialMonth }
+    val index = months.indexOf(shown)
     val previous = all[all.indexOf(shown) - 1]
-    // 整月模式下，没过完的本月和完整的上月没有可比性。
-    val unfinished = !samePeriod && shown.month == currentMonth
+    val unfinished = !firstDays && shown.month == currentMonth
     val comparable = !unfinished && !previous.isEmpty
-    val locale = LocalConfiguration.current.locales[0]
-    val comparedTo = stringResource(if (samePeriod) R.string.home_previous_period else R.string.stats_previous_month)
+    val comparedTo = stringResource(if (firstDays) R.string.home_previous_period else R.string.stats_previous_month)
     val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (months.size - VISIBLE_MONTHS).coerceAtLeast(0))
     val hapticLight = rememberHapticLight()
-
-    val visible by remember(months) {
-        derivedStateOf {
-            val width = rowState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
-            val first = rowState.firstVisibleItemIndex + if (width > 0 && rowState.firstVisibleItemScrollOffset * 2 > width) 1 else 0
-            months.subList(first.coerceIn(0, months.size - 1), (first + VISIBLE_MONTHS).coerceAtMost(months.size))
-        }
+    val average = remember(state.trendSamePeriod, state.trendWhole, firstDays) {
+        if (firstDays) MonthlyCategoryCalculator.previousAverage(state.trendSamePeriod!!, state.trendWhole) else null
     }
-    val average = MonthlyCategoryCalculator.averageExpense(visible.filter { samePeriod || it.month != currentMonth })
+    val lastDay = state.today.dayOfMonth
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = floatingBarClearance())) {
-        item(key = "figures") {
-            Row(Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, top = 14.dp), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    val monthName = DateLabels.month(shown.month.monthValue, locale)
-                    LegendLabel(
-                        MaterialTheme.colorScheme.primary,
-                        if (samePeriod) {
-                            val lastDay = minOf(state.today.dayOfMonth, shown.month.lengthOfMonth())
-                            if (lastDay == 1) stringResource(R.string.stats_first_day_expense, monthName)
-                            else stringResource(R.string.stats_days_expense, monthName, lastDay)
-                        } else {
-                            stringResource(R.string.home_month_expense, monthName)
-                        },
-                        14,
-                    )
-                    BigAmount(
-                        animatedMinor(shown.expense), state.baseCurrency, fontSize = 46.sp,
-                        spoken = Money.formatWithCurrency(shown.expense, state.baseCurrency),
-                    )
-                    Box(Modifier.padding(top = 4.dp).heightIn(min = 20.dp)) {
-                        DeltaText(shown.expense, previous.expense.takeIf { comparable }, DeltaMeaning.SPENDING, comparedTo)
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    LegendLabel(surplusColor(), stringResource(R.string.label_balance), 12)
-                    ShrinkingAmount(amountText(shown.income - shown.expense), MaterialTheme.colorScheme.onSurface, 15.sp)
-                    Spacer(Modifier.height(6.dp))
-                    SummaryFigure(stringResource(R.string.type_income), amountText(shown.income), alignment = Alignment.End, valueSize = 15.sp)
+        if (state.trendSamePeriod != null) {
+            item(key = "mode") {
+                SegmentedControl(
+                    listOf(
+                        if (lastDay == 1) stringResource(R.string.stats_first_day) else stringResource(R.string.stats_first_days, lastDay),
+                        stringResource(R.string.stats_whole_month),
+                    ),
+                    selected = if (firstDays) 0 else 1,
+                    modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 6.dp),
+                    visualHeight = 40.dp,
+                ) {
+                    hapticLight()
+                    firstDaysChosen = it == 0
                 }
             }
         }
-        item(key = "mode") {
-            Row(
-                Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, top = 8.dp).heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (state.trendSamePeriod != null) {
-                    Row(Modifier.selectableGroup()) {
-                        ModeChip(stringResource(R.string.stats_same_period), samePeriod) {
-                            hapticLight()
-                            samePeriodChosen = true
-                        }
-                        ModeChip(stringResource(R.string.stats_whole_month), !samePeriod) {
-                            hapticLight()
-                            samePeriodChosen = false
-                        }
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (average > 0L) {
-                    Text(
-                        stringResource(R.string.stats_average_line, Money.formatMinor((average + 50) / 100 * 100).removeSuffix(".00")),
-                        style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+        item(key = "figures") {
+            TrendFigures(state, shown, previous.expense.takeIf { comparable }, comparedTo, firstDays, unfinished, average)
         }
         item(key = "chart") {
-            MonthBars(months, shown.month, average, rowState, state.baseCurrency) {
+            MonthBars(
+                months, shown.month, average?.amount, rowState, state.baseCurrency,
+                expenseOnly = firstDays, unfinishedMonth = currentMonth.takeIf { !firstDays },
+            ) {
                 hapticLight()
                 pickedMonth = it.toString()
             }
@@ -212,8 +188,11 @@ internal fun TrendTab(state: StatisticsUiState) {
             ListCaption(
                 when {
                     !comparable -> stringResource(R.string.stats_category_trend)
-                    samePeriod -> stringResource(R.string.stats_category_trend_same_period)
-                    else -> stringResource(R.string.stats_category_trend_previous)
+                    !firstDays -> stringResource(R.string.stats_category_trend_whole)
+                    // 上个月可能较短：只到它的最后一天。
+                    else -> minOf(lastDay, previous.month.lengthOfMonth()).let {
+                        if (it == 1) stringResource(R.string.stats_category_trend_first_day) else stringResource(R.string.stats_category_trend_days, it)
+                    }
                 },
                 Modifier.padding(start = PageMargin, end = PageMargin, top = 18.dp),
             )
@@ -232,8 +211,79 @@ internal fun TrendTab(state: StatisticsUiState) {
                 comparedTo = comparedTo,
                 values = window.map { it.expenseByRoot[root] ?: 0L },
                 selected = window.indexOf(shown),
-                lastIsPartial = !samePeriod && window.last().month == currentMonth,
+                lastIsPartial = !firstDays && window.last().month == currentMonth,
             )
+        }
+    }
+}
+
+/** 所选月份的支出与变化量；右侧在“每月 1–22 日”里只有平均，在“整月”里是收入和结余（或超出收入的部分）。 */
+@Composable
+private fun TrendFigures(
+    state: StatisticsUiState,
+    shown: MonthlyCategoryCalculator.Month,
+    previousExpense: Long?,
+    comparedTo: String,
+    firstDays: Boolean,
+    unfinished: Boolean,
+    average: MonthlyCategoryCalculator.PreviousAverage?,
+) {
+    val monthName = DateLabels.month(shown.month.monthValue, LocalConfiguration.current.locales[0])
+    Row(Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, top = 14.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            LegendLabel(
+                MaterialTheme.colorScheme.primary,
+                when {
+                    unfinished -> stringResource(R.string.stats_expense_so_far, monthName)
+                    !firstDays -> stringResource(R.string.home_month_expense, monthName)
+                    else -> minOf(state.today.dayOfMonth, shown.month.lengthOfMonth()).let {
+                        if (it == 1) stringResource(R.string.stats_first_day_expense, monthName)
+                        else stringResource(R.string.stats_days_expense, monthName, it)
+                    }
+                },
+                14,
+            )
+            BigAmount(
+                animatedMinor(shown.expense), state.baseCurrency, fontSize = 46.sp,
+                spoken = Money.formatWithCurrency(shown.expense, state.baseCurrency),
+            )
+            Box(Modifier.padding(top = 4.dp).heightIn(min = 20.dp)) {
+                DeltaText(shown.expense, previousExpense, DeltaMeaning.SPENDING, comparedTo)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            if (firstDays) {
+                if (average != null) {
+                    val ink = MaterialTheme.colorScheme.onSurface
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Canvas(Modifier.width(15.dp).height(8.dp)) {
+                            drawLine(
+                                ink, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.4.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.5.dp.toPx())),
+                            )
+                        }
+                        Text(
+                            pluralStringResource(R.plurals.stats_previous_average, average.months, average.months),
+                            Modifier.padding(start = 5.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    ShrinkingAmount(amountText(average.amount), ink, 15.sp)
+                }
+            } else {
+                SummaryFigure(stringResource(R.string.type_income), amountText(shown.income), alignment = Alignment.End, valueSize = 15.sp)
+                Spacer(Modifier.height(6.dp))
+                val over = MonthlyCategoryCalculator.barParts(shown.income, shown.expense).over
+                if (over > 0L) {
+                    LegendLabel(overIncomeColor(), stringResource(R.string.stats_over_income), 12)
+                    ShrinkingAmount(amountText(over), MaterialTheme.colorScheme.error, 15.sp)
+                } else {
+                    LegendLabel(surplusColor(), stringResource(R.string.label_balance), 12)
+                    ShrinkingAmount(amountText(shown.income - shown.expense), MaterialTheme.colorScheme.onSurface, 15.sp)
+                }
+            }
         }
     }
 }
@@ -253,47 +303,34 @@ private fun LegendLabel(color: Color, text: String, size: Int) {
     }
 }
 
-@Composable
-private fun ModeChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.clip(CircleShape).selectable(selected = selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            Modifier
-                .background(if (selected) fillColor() else Color.Transparent, CircleShape)
-                .padding(horizontal = 13.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** 每月一根柱：下段支出、上段结余，合起来是收入；支出超过收入时只有支出。虚线为所示月份的月均支出。 */
+/**
+ * 每月一根柱。[expenseOnly] 时只画支出，刻度也按支出取；否则下段支出、上段结余，合起来是收入，
+ * 支出超过收入的部分为红色。[average] 不为空时画虚线。[unfinishedMonth] 是还没过完的本月，画得更淡并加虚线边框。
+ */
 @Composable
 private fun MonthBars(
     months: List<MonthlyCategoryCalculator.Month>,
     selected: YearMonth,
-    average: Long,
+    average: Long?,
     rowState: androidx.compose.foundation.lazy.LazyListState,
     currency: String,
+    expenseOnly: Boolean,
+    unfinishedMonth: YearMonth?,
     onSelect: (YearMonth) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val measurer = rememberTextMeasurer()
     val axisStyle = LedgerNumerals.of(MaterialTheme.typography.labelSmall)
         .copy(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val ticks = remember(months) { AxisScale.fromZero(months.maxOf { maxOf(it.income, it.expense) }) }
-    val labels = remember(ticks, locale, axisStyle) { AxisScale.labels(ticks, locale).map { measurer.measure(it, axisStyle) } }
+    val ticks = remember(months, expenseOnly) {
+        if (expenseOnly) AxisScale.fromZero(months.maxOf { it.expense }, maxSteps = 2)
+        else AxisScale.fromZero(months.maxOf { maxOf(it.income, it.expense) })
+    }
+    val labels = remember(ticks, axisStyle) { AxisScale.labels(ticks).map { measurer.measure(it, axisStyle) } }
     val grid = MaterialTheme.colorScheme.outlineVariant
     val ink = MaterialTheme.colorScheme.onSurface
-    val averageY by animateFloatAsState(
-        if (ticks.last() > 0) (average.toDouble() / ticks.last()).toFloat() else 0f, tween(FIGURE_TRANSITION_MS), label = "average",
-    )
     val top = 8.dp
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = PageMargin).height(PlotHeight + 40.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, top = 14.dp).height(PlotHeight + 40.dp)) {
         val labelWidth = with(LocalDensity.current) { labels.maxOf { it.size.width }.toDp() } + 10.dp
         val plotWidth = maxWidth - labelWidth
         Canvas(Modifier.fillMaxWidth().height(PlotHeight + top * 2)) {
@@ -311,11 +348,10 @@ private fun MonthBars(
         ) {
             itemsIndexed(months, key = { _, m -> m.month.toString() }) { _, month ->
                 val isSelected = month.month == selected
-                val label = DateLabels.month(month.month.monthValue, locale)
-                val description = stringResource(
-                    R.string.stats_month_bar_cd, DateLabels.yearMonth(month.month, locale),
-                    Money.formatWithCurrency(month.income, currency), Money.formatWithCurrency(month.expense, currency),
-                )
+                val name = DateLabels.yearMonth(month.month, locale)
+                val expense = Money.formatWithCurrency(month.expense, currency)
+                val description = if (expenseOnly) stringResource(R.string.stats_month_expense_cd, name, expense)
+                else stringResource(R.string.stats_month_bar_cd, name, Money.formatWithCurrency(month.income, currency), expense)
                 Column(
                     Modifier
                         .width(plotWidth / VISIBLE_MONTHS)
@@ -325,9 +361,10 @@ private fun MonthBars(
                         .padding(top = top),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    MonthBar(month, ticks.last(), isSelected, PlotHeight)
+                    val parts = remember(month, expenseOnly) { MonthlyCategoryCalculator.barParts(if (expenseOnly) 0L else month.income, month.expense) }
+                    MonthBar(parts, ticks.last(), isSelected, isUnfinished = month.month == unfinishedMonth, PlotHeight)
                     Text(
-                        label,
+                        DateLabels.month(month.month.monthValue, locale),
                         Modifier.padding(top = 9.dp),
                         style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium).copy(fontSize = 13.sp),
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -338,9 +375,9 @@ private fun MonthBars(
                 }
             }
         }
-        if (average > 0L) {
+        if (average != null && ticks.last() > 0L) {
             Canvas(Modifier.width(plotWidth).height(PlotHeight + top)) {
-                val y = top.toPx() + PlotHeight.toPx() * (1f - averageY)
+                val y = top.toPx() + PlotHeight.toPx() * (1f - (average.toDouble() / ticks.last()).toFloat())
                 drawLine(
                     ink, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())),
@@ -351,31 +388,44 @@ private fun MonthBars(
 }
 
 @Composable
-private fun MonthBar(month: MonthlyCategoryCalculator.Month, max: Long, selected: Boolean, height: Dp) {
-    fun fraction(value: Long) = if (max <= 0L) 0f else (value.toDouble() / max).toFloat()
-    val expense by animateFloatAsState(fraction(month.expense), tween(FIGURE_TRANSITION_MS), label = "expense")
-    val income by animateFloatAsState(fraction(month.income), tween(FIGURE_TRANSITION_MS), label = "income")
+private fun MonthBar(parts: MonthlyCategoryCalculator.BarParts, max: Long, selected: Boolean, isUnfinished: Boolean, height: Dp) {
+    @Composable
+    fun fraction(value: Long, label: String): Float =
+        animateFloatAsState(if (max <= 0L) 0f else (value.toDouble() / max).toFloat(), tween(FIGURE_TRANSITION_MS), label = label).value
+    val within = fraction(parts.within, "within")
+    // 超出收入的红色或结余的绿色，都接在支出上面；同一个月只会有一种。
+    val upper = fraction(parts.over + parts.surplus, "upper")
     val strength by animateFloatAsState(if (selected) 1f else 0f, tween(200), label = "selected")
     val accent = MaterialTheme.colorScheme.primary
-    val surplus = surplusColor()
+    val upperColor = if (parts.over > 0L) overIncomeColor() else surplusColor()
     val background = MaterialTheme.colorScheme.background
+    val restingAccent = if (isUnfinished) 0.18f else 0.34f
+    val restingUpper = if (isUnfinished) 0.3f else 0.5f
     Canvas(Modifier.width(30.dp).height(height)) {
-        val expenseTop = size.height * (1f - expense)
-        val incomeTop = size.height * (1f - income)
+        val withinTop = size.height * (1f - within)
+        val top = size.height * (1f - within - upper)
         val gap = 2.dp.toPx()
-        fun bar(top: Float, bottom: Float, color: Color, rounded: Boolean) {
-            if (bottom - top <= 0f) return
+        fun shape(top: Float, bottom: Float, rounded: Boolean) = Path().apply {
             val radius = CornerRadius(if (rounded) minOf(8.dp.toPx(), bottom - top) else 0f)
-            drawPath(
-                Path().apply { addRoundRect(RoundRect(Rect(Offset(0f, top), Size(size.width, bottom - top)), topLeft = radius, topRight = radius)) },
-                color,
-            )
+            addRoundRect(RoundRect(Rect(Offset(0f, top), Size(size.width, bottom - top)), topLeft = radius, topRight = radius))
         }
-        val hasSurplus = incomeTop < expenseTop - gap
+        fun bar(top: Float, bottom: Float, color: Color, rounded: Boolean) {
+            if (bottom - top > 0f) drawPath(shape(top, bottom, rounded), color)
+        }
+        val hasUpper = top < withinTop - gap
         // 先盖住网格线，半透明的柱子里不会透出横线。
-        bar(minOf(incomeTop, expenseTop), size.height, background, rounded = true)
-        if (hasSurplus) bar(incomeTop, expenseTop - gap, surplus.copy(alpha = 0.5f + 0.5f * strength), rounded = true)
-        bar(expenseTop, size.height, accent.copy(alpha = 0.34f + 0.66f * strength), rounded = !hasSurplus)
+        bar(top, size.height, background, rounded = true)
+        if (hasUpper) bar(top, withinTop - gap, upperColor.copy(alpha = restingUpper + (1f - restingUpper) * strength), rounded = true)
+        bar(withinTop, size.height, accent.copy(alpha = restingAccent + (1f - restingAccent) * strength), rounded = !hasUpper)
+        if (isUnfinished && size.height - top > gap) {
+            // 底边不画：让它看起来还在往上长。
+            clipRect(-gap, 0f, size.width + gap, size.height - 0.5.dp.toPx()) {
+                drawPath(
+                    shape(top, size.height + gap, rounded = true), accent.copy(alpha = 0.55f),
+                    style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))),
+                )
+            }
+        }
     }
 }
 

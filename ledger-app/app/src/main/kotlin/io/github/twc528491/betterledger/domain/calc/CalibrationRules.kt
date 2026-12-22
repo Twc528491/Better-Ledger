@@ -18,22 +18,14 @@ object CalibrationRules {
     }
 
     /**
-     * 校准当天的账单在校准之前还是之后，仅凭日期分不出来。以下函数处理
-     * “这笔在校准之前已经发生”开关：[checkpoints] 为账单涉及的各账户在账单当天最近的校准时刻，
-     * 为空时开关不出现。转账两端都在当天校准过时，以较早的一个为准，使两端都算作校准之前。
+     * 保存账单时使用的时间：校准当天的账单在校准之前还是之后，仅凭日期分不出来。
+     * [checkpoints] 为账单涉及的各账户在账单当天最近的校准时刻。
+     *
+     * [isTimeKnown] 为真实时间（付款通知带来的、已保存且没改过日期与账户的账单）时原样保留，按时间如实判断先后；
+     * 时刻相等算校准之前。手动新记的账单没有时分，一律算在当天全部校准之后，会改变余额。
      */
-    fun isBeforeCheckpoint(billTime: Long, checkpoints: List<Long>): Boolean =
-        checkpoints.isNotEmpty() && billTime <= checkpoints.min()
-
-    /**
-     * 按开关得出账单时间。
-     * @param before null 表示用户没有动过开关，保持原时间；true 置于校准时刻之前；false 置于之后。
-     */
-    fun resolveBillTime(billTime: Long, checkpoints: List<Long>, before: Boolean?): Long = when {
-        checkpoints.isEmpty() || before == null -> billTime
-        before -> minOf(billTime, checkpoints.min() - 1)
-        else -> maxOf(billTime, checkpoints.max() + 1)
-    }
+    fun billTime(time: Long, checkpoints: List<Long>, isTimeKnown: Boolean): Long =
+        if (isTimeKnown || checkpoints.isEmpty()) time else maxOf(time, checkpoints.max() + 1)
 
     /**
      * 从账户页记利息或补记账单时，账单落在哪个账本：优先当前账本，币种不符时取第一个同币种的
@@ -43,27 +35,4 @@ object CalibrationRules {
         val usable = ledgers.filter { !it.isArchived && it.baseCurrency == currency }
         return usable.firstOrNull { it.id == currentLedgerId } ?: usable.firstOrNull()
     }
-}
-
-/**
- * “这笔在校准之前已经发生”开关：账单日期就是校准当天、且涉及已校准的账户时出现。
- * [checkpoints] 含义见 [CalibrationRules.isBeforeCheckpoint]，[choice] 为用户拨动后的取值。
- */
-data class SameDayCalibration(
-    val checkpoints: List<Long> = emptyList(),
-    val choice: Boolean? = null,
-) {
-    val isVisible: Boolean get() = checkpoints.isNotEmpty()
-
-    /**
-     * 开关当前是否打开。
-     * @param isTimeKnown 账单时间是真实的（已保存的账单、来自支付通知的付款），此时按时间如实显示；
-     * 记账页没有时分输入，新账单的时刻不可信，默认按校准之后处理。
-     */
-    fun isBefore(billTime: Long, isTimeKnown: Boolean): Boolean =
-        choice ?: (isTimeKnown && CalibrationRules.isBeforeCheckpoint(billTime, checkpoints))
-
-    /** 保存时使用的账单时间；时间可信且没有拨动过开关时原样保留。 */
-    fun resolve(billTime: Long, isTimeKnown: Boolean): Long =
-        CalibrationRules.resolveBillTime(billTime, checkpoints, choice ?: if (isTimeKnown) null else false)
 }

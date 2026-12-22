@@ -347,7 +347,7 @@ class BalanceCheckpointTest {
     }
 
     @Test
-    fun sameDaySwitchKeepsTheCalibratedBalance() = runTest {
+    fun billsOnTheCalibrationDay_followTheirRealTimeOrCountAsAfter() = runTest {
         val l = ledger()
         val a = account("甲", 1_000)
         val b = account("乙", 1_000)
@@ -362,11 +362,13 @@ class BalanceCheckpointTest {
         assertEquals(setOf(dayStart + 11 * HOUR, dayStart + 12 * HOUR), both.toSet())
         assertTrue(checkpoints.checkpointTimesOnDay(listOf(a.id), billTime + DAY).isEmpty())
 
-        val time = CalibrationRules.resolveBillTime(billTime, both, before = true)
-        transfer(l, a.id, b.id, 50, time)
+        // 付款通知带来的真实时间早于校准：余额不变。
+        val early = dayStart + 8 * HOUR
+        transfer(l, a.id, b.id, 50, CalibrationRules.billTime(early, both, isTimeKnown = true))
         assertEquals(800L, balanceOf(a.id))
         assertEquals(700L, balanceOf(b.id))
-        transfer(l, a.id, b.id, 50, CalibrationRules.resolveBillTime(billTime, both, before = null))
+        // 手动新记的账单没有时分：即使此刻的时间更早，也算在两端的校准之后。
+        transfer(l, a.id, b.id, 50, CalibrationRules.billTime(early, both, isTimeKnown = false))
         assertEquals(750L, balanceOf(a.id))
         assertEquals(750L, balanceOf(b.id))
     }

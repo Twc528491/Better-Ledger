@@ -72,7 +72,7 @@ internal fun NetWorthChart(
         .copy(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val index = (selected ?: points.lastIndex).coerceIn(points.indices)
     val ticks = remember(points) { AxisScale.covering(points.minOf { it.amount }, points.maxOf { it.amount }) }
-    val labels = remember(ticks, locale, axisStyle) { AxisScale.labels(ticks, locale).map { measurer.measure(it, axisStyle) } }
+    val labels = remember(ticks, axisStyle) { AxisScale.labels(ticks).map { measurer.measure(it, axisStyle) } }
     val months = remember(points, locale, axisStyle, index, accent) {
         points.mapIndexed { i, p ->
             val name = DateLabels.month(p.month.monthValue, locale)

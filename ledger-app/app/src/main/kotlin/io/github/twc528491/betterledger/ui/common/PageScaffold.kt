@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.common
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,7 +9,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +51,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
 
 /** 悬浮导航的高度，以及它与屏幕底部（或手势条、三键导航）的距离。 */
 val FloatingBarHeight = 60.dp
@@ -149,6 +155,50 @@ fun TextTab(text: String, selected: Boolean, onClick: () -> Unit) {
             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
+    }
+}
+
+/** 整行宽的分段开关。[visualHeight] 小于 48dp 时，点按区域仍是 48dp。 */
+@Composable
+fun SegmentedControl(
+    options: List<String>,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    visualHeight: Dp = 48.dp,
+    onSelect: (Int) -> Unit,
+) {
+    val selectedColor = if (LocalLedgerDarkTheme.current) MaterialTheme.colorScheme.surfaceBright else cardColor()
+    Box(modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(visualHeight).background(fillColor(), CircleShape))
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            options.forEachIndexed { index, text ->
+                val isSelected = index == selected
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .selectable(isSelected, interactionSource = null, indication = null, role = Role.RadioButton) { onSelect(index) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(visualHeight)
+                            .padding(4.dp)
+                            .background(if (isSelected) selectedColor else Color.Transparent, CircleShape)
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ShrinkingAmount(
+                            text,
+                            if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            14.sp,
+                            weight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

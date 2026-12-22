@@ -10,7 +10,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +44,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -146,13 +149,19 @@ internal fun BreakdownTab(state: StatisticsUiState) {
         hapticLight()
         selectedKey = if (selectedKey == key) null else key
     }
+    /** 点到空白处：恢复显示全部。 */
+    fun clear() {
+        if (selectedKey == null) return
+        hapticLight()
+        selectedKey = null
+    }
     if (LocalUiStyle.current == UiStyle.PLANE) {
-        BreakdownPlane(state, slices, selected, ::toggle)
+        BreakdownPlane(state, slices, selected, ::toggle, ::clear)
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = floatingBarClearance())) {
+    LazyColumn(Modifier.fillMaxSize().onBlankTap(::clear), contentPadding = PaddingValues(bottom = floatingBarClearance())) {
         item(key = "ring") {
-            Ring(state, slices, selected, ::toggle, Modifier.padding(top = 4.dp, bottom = 10.dp))
+            Ring(state, slices, selected, ::toggle, ::clear, Modifier.padding(top = 4.dp, bottom = 10.dp))
         }
         item(key = "caption") {
             ListCaption(stringResource(R.string.stats_category_details), Modifier.padding(horizontal = PageMargin))
@@ -181,6 +190,7 @@ private fun Ring(
     slices: List<BreakdownSlice>,
     selected: BreakdownSlice?,
     onSelect: (String) -> Unit,
+    onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -198,6 +208,7 @@ private fun Ring(
         names.zip(percents) { name, percent -> "$name $percent%" }.joinToString(stringResource(R.string.chart_list_separator)),
     )
     val latestSelect by rememberUpdatedState(onSelect)
+    val latestClear by rememberUpdatedState(onClear)
     BoxWithConstraints(modifier.fillMaxWidth().height(258.dp), contentAlignment = Alignment.Center) {
         val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val layout = remember(slices, size) { RingLayout(slices.map { it.amount }, size, density.density) }
@@ -226,7 +237,7 @@ private fun Ring(
                 .fillMaxSize()
                 .semantics { contentDescription = description }
                 .pointerInput(layout, slices, positions) {
-                    detectTapGestures { tap ->
+                    detectStillTaps { tap ->
                         val onLabel = positions.indexOfFirst { at ->
                             at != null && run {
                                 val label = labels[positions.indexOf(at)]
@@ -234,7 +245,7 @@ private fun Ring(
                             }
                         }
                         val index = onLabel.takeIf { it >= 0 } ?: layout.indexAt(tap)
-                        index?.let { latestSelect(slices[it].key) }
+                        if (index != null) latestSelect(slices[index].key) else latestClear()
                     }
                 },
         ) {
@@ -366,6 +377,23 @@ private fun SliceRow(slice: BreakdownSlice, expanded: Boolean, onClick: () -> Un
             Column(Modifier.padding(bottom = 10.dp)) { items.forEach { SubItemRow(it, directName) } }
         }
     }
+}
+
+/** 点按没有被里面的按钮、列表行接走时调用 [onTap]；滑动不算点按。 */
+@Composable
+internal fun Modifier.onBlankTap(onTap: () -> Unit): Modifier {
+    val latest by rememberUpdatedState(onTap)
+    return pointerInput(Unit) { detectStillTaps { latest() } }
+}
+
+/** 点按：手指移动超过系统的滑动界限就不算，哪怕没有别的手势接走。 */
+private suspend fun PointerInputScope.detectStillTaps(onTap: (Offset) -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown()
+    down.consume()
+    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+    if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+    up.consume()
+    onTap(up.position)
 }
 
 /** 选中一段后列出的子项。 */

@@ -7,7 +7,7 @@ import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.repository.PendingPaymentValidation
 import io.github.twc528491.betterledger.data.repository.TransactionDraft
 import io.github.twc528491.betterledger.domain.calc.AccountRules
-import io.github.twc528491.betterledger.domain.calc.SameDayCalibration
+import io.github.twc528491.betterledger.domain.calc.CalibrationRules
 import io.github.twc528491.betterledger.domain.calc.TransactionRules
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.Category
@@ -20,8 +20,8 @@ import io.github.twc528491.betterledger.domain.model.Tag
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
-import io.github.twc528491.betterledger.ui.transaction.AmountEntry
 import io.github.twc528491.betterledger.sensing.toEvent
+import io.github.twc528491.betterledger.ui.transaction.AmountEntry
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.UiText
@@ -100,7 +100,6 @@ data class QuickAddUiState(
     /** 等待上述确认的账单时间，以及确认后这些账户的当前余额是否不变（之后校准过）。 */
     val pendingBillTime: Long = 0L,
     val startMoveKeepsBalance: Boolean = false,
-    val sameDayCalibration: SameDayCalibration = SameDayCalibration(),
     val isSaving: Boolean = false,
     val finished: Boolean = false,
     val error: UiText? = null,
@@ -110,8 +109,6 @@ data class QuickAddUiState(
 
     /** 没改过日期时，账单时间就是真实的付款时刻，可以直接判断在校准之前还是之后。 */
     val isTimeKnown: Boolean get() = payment?.occurredAt == time
-
-    val isBeforeCalibration: Boolean get() = sameDayCalibration.isBefore(time, isTimeKnown)
 }
 
 /**
@@ -133,7 +130,6 @@ interface QuickAddActions {
     fun addTag(name: String, onDone: (Result<Unit>) -> Unit)
     fun setNote(note: String)
     fun setTime(ms: Long)
-    fun setBeforeCalibration(before: Boolean)
     fun confirmMoveAccountStart()
     fun dismissMoveAccountStart()
     fun dismissPayment()
@@ -217,7 +213,6 @@ class QuickAddViewModel(
                 (loaded.expenseCategories + loaded.incomeCategories).firstOrNull { it.id == chosenCategoryId }?.let {
                     if (it.parentId == null) selectPrimaryCategory(it.id) else selectSecondaryCategory(it.id)
                 }
-                refreshSameDayCalibration()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -257,7 +252,6 @@ class QuickAddViewModel(
                 )
                 if (generation != loadGeneration) return@launch
                 _uiState.value = loaded
-                refreshSameDayCalibration()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -423,29 +417,6 @@ class QuickAddViewModel(
             merchantOptions = emptyList(),
             error = null,
         )
-        refreshSameDayCalibration()
-    }
-
-    /** 账户、日期或类型变化后重新查当天的校准；用户之前拨动的开关不再适用。 */
-    private fun refreshSameDayCalibration() {
-        val s = _uiState.value
-        val ids = s.involvedAccountIds
-        _uiState.value = s.copy(sameDayCalibration = s.sameDayCalibration.copy(choice = null))
-        viewModelScope.launch {
-            val times = runCatching { container.balanceCheckpointRepository.checkpointTimesOnDay(ids, s.time) }
-                .getOrDefault(emptyList())
-            val current = _uiState.value
-            if (current.time == s.time && current.involvedAccountIds == ids) {
-                _uiState.value = current.copy(
-                    sameDayCalibration = current.sameDayCalibration.copy(checkpoints = times),
-                )
-            }
-        }
-    }
-
-    override fun setBeforeCalibration(before: Boolean) {
-        val s = _uiState.value
-        _uiState.value = s.copy(sameDayCalibration = s.sameDayCalibration.copy(choice = before), error = null)
     }
 
     override fun setAmountText(raw: String) {
@@ -460,12 +431,10 @@ class QuickAddViewModel(
         val s = _uiState.value
         val nextTarget = if (s.targetAccountId == id) null else s.targetAccountId
         _uiState.value = s.copy(accountId = id, targetAccountId = nextTarget, error = null)
-        refreshSameDayCalibration()
     }
 
     override fun setTargetAccountId(id: String?) {
         _uiState.value = _uiState.value.copy(targetAccountId = id, error = null)
-        refreshSameDayCalibration()
     }
 
     override fun selectPrimaryCategory(rootId: String) {
@@ -589,7 +558,6 @@ class QuickAddViewModel(
 
     override fun setTime(ms: Long) {
         _uiState.value = _uiState.value.copy(time = ms, error = null)
-        refreshSameDayCalibration()
     }
 
     override fun confirmMoveAccountStart() {
@@ -670,20 +638,15 @@ class QuickAddViewModel(
                     }
                 }
 
-                // 以保存时的校准记录为准：界面上的可能还没查完。
-                val sameDay = s.sameDayCalibration.copy(
-                    checkpoints = container.balanceCheckpointRepository.checkpointTimesOnDay(s.involvedAccountIds, s.time),
-                )
-                val billTime = sameDay.resolve(s.time, s.isTimeKnown)
+                val checkpoints = container.balanceCheckpointRepository.checkpointTimesOnDay(s.involvedAccountIds, s.time)
+                val billTime = CalibrationRules.billTime(s.time, checkpoints, s.isTimeKnown)
 
                 // 若早于账户起始日期且尚未获得用户确认，先弹确认框，不提前建商家。
                 val startingLater = s.accounts.filter {
                     it.id in s.involvedAccountIds && it.initialBalanceTime > billTime
                 }
                 if (!moveAccountStart) {
-                    // 用户说这笔在校准之前：即使只是同一天内提前初始时间，也先说明再保存。
-                    val toConfirm = if (sameDay.isVisible && sameDay.choice == true) startingLater
-                        else AddTransactionViewModel.startingOnLaterDay(startingLater, billTime)
+                    val toConfirm = AddTransactionViewModel.startingOnLaterDay(startingLater, billTime)
                     if (toConfirm.isNotEmpty()) {
                         askToMoveAccountStart(toConfirm, billTime)
                         return@launch

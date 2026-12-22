@@ -3,7 +3,6 @@ package io.github.twc528491.betterledger.ui.common.charts
 import io.github.twc528491.betterledger.ui.common.MINUS
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.util.Locale
 
 /** 图表 y 轴的刻度与刻度文字（纯计算，金额为最小货币单位）。 */
 object AxisScale {
@@ -42,20 +41,16 @@ object AxisScale {
         .flatMap { magnitude -> FACTORS.dropLast(1).asSequence().map { it * magnitude / 10 } }
 
     /**
-     * 一组刻度共用一个单位：中文 千 / 万 / 亿，英文 K / M / B；小数位取能准确写出每一档的最少位数。
+     * 一组刻度共用一个单位，中英文界面都用 K / M / B；小数位取能准确写出每一档的最少位数。
      * 不足一万、又不都是整千时写原数，如 0 / 500 / 1000。
      */
-    fun labels(ticks: List<Long>, locale: Locale): List<String> {
-        val chinese = locale.language == Locale.CHINESE.language
+    fun labels(ticks: List<Long>): List<String> {
         val largest = ticks.maxOfOrNull { kotlin.math.abs(it) } ?: 0L
         val wholeThousands = ticks.all { it % 100_000L == 0L }
         val (divisor, unit) = when {
-            chinese && largest >= 10_000_000_000L -> 10_000_000_000L to "亿"
-            chinese && largest >= 1_000_000L -> 1_000_000L to "万"
-            chinese && largest >= 100_000L && wholeThousands -> 100_000L to "千"
-            !chinese && largest >= 100_000_000_000L -> 100_000_000_000L to "B"
-            !chinese && largest >= 100_000_000L -> 100_000_000L to "M"
-            !chinese && (largest >= 1_000_000L || largest >= 100_000L && wholeThousands) -> 100_000L to "K"
+            largest >= 100_000_000_000L -> 100_000_000_000L to "B"
+            largest >= 100_000_000L -> 100_000_000L to "M"
+            largest >= 1_000_000L || largest >= 100_000L && wholeThousands -> 100_000L to "K"
             else -> 100L to ""
         }
         val values = ticks.map { BigDecimal(it).divide(BigDecimal(divisor)) }

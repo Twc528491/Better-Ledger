@@ -78,9 +78,6 @@
     <string name="add_move_start_confirm">提前并保存</string>
     <string name="add_move_start_account_same_day">“%1$s”从 %2$s %3$s 开始记账，这笔账早于这个时间。</string>
     <string name="add_move_start_effect_calibrated">保存时会把起始日期提前到 %1$s，初始余额不变。账户在这之后校准过，当前余额不受影响。</string>
-    <string name="add_before_calibration">这笔在校准之前已经发生</string>
-    <string name="add_before_calibration_on">当前余额不变</string>
-    <string name="add_before_calibration_off">当天校准过余额；关闭时，这笔会改变当前余额</string>
 
     <plurals name="tx_recycle_restored">
         <item quantity="other">已恢复 %1$d 笔</item>
@@ -322,20 +319,30 @@
     <string name="stats_previous_month">上月</string>
     <string name="stats_days_expense">%1$s 1–%2$d 日支出</string>
     <string name="stats_first_day_expense">%1$s 1 日支出</string>
-    <string name="stats_same_period">同期</string>
     <string name="stats_whole_month">整月</string>
-    <string name="stats_average_line">虚线为月均 %1$s</string>
+    <string name="stats_first_days">每月 1–%1$d 日</string>
+    <string name="stats_first_day">每月 1 日</string>
+    <string name="stats_expense_so_far">%1$s支出，截至今天</string>
+    <string name="stats_over_income">超出收入</string>
+    <plurals name="stats_previous_average">
+        <item quantity="other">前 %1$d 个月平均</item>
+    </plurals>
     <string name="stats_month_bar_cd">%1$s，收入 %2$s，支出 %3$s</string>
+    <string name="stats_month_expense_cd">%1$s，支出 %2$s</string>
     <string name="stats_category_trend">分类走势</string>
-    <string name="stats_category_trend_same_period">分类走势，较上月同期</string>
-    <string name="stats_category_trend_previous">分类走势，较上月</string>
+    <string name="stats_category_trend_days">分类走势，较上月 1–%1$d 日</string>
+    <string name="stats_category_trend_first_day">分类走势，较上月 1 日</string>
+    <string name="stats_category_trend_whole">分类走势，较上个月整月</string>
     <string name="stats_share_of_month">占当月 %1$s%%</string>
     <string name="stats_month_to_day">当月累计</string>
     <string name="stats_daily_average">日均</string>
     <plurals name="stats_day_count">
         <item quantity="other">当天 %1$d 笔</item>
     </plurals>
-    <string name="stats_heat_legend_cd">颜色越深支出越多，最深为 %1$s 以上</string>
+    <string name="stats_heat_legend_cd">橙色是支出，颜色越深支出越多，最深为 %1$s 以上；绿色是收入</string>
+    <string name="stats_heat_expense">支出 0</string>
+    <string name="stats_day_cd">%1$s 支出 %2$s</string>
+    <string name="stats_day_with_income_cd">%1$s 支出 %2$s，收入 %3$s</string>
 
     <string name="chart_expense">支出</string>
     <string name="chart_list_separator">，</string>

@@ -57,11 +57,42 @@ class MonthlyCategoryCalculatorTest {
         (compute(22) + compute(null)).forEach { assertEquals(it.expense, it.expenseByRoot.values.sum()) }
     }
 
+    private fun months(vararg expenses: Long?) = expenses.mapIndexed { i, e ->
+        MonthlyCategoryCalculator.Month(YearMonth.of(2026, 1).plusMonths(i.toLong()), if (e == null) 0L else 1L, e ?: 0L, emptyMap())
+    }
+
+    private fun average(vararg expenses: Long?) = months(*expenses).let { MonthlyCategoryCalculator.previousAverage(it, it) }
+
     @Test
-    fun `月均不计没有记录的月份`() {
-        val months = MonthlyCategoryCalculator.compute(transactions, parentOf, YearMonth.of(2026, 12), 6, null, zone)
-        assertTrue(months.first().isEmpty)
-        assertEquals((150L + 600 + 945 + 1) / 3, MonthlyCategoryCalculator.averageExpense(months))
-        assertEquals(0L, MonthlyCategoryCalculator.averageExpense(emptyList()))
+    fun `平均取本月之前最近五个有记录的月份`() {
+        assertEquals(MonthlyCategoryCalculator.PreviousAverage(400, 5), average(9_999, 200, 300, 400, 500, 600, 77_777))
+        // 中间的空月份跳过，往前补足五个
+        assertEquals(MonthlyCategoryCalculator.PreviousAverage(300, 5), average(100, 200, null, 300, null, 400, 500, 77_777))
+        // 不足五个月时写实际月数，四舍五入到分
+        assertEquals(MonthlyCategoryCalculator.PreviousAverage(151, 2), average(null, 100, 201, 77_777))
+    }
+
+    @Test
+    fun `有记录的不足两个月时没有平均`() {
+        assertEquals(null, average(null, null, 300, 77_777))
+        assertEquals(null, average(77_777))
+        assertEquals(null, average())
+    }
+
+    @Test
+    fun `月底才记账的月份也算有记录`() {
+        val whole = months(100, 300, 500)
+        val firstDays = whole.map { it.copy(income = 0L, expense = if (it.expense == 300L) 0L else it.expense) }
+        assertEquals(MonthlyCategoryCalculator.PreviousAverage(50, 2), MonthlyCategoryCalculator.previousAverage(firstDays, whole))
+    }
+
+    @Test
+    fun `超出收入的拆分`() {
+        fun parts(income: Long, expense: Long) = MonthlyCategoryCalculator.barParts(income, expense)
+        assertEquals(MonthlyCategoryCalculator.BarParts(500, 0, 0), parts(0, 500))
+        assertEquals(MonthlyCategoryCalculator.BarParts(500, 0, 0), parts(500, 500))
+        assertEquals(MonthlyCategoryCalculator.BarParts(300, 89, 0), parts(300, 389))
+        assertEquals(MonthlyCategoryCalculator.BarParts(300, 0, 200), parts(500, 300))
+        assertEquals(MonthlyCategoryCalculator.BarParts(0, 0, 0), parts(0, 0))
     }
 }

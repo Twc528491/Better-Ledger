@@ -55,9 +55,26 @@ object MonthlyCategoryCalculator {
         return months.mapIndexed { i, month -> Month(month, income[i], expense[i], byRoot[i]) }
     }
 
-    /** 月均支出：只算有收支记录的月份，避免开始记账前的空月份拉低均值；四舍五入到分。 */
-    fun averageExpense(months: List<Month>): Long {
-        val active = months.filter { !it.isEmpty }
-        return if (active.isEmpty()) 0L else (active.sumOf { it.expense } + active.size / 2) / active.size
+    /** 本月之前若干个有记录的月份的平均支出。 */
+    data class PreviousAverage(val amount: Long, val months: Int)
+
+    /**
+     * [months] 除最后一个（本月）外、最近 [count] 个有记录的月份的平均支出，四舍五入到分。
+     * [whole] 为同样这些月份的整月数据，用来判断有没有记录：只算到几号时，月底才记账的月份也算有记录。
+     * 有记录的不足两个月时没有平均可言，返回 null。
+     */
+    fun previousAverage(months: List<Month>, whole: List<Month>, count: Int = 5): PreviousAverage? {
+        val recorded = months.zip(whole).dropLast(1).filter { (_, full) -> !full.isEmpty }.takeLast(count).map { it.first.expense }
+        if (recorded.size < 2) return null
+        return PreviousAverage((recorded.sum() + recorded.size / 2) / recorded.size, recorded.size)
+    }
+
+    /** 整月柱子的三段：收入以内的支出、超出收入的部分、结余。没有收入时全部按支出画，不算超出。 */
+    data class BarParts(val within: Long, val over: Long, val surplus: Long)
+
+    fun barParts(income: Long, expense: Long): BarParts = when {
+        income <= 0L -> BarParts(expense, 0L, 0L)
+        expense > income -> BarParts(income, expense - income, 0L)
+        else -> BarParts(expense, 0L, income - expense)
     }
 }

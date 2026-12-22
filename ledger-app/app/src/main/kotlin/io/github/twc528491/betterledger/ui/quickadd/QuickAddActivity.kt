@@ -1,7 +1,5 @@
 package io.github.twc528491.betterledger.ui.quickadd
 
-import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -9,22 +7,16 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.AssistChip
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.testTag
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +34,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -53,17 +44,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +82,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -100,37 +95,35 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.twc528491.betterledger.LedgerApplication
 import io.github.twc528491.betterledger.R
-import io.github.twc528491.betterledger.data.settings.ColorPalette
-import io.github.twc528491.betterledger.data.settings.ThemeMode
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.sensing.PaymentChannelLabels
 import io.github.twc528491.betterledger.ui.common.AccountBadge
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
+import io.github.twc528491.betterledger.ui.common.LedgerButton
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
 import io.github.twc528491.betterledger.ui.common.amountColor
 import io.github.twc528491.betterledger.ui.common.cardColor
+import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
 import io.github.twc528491.betterledger.ui.common.transferContainerColor
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
-import io.github.twc528491.betterledger.domain.prediction.PredictionReason
-import io.github.twc528491.betterledger.ui.transaction.BeforeCalibrationSwitch
-import io.github.twc528491.betterledger.ui.transaction.accountStartsLaterText
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
-import androidx.annotation.StringRes
 import io.github.twc528491.betterledger.ui.transaction.DateWheelSheet
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerOption
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerSheet
 import io.github.twc528491.betterledger.ui.transaction.MerchantChoices
+import io.github.twc528491.betterledger.ui.transaction.accountStartsLaterText
 import io.github.twc528491.betterledger.util.AppLanguage
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.asString
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -939,9 +932,6 @@ private fun QuickAddSheetBody(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = onOpenDatePicker,
                     )
-                    if (state.sameDayCalibration.isVisible) {
-                        BeforeCalibrationSwitch(state.isBeforeCalibration, actions::setBeforeCalibration)
-                    }
 
                     // 商家输入/选择区（严格遵守安全锁盲记规则）
                     if (state.type != TransactionType.TRANSFER) {

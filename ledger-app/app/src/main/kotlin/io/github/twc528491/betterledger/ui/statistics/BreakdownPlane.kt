@@ -76,9 +76,10 @@ internal fun BreakdownPlane(
     slices: List<BreakdownSlice>,
     selected: BreakdownSlice?,
     onSelect: (String) -> Unit,
+    onClear: () -> Unit,
 ) {
     val percents = remember(slices) { RingLayout.percentages(slices.map { it.amount }) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = floatingBarClearance())) {
+    LazyColumn(Modifier.fillMaxSize().onBlankTap(onClear), contentPadding = PaddingValues(bottom = floatingBarClearance())) {
         item(key = "figures") { PlaneFigures(state, slices, selected, percents) }
         item(key = "treemap") { Treemap(slices, selected, percents, onSelect) }
         item(key = "gap") { Box(Modifier.height(8.dp)) }

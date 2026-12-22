@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -63,9 +61,9 @@ import io.github.twc528491.betterledger.ui.common.BigAmount
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.PageAction
 import io.github.twc528491.betterledger.ui.common.PageTopBar
+import io.github.twc528491.betterledger.ui.common.SegmentedControl
 import io.github.twc528491.betterledger.ui.common.cardColor
 import io.github.twc528491.betterledger.ui.common.charts.ChartGeometry
-import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.theme.LedgerPalettes
@@ -164,42 +162,13 @@ internal fun AppearanceContent(
             }
 
             SectionTitle(stringResource(R.string.set_dark_mode))
-            Row(
-                Modifier.fillMaxWidth().height(48.dp).background(fillColor(), CircleShape).selectableGroup(),
-            ) {
-                ThemeMode.entries.forEach { mode ->
-                    val selected = mode == themeMode
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .selectable(selected, role = Role.RadioButton) {
-                                hapticLight()
-                                onThemeMode(mode)
-                            }
-                            .padding(4.dp)
-                            .background(if (selected) segmentColor() else Color.Transparent, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            themeLabel(mode),
-                            Modifier.padding(horizontal = 6.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+            SegmentedControl(ThemeMode.entries.map { themeLabel(it) }, ThemeMode.entries.indexOf(themeMode)) {
+                hapticLight()
+                onThemeMode(ThemeMode.entries[it])
             }
         }
     }
 }
-
-@Composable
-private fun segmentColor(): Color =
-    if (LocalLedgerDarkTheme.current) MaterialTheme.colorScheme.surfaceBright else cardColor()
 
 @Composable
 private fun SectionTitle(text: String) = Text(

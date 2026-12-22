@@ -37,7 +37,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -490,10 +488,6 @@ fun AddTransactionScreen(
                 EntryField(stringResource(R.string.add_field_note), state.note.ifEmpty { null }, optional, Modifier.weight(1f)) { showNoteEditor = true }
                 EntryField(stringResource(R.string.add_field_tags), selectedTagText.ifEmpty { null }, optional, Modifier.weight(1f)) { showTagPicker = true }
             }
-            if (state.sameDayCalibration.isVisible) {
-                BeforeCalibrationSwitch(state.isBeforeCalibration, vm::setBeforeCalibration,
-                    Modifier.padding(start = PageMargin, end = PageMargin, top = 10.dp))
-            }
             state.merchantNotice?.let {
                 Text(it.asString(), Modifier.padding(start = PageMargin, end = PageMargin, top = 8.dp),
                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
@@ -678,31 +672,6 @@ internal fun accountStartsLaterText(account: Account, transactionTime: Long): St
         )
     } else {
         stringResource(R.string.add_move_start_account, account.name, start, DateLabels.shortDate(billDate, today, locale))
-    }
-}
-
-/** 账单日期就是校准当天时出现：记账页没有时分输入，由用户说明这笔在校准之前还是之后。 */
-@Composable
-internal fun BeforeCalibrationSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(fillColor())
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(stringResource(R.string.add_before_calibration), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(if (checked) R.string.add_before_calibration_on else R.string.add_before_calibration_off),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

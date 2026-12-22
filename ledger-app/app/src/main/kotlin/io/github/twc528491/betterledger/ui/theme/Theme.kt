@@ -59,6 +59,9 @@ object LedgerNumerals {
 /** 分类 ID → 颜色序号（`CategoryColorSlots`）；不在表中的分类用按 ID 得出的首选颜色。 */
 val LocalCategorySlots = staticCompositionLocalOf<Map<String, Int>> { emptyMap() }
 
+/** 当前主题色；少数固定颜色要避开它（如超出收入的红色）。 */
+val LocalColorPalette = staticCompositionLocalOf { ColorPalette.DEFAULT }
+
 /** 供语义颜色组件读取应用内实际主题，避免“手动深色”与系统主题不一致。 */
 val LocalLedgerDarkTheme = staticCompositionLocalOf { false }
 
@@ -82,6 +85,7 @@ fun LedgerTheme(
         LocalLedgerDarkTheme provides darkTheme,
         LocalCategorySlots provides categorySlots,
         LocalUiStyle provides style,
+        LocalColorPalette provides palette,
         LocalPlaneTones provides planeTones,
     ) {
         MaterialTheme(

@@ -78,9 +78,6 @@
     <string name="add_move_start_confirm">Move and save</string>
     <string name="add_move_start_account_same_day">“%1$s” starts at %3$s on %2$s, after this transaction.</string>
     <string name="add_move_start_effect_calibrated">Saving moves the start date back to %1$s and keeps the opening balance. The account was calibrated later, so its current balance doesn’t change.</string>
-    <string name="add_before_calibration">This happened before the calibration</string>
-    <string name="add_before_calibration_on">The current balance stays the same</string>
-    <string name="add_before_calibration_off">The balance was calibrated that day. When off, this changes the current balance</string>
 
     <plurals name="tx_recycle_restored">
         <item quantity="one">Restored %1$d transaction</item>
@@ -341,13 +338,21 @@
     <string name="stats_previous_month">last month</string>
     <string name="stats_days_expense">%1$s 1–%2$d spending</string>
     <string name="stats_first_day_expense">%1$s 1 spending</string>
-    <string name="stats_same_period">Same days</string>
     <string name="stats_whole_month">Full month</string>
-    <string name="stats_average_line">Dashed: avg %1$s</string>
+    <string name="stats_first_days">Days 1–%1$d</string>
+    <string name="stats_first_day">Day 1</string>
+    <string name="stats_expense_so_far">%1$s spending so far</string>
+    <string name="stats_over_income">Over income</string>
+    <plurals name="stats_previous_average">
+        <item quantity="one">Prior %1$d-mo avg</item>
+        <item quantity="other">Prior %1$d-mo avg</item>
+    </plurals>
     <string name="stats_month_bar_cd">%1$s: income %2$s, spending %3$s</string>
+    <string name="stats_month_expense_cd">%1$s: spending %2$s</string>
     <string name="stats_category_trend">Category trends</string>
-    <string name="stats_category_trend_same_period">Category trends vs same days last month</string>
-    <string name="stats_category_trend_previous">Category trends vs last month</string>
+    <string name="stats_category_trend_days">Category trends vs days 1–%1$d last month</string>
+    <string name="stats_category_trend_first_day">Category trends vs day 1 last month</string>
+    <string name="stats_category_trend_whole">Category trends vs the full previous month</string>
     <string name="stats_share_of_month">%1$s%% of month</string>
     <string name="stats_month_to_day">Month to date</string>
     <string name="stats_daily_average">Daily average</string>
@@ -355,7 +360,10 @@
         <item quantity="one">%1$d that day</item>
         <item quantity="other">%1$d that day</item>
     </plurals>
-    <string name="stats_heat_legend_cd">Darker means more spending; darkest is %1$s or more</string>
+    <string name="stats_heat_legend_cd">Orange is spending, darker means more, darkest is %1$s or more; green is income</string>
+    <string name="stats_heat_expense">Spent 0</string>
+    <string name="stats_day_cd">%1$s: spending %2$s</string>
+    <string name="stats_day_with_income_cd">%1$s: spending %2$s, income %3$s</string>
 
     <string name="chart_expense">Expense</string>
     <string name="chart_list_separator">", "</string>

@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.twc528491.betterledger.data.repository.AccountRepository
 import io.github.twc528491.betterledger.data.repository.BalanceCheckpointRepository
-import io.github.twc528491.betterledger.domain.calc.SameDayCalibration
+import io.github.twc528491.betterledger.domain.calc.CalibrationRules
 import io.github.twc528491.betterledger.navigation.AddPrefill
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
@@ -63,7 +63,6 @@ data class AddTransactionUiState(
     /** 等待上述确认的账单时间，以及确认后这些账户的当前余额是否不变（之后校准过）。 */
     val pendingBillTime: Long = 0L,
     val startMoveKeepsBalance: Boolean = false,
-    val sameDayCalibration: SameDayCalibration = SameDayCalibration(),
 ) {
     /** 账单涉及的账户：转账为两端。 */
     val involvedAccountIds: List<String>
@@ -73,8 +72,6 @@ data class AddTransactionUiState(
     val isTimeKnown: Boolean
         get() = editing != null && editing.transactionTime == time && editing.accountId == accountId &&
             editing.targetAccountId == targetAccountId
-
-    val isBeforeCalibration: Boolean get() = sameDayCalibration.isBefore(time, isTimeKnown)
 }
 
 class AddTransactionViewModel(
@@ -181,8 +178,7 @@ class AddTransactionViewModel(
             }
             loadedTxId = txId
             hasLoaded = true
-            refreshSameDayCalibration()
-          } catch (e: CancellationException) {
+              } catch (e: CancellationException) {
             throw e
           } catch (e: Exception) {
             if (generation == loadGeneration) {
@@ -214,29 +210,6 @@ class AddTransactionViewModel(
             isResolvingMerchant = false,
             error = null,
         )
-        refreshSameDayCalibration()
-    }
-
-    /** 账户、日期或类型变化后重新查当天的校准；用户之前拨动的开关不再适用。 */
-    private fun refreshSameDayCalibration() {
-        val s = _uiState.value
-        val ids = s.involvedAccountIds
-        _uiState.value = s.copy(sameDayCalibration = s.sameDayCalibration.copy(choice = null))
-        viewModelScope.launch {
-            val times = runCatching { balanceCheckpointRepository.checkpointTimesOnDay(ids, s.time) }
-                .getOrDefault(emptyList())
-            val current = _uiState.value
-            if (current.time == s.time && current.involvedAccountIds == ids) {
-                _uiState.value = current.copy(
-                    sameDayCalibration = current.sameDayCalibration.copy(checkpoints = times),
-                )
-            }
-        }
-    }
-
-    fun setBeforeCalibration(before: Boolean) {
-        val s = _uiState.value
-        _uiState.value = s.copy(sameDayCalibration = s.sameDayCalibration.copy(choice = before), error = null)
     }
 
     fun setAmountText(text: String) {
@@ -248,7 +221,6 @@ class AddTransactionViewModel(
         val s = _uiState.value
         val target = if (s.type == TransactionType.TRANSFER && id != null && id == s.targetAccountId) s.accountId else s.targetAccountId
         _uiState.value = s.copy(accountId = id, targetAccountId = target, error = null)
-        refreshSameDayCalibration()
     }
 
     /** 对调转出与转入；还没选转入时不动。 */
@@ -256,12 +228,10 @@ class AddTransactionViewModel(
         val s = _uiState.value
         val target = s.targetAccountId ?: return
         _uiState.value = s.copy(accountId = target, targetAccountId = s.accountId, error = null)
-        refreshSameDayCalibration()
     }
 
     fun setTargetAccountId(id: String?) {
         _uiState.value = _uiState.value.copy(targetAccountId = id, error = null)
-        refreshSameDayCalibration()
     }
 
     fun setCategoryId(id: String?) {
@@ -417,7 +387,6 @@ class AddTransactionViewModel(
 
     fun setTime(ms: Long) {
         _uiState.value = _uiState.value.copy(time = ms, error = null)
-        refreshSameDayCalibration()
     }
 
     /** 用户确认把账户初始时间提前到账单日期，并继续保存。 */
@@ -464,13 +433,12 @@ class AddTransactionViewModel(
         )
         _uiState.value = s.copy(isSaving = true, error = null)
         viewModelScope.launch {
-            // 以保存时的校准记录为准：界面上的可能还没查完。
-            val sameDay = runCatching {
-                s.sameDayCalibration.copy(
-                    checkpoints = balanceCheckpointRepository.checkpointTimesOnDay(s.involvedAccountIds, s.time),
-                )
-            }.getOrDefault(s.sameDayCalibration)
-            val draft = enteredDraft.copy(transactionTime = sameDay.resolve(s.time, s.isTimeKnown))
+            val checkpoints = runCatching { balanceCheckpointRepository.checkpointTimesOnDay(s.involvedAccountIds, s.time) }
+                .getOrElse { e ->
+                    _uiState.value = _uiState.value.copy(isSaving = false, error = e.toUiText(R.string.add_error_save_failed))
+                    return@launch
+                }
+            val draft = enteredDraft.copy(transactionTime = CalibrationRules.billTime(s.time, checkpoints, s.isTimeKnown))
             val result = if (s.editing != null) {
                 transactionRepository.update(s.editing.id, draft, moveAccountStart)
             } else {
@@ -489,9 +457,7 @@ class AddTransactionViewModel(
                 } else {
                     emptyList()
                 }
-                // 用户说这笔在校准之前：即使只是同一天内提前初始时间，也先说明再保存。
-                val toConfirm = if (sameDay.isVisible && sameDay.choice == true) startingLater
-                    else startingOnLaterDay(startingLater, draft.transactionTime)
+                val toConfirm = startingOnLaterDay(startingLater, draft.transactionTime)
                 if (!moveAccountStart && startingLater.isNotEmpty() && toConfirm.isEmpty()) {
                     _uiState.value = _uiState.value.copy(isSaving = false)
                     save(moveAccountStart = true)

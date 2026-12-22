@@ -3,12 +3,11 @@ package io.github.twc528491.betterledger.ui.quickadd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -24,7 +23,6 @@ import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
 import io.github.twc528491.betterledger.domain.model.TransactionType
-import io.github.twc528491.betterledger.domain.calc.SameDayCalibration
 import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.domain.sensing.ParsedPaymentEvent
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
@@ -106,8 +104,6 @@ class QuickAddOverlayTest {
         override fun addTag(name: String, onDone: (Result<Unit>) -> Unit) = Unit
         override fun setNote(note: String) = Unit
         override fun setTime(ms: Long) = Unit
-        val beforeCalibration = mutableListOf<Boolean>()
-        override fun setBeforeCalibration(before: Boolean) { beforeCalibration += before }
         override fun confirmMoveAccountStart() = Unit
         override fun dismissMoveAccountStart() = Unit
         override fun dismissPayment() { dismisses++ }
@@ -219,23 +215,6 @@ class QuickAddOverlayTest {
             ),
         )
         composeRule.onNodeWithText(context.getString(R.string.prediction_none)).assertIsDisplayed()
-    }
-
-    @Test
-    fun beforeCalibrationSwitch_onlyAppearsOnACalibrationDay() {
-        val title = context.getString(R.string.add_before_calibration)
-        show(
-            startExpanded = true,
-            initial = baseState().copy(sameDayCalibration = SameDayCalibration(checkpoints = listOf(1_700_000_100_000L))),
-        )
-        composeRule.onNodeWithText(title).performScrollTo().performClick()
-        assertEquals(listOf(true), actions.beforeCalibration)
-    }
-
-    @Test
-    fun beforeCalibrationSwitch_isHiddenOtherwise() {
-        show(startExpanded = true)
-        composeRule.onNodeWithText(context.getString(R.string.add_before_calibration)).assertDoesNotExist()
     }
 
     @Test
