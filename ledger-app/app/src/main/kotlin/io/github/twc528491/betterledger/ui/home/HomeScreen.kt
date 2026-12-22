@@ -90,7 +90,7 @@ import io.github.twc528491.betterledger.viewmodel.HomeViewModel
 import kotlinx.coroutines.launch
 
 @Composable
-fun HomeScreen(container: AppContainer, navController: NavHostController, isCurrent: Boolean, onOpenBills: () -> Unit) {
+fun HomeScreen(container: AppContainer, navController: NavHostController, isCurrent: () -> Boolean, onOpenBills: () -> Unit) {
     val vm: HomeViewModel = viewModel {
         HomeViewModel(
             container.ledgerRepository,
@@ -322,10 +322,12 @@ fun HomeScreen(container: AppContainer, navController: NavHostController, isCurr
     )
 
     // 滑到其他主页面时首页仍在，更新提示只在首页弹出。
-    if (isCurrent) UpdateDialogs(
-        updateRepository = container.updateRepository,
-        showManualFeedback = false,
-    )
+    HomeUpdateDialogs(container, isCurrent)
+}
+
+@Composable
+private fun HomeUpdateDialogs(container: AppContainer, isCurrent: () -> Boolean) {
+    if (isCurrent()) UpdateDialogs(updateRepository = container.updateRepository, showManualFeedback = false)
 }
 
 /** 滚动后顶栏里的本月支出：“12月支出 ¥2,646.50”。 */

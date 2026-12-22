@@ -52,7 +52,7 @@ class FloatingNavigationTest {
                         .draggable(rememberDraggableState { behindDrag += it }, Orientation.Vertical)
                         .combinedClickable(onLongClick = { behindLongClicks++ }) { behindClicks++ },
                 )
-                FloatingNavigation(MainPage.HOME, { 0f }, { selected += it }, { adds++ }, Modifier.align(Alignment.BottomCenter))
+                FloatingNavigation({ MainPage.HOME }, { 0f }, { selected += it }, { adds++ }, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

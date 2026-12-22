@@ -99,6 +99,13 @@ object Routes {
     fun accountDetail(accountId: String) = "account/$accountId"
 }
 
+/** 单独一个函数：滑过一半换页时只重组这里，不牵动整个应用。 */
+@Composable
+private fun MainSystemBarIcons(isMain: Boolean, pager: MainPagerState) = SystemBarIcons(
+    statusBarOnDark = LocalLedgerDarkTheme.current ||
+        LocalUiStyle.current == UiStyle.PLANE && isMain && pager.current == MainPage.HOME,
+)
+
 @Composable
 fun LedgerApp(container: AppContainer) {
     val navController = rememberNavController()
@@ -116,10 +123,7 @@ fun LedgerApp(container: AppContainer) {
     }
 
     // “面”风格的首页，状态栏后面是大块主题色。
-    SystemBarIcons(
-        statusBarOnDark = LocalLedgerDarkTheme.current || LocalUiStyle.current == UiStyle.PLANE &&
-            currentRoute == Routes.MAIN && mainPager.current == MainPage.HOME,
-    )
+    MainSystemBarIcons(isMain = currentRoute == Routes.MAIN, mainPager)
 
     // 各页自己处理状态栏与底部手势区；四个主页面的内容从悬浮导航下面穿过。
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -127,7 +131,11 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.MAIN) {
                 // 账单页在多选或搜索时不能滑走。
                 var billsBusy by remember { mutableStateOf(false) }
-                MainPager(mainPager, swipeEnabled = !(billsBusy && mainPager.current == MainPage.BILLS)) { page, isCurrent ->
+                MainPager(
+                    mainPager,
+                    swipeEnabled = { !(billsBusy && mainPager.current == MainPage.BILLS) },
+                    isIdle = { transition.currentState == transition.targetState },
+                ) { page, isCurrent ->
                     when (page) {
                         MainPage.HOME -> HomeScreen(container, navController, isCurrent, onOpenBills = { mainPager.goTo(MainPage.BILLS) })
                         MainPage.BILLS -> TransactionsScreen(container, navController, isCurrent, onBusyChange = { billsBusy = it })
@@ -163,7 +171,7 @@ fun LedgerApp(container: AppContainer) {
         }
         if (currentRoute == Routes.MAIN) {
             FloatingNavigation(
-                current = mainPager.current,
+                current = { mainPager.current },
                 position = { mainPager.position },
                 onSelect = { page ->
                     hapticNavigation()

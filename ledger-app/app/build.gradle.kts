@@ -1,9 +1,53 @@
+import com.android.tools.profgen.ArtProfile
+import com.android.tools.profgen.ArtProfileSerializer
+import com.android.tools.profgen.MetadataVersion
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+/**
+ * 把编译好的 Baseline Profile 另存一份到 assets/art-profile/baseline.prof（Android 12 起的 015 格式）。
+ *
+ * 默认的 assets/dexopt/baseline.prof 只有应用商店会在安装时使用；直接安装 APK 的，要等系统空闲时（往往是夜里充电时）
+ * 才编译，刚装好的一段时间界面会卡。较新的系统安装时会读这一份，装好就已经编译。旧系统不认识它，没有影响。
+ */
+abstract class EmbedArtProfile : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val profile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val metadata: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun embed() {
+        val rules = checkNotNull(ArtProfile(profile.get().asFile)) { "无法读取 baseline.prof" }
+        val classes = checkNotNull(ArtProfile(metadata.get().asFile)) { "无法读取 baseline.profm" }
+        val target = output.get().file("art-profile/baseline.prof").asFile
+        target.parentFile.mkdirs()
+        target.outputStream().use { rules.addMetadata(classes, MetadataVersion.V_002).save(it, ArtProfileSerializer.V0_1_5_S) }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val compile = "compileReleaseArtProfile"
+        val embed = tasks.register<EmbedArtProfile>("embedReleaseArtProfile") {
+            dependsOn(compile)
+            profile.set(layout.buildDirectory.file("intermediates/binary_art_profile/release/$compile/baseline.prof"))
+            metadata.set(layout.buildDirectory.file("intermediates/binary_art_profile_metadata/release/$compile/baseline.profm"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::output)
+    }
 }
 
 /*
@@ -72,8 +116,8 @@ android {
         applicationId = "io.github.twc528491.betterledger"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.0.0-beta.2"
+        versionCode = 28
+        versionName = "1.0.0-beta.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

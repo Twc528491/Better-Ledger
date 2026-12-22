@@ -128,7 +128,7 @@ import kotlinx.coroutines.launch
 fun TransactionsScreen(
     container: AppContainer,
     navController: NavHostController,
-    isCurrent: Boolean,
+    isCurrent: () -> Boolean,
     onBusyChange: (Boolean) -> Unit,
 ) {
     val vm: TransactionsViewModel = viewModel {
@@ -182,9 +182,9 @@ fun TransactionsScreen(
     val busy = searchOpen || selection.active
     LaunchedEffect(busy) { onBusyChange(busy) }
     // 滑到其他主页面时账单页仍在，返回键只归当前页。
-    BackHandler(enabled = isCurrent && searchOpen) { closeSearch() }
+    if (searchOpen) PageBackHandler(isCurrent) { closeSearch() }
     // 后注册的优先：多选时返回键先退出多选。
-    BackHandler(enabled = isCurrent && selection.active) { selection = MultiSelection.None }
+    if (selection.active) PageBackHandler(isCurrent) { selection = MultiSelection.None }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -261,7 +261,7 @@ fun TransactionsScreen(
             if (searchOpen) {
                 SearchField(searchText, ::setSearch, searchFocus)
                 // 只在打开搜索时弹出键盘；从账单详情返回（仍有搜索词）时不抢焦点。
-                LaunchedEffect(Unit) { if (isCurrent && searchText.isEmpty()) searchFocus.requestFocus() }
+                LaunchedEffect(Unit) { if (isCurrent() && searchText.isEmpty()) searchFocus.requestFocus() }
             }
 
             // 搜索覆盖全部月份，此时不显示月份条。
@@ -406,6 +406,10 @@ fun TransactionsScreen(
         )
     }
 }
+
+/** 只在本页是当前页时处理返回键；单独一个函数，换页时不重组整页。 */
+@Composable
+private fun PageBackHandler(isCurrent: () -> Boolean, onBack: () -> Unit) = BackHandler(enabled = isCurrent(), onBack = onBack)
 
 @Composable
 private fun SearchField(text: String, onChange: (String) -> Unit, focus: FocusRequester) {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -23,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -97,13 +96,13 @@ internal fun tabWidths(position: Float, unit: Float): List<Float> =
 /**
  * 悬浮胶囊导航：只有当前标签显示文字，右侧单独一个墨色加号。
  *
- * [position] 是选中底色的位置（0 为首页），左右滑动时跟着手指连续变化；它只在布局和绘制时读取，滑动中不重组。
+ * [current] 与 [position] 只在用到的地方读取，滑动和切换时不重组整条导航；[position] 是选中底色的位置（0 为首页），左右滑动时跟着手指连续变化；它只在布局和绘制时读取，滑动中不重组。
  *
  * 从胶囊顶边到屏幕底边、整个屏幕宽度都不让触摸落到后面的列表；胶囊以上的渐隐部分仍能看清内容，照常可点可滚。
  */
 @Composable
 internal fun FloatingNavigation(
-    current: MainPage,
+    current: () -> MainPage,
     position: () -> Float,
     onSelect: (MainPage) -> Unit,
     onAdd: () -> Unit,
@@ -171,7 +170,7 @@ internal fun FloatingNavigation(
 
 @Composable
 private fun TabStrip(
-    current: MainPage,
+    current: () -> MainPage,
     position: () -> Float,
     tones: BarTones,
     onSelect: (MainPage) -> Unit,
@@ -181,7 +180,7 @@ private fun TabStrip(
     Layout(
         content = {
             tabs.forEachIndexed { index, tab ->
-                Tab(tab, selected = tab.page == current, selection = { tabSelection(index, position()) }, tones) { onSelect(tab.page) }
+                Tab(tab, selected = { tab.page == current() }, selection = { tabSelection(index, position()) }, tones) { onSelect(tab.page) }
             }
         },
         modifier = modifier
@@ -205,7 +204,7 @@ private fun TabStrip(
 
 /** 一个标签：图标居中；选中程度越高，图标越往左让，文字越清楚。 */
 @Composable
-private fun Tab(tab: TabItem, selected: Boolean, selection: () -> Float, tones: BarTones, onClick: () -> Unit) {
+private fun Tab(tab: TabItem, selected: () -> Boolean, selection: () -> Float, tones: BarTones, onClick: () -> Unit) {
     val label = stringResource(tab.label)
     val ink = MaterialTheme.colorScheme.onSurface
     val painter = rememberVectorPainter(tab.icon)
@@ -219,8 +218,11 @@ private fun Tab(tab: TabItem, selected: Boolean, selection: () -> Float, tones: 
         },
         modifier = Modifier
             .clip(CircleShape)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = label },
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                this.selected = selected()
+            },
     ) { (iconMeasurable, labelMeasurable), constraints ->
         val fraction = selection()
         val icon = iconMeasurable.measure(Constraints())

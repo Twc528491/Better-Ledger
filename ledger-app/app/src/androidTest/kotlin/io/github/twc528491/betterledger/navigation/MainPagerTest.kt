@@ -64,7 +64,7 @@ class MainPagerTest {
     private fun App() = LedgerTheme {
         state = rememberMainPagerState()
         Box(Modifier.fillMaxSize()) {
-            MainPager(state, swipeEnabled) { page, isCurrent ->
+            MainPager(state, swipeEnabled = { swipeEnabled }, isIdle = { true }) { page, isCurrent ->
                 Column(Modifier.fillMaxSize()) {
                     var taps by rememberSaveable { mutableIntStateOf(0) }
                     androidx.compose.material3.TextButton(onClick = { taps++ }) { Text("$page $taps") }
@@ -80,11 +80,11 @@ class MainPagerTest {
                         Strip("long", 30)
                         Strip("short", 2)
                     }
-                    if (page == MainPage.BILLS) BackHandler(enabled = isCurrent && searching) { searching = false }
+                    if (page == MainPage.BILLS) BackHandler(enabled = isCurrent() && searching) { searching = false }
                     LazyColumn(Modifier.fillMaxSize().testTag("list $page")) { items(60) { Text("row $it", Modifier.fillMaxWidth().height(48.dp)) } }
                 }
             }
-            FloatingNavigation(state.current, { state.position }, { state.goTo(it) }, {}, Modifier.align(Alignment.BottomCenter))
+            FloatingNavigation({ state.current }, { state.position }, { state.goTo(it) }, {}, Modifier.align(Alignment.BottomCenter))
         }
     }
 
@@ -219,6 +219,27 @@ class MainPagerTest {
         back()
         settled(MainPage.HOME)
         composeRule.runOnIdle { assertEquals(true, searching) }
+    }
+
+    /** 换页时不能重组整页：滑到一半会卡一下。 */
+    @Test
+    fun crossingTheMiddleDoesNotRecomposePages() {
+        val counts = IntArray(4)
+        composeRule.setContent {
+            LedgerTheme {
+                state = rememberMainPagerState()
+                MainPager(state, swipeEnabled = { true }, isIdle = { true }) { page, _ ->
+                    androidx.compose.runtime.SideEffect { counts[page.ordinal]++ }
+                    Text("$page")
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.waitForIdle()
+        val before = counts.toList()
+        composeRule.onRoot().performTouchInput { swipeLeft(durationMillis = 150) }
+        settled(MainPage.BILLS)
+        assertEquals(before, counts.toList())
     }
 
     @Test

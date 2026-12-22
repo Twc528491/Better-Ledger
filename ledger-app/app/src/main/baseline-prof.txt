@@ -1,0 +1,3 @@
+# 应用自己的代码全部提前编译；Compose 等库自带规则，打包时会合并进来。
+HSPLio/github/twc528491/betterledger/**;->**(**)**
+Lio/github/twc528491/betterledger/**;
