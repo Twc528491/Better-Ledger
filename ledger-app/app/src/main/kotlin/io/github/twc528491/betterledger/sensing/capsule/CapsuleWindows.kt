@@ -84,6 +84,9 @@ internal class CapsuleWindows(
     private val density = context.resources.displayMetrics.density
     private val guard = TouchGuard.shared
     private var active = Active.NONE
+
+    /** 正在换窗口：这时小窗上又按了一下，不能再去动已经接手的大窗。 */
+    private var isSwapping = false
     private var velocity: Float? = null
     private var transitions: Job? = null
     private var yielding: Job? = null
@@ -325,6 +328,7 @@ internal class CapsuleWindows(
     /** 小窗 → 大窗。做到一半不能停，否则会出现两颗胶囊或一颗都没有。 */
     private suspend fun growFrom(state: CapsuleState) = withContext(NonCancellable) {
         val pane = prepareBig() ?: return@withContext controller.interrupt()
+        isSwapping = true
         pane.cover.isDrawn = false
         if (!state.payment.uiState.value.finished) current = state
         pane.view.visibility = View.VISIBLE
@@ -342,6 +346,14 @@ internal class CapsuleWindows(
         commit(pane)
         small.view.visibility = View.INVISIBLE
         active = Active.BIG
+        isSwapping = false
+        endPress()
+    }
+
+    /** 被手指按着的窗口隐藏后收不到抬起，当作已经抬起，否则计时和换窗口会一直等。 */
+    private fun endPress() {
+        isPressed = false
+        controller.hold(false)
     }
 
     /** 大窗或记账页 → 小窗；[yields] 让原来的窗口停画，与小窗补上阴影在同一帧。 */
@@ -364,6 +376,7 @@ internal class CapsuleWindows(
             stage.jumpTo(StageRoute.CAPSULE, isOpen = false)
         }
         active = Active.SMALL
+        endPress()
     }
 
     /**
@@ -417,6 +430,7 @@ internal class CapsuleWindows(
         small.cover.isDrawn = false
         small.view.visibility = View.INVISIBLE
         active = Active.NONE
+        endPress()
     }
 
     private suspend fun commit(pane: Pane) {
@@ -449,14 +463,14 @@ internal class CapsuleWindows(
             this@CapsuleWindows.isPressed = isPressed
             controller.hold(isPressed)
             // 按下就让大窗先完成一帧，内容全透明。
-            if (isPressed && active == Active.SMALL) big?.run {
+            if (isPressed && active == Active.SMALL && !isSwapping) big?.run {
                 cover.isDrawn = false
                 view.visibility = View.VISIBLE
             }
         }
 
         override fun onPressCancelled() {
-            if (active == Active.SMALL) big?.view?.visibility = View.INVISIBLE
+            if (active == Active.SMALL && !isSwapping) big?.view?.visibility = View.INVISIBLE
         }
     }
 

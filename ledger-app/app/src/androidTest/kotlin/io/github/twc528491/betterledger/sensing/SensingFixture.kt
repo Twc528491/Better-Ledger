@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 /** 识别付款到记账的整条链路：真实数据库、替身悬浮窗。用完要 [tearDown]，会恢复改过的设置。 */
-class SensingFixture {
+class SensingFixture(private val realHost: CapsuleHost? = null) {
 
     class FakeHost : CapsuleHost {
         var showable = true
@@ -92,7 +92,7 @@ class SensingFixture {
             paymentEventMatcher = PaymentEventMatcher(),
             categoryPredictor = CategoryPredictor,
             paymentNotificationPresenter = PaymentNotificationPresenter(context),
-            capsuleHost = host,
+            capsuleHost = realHost ?: host,
         )
     }
 

@@ -3,7 +3,10 @@ package io.github.twc528491.betterledger.ui.quickadd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -126,14 +129,14 @@ class PaymentPanelTest {
     private var state by mutableStateOf(QuickAddUiState())
     private var closes = 0
 
-    private fun show(initial: QuickAddUiState = baseState(), isFull: Boolean = false) {
+    private fun show(initial: QuickAddUiState = baseState(), isFull: Boolean = false, mode: ThemeMode = ThemeMode.LIGHT) {
         state = initial
         view = PanelView().apply { this.isFull = isFull }
         actions = FakeActions { update -> state = update(state) }
         composeRule.setContent {
             val density = LocalDensity.current.density
             val stage = remember { PanelStage(density).apply { jumpTo(StageRoute.SINK, isOpen = true) } }
-            LedgerTheme(mode = ThemeMode.LIGHT) {
+            LedgerTheme(mode = mode) {
                 QuickAddContent(stage, remember { StageCover() }, state, view, actions, onClose = { closes++ })
             }
         }
@@ -142,6 +145,15 @@ class PaymentPanelTest {
 
     private fun tag(tag: String) = composeRule.onNodeWithTag(tag)
     private fun text(id: Int, vararg args: Any) = composeRule.onNodeWithText(context.getString(id, *args))
+
+    /** 面板不在 Surface 里，图标的默认颜色曾经在深色下是黑的。 */
+    @Test
+    fun dark_theCloseIconIsBright() {
+        show(mode = ThemeMode.DARK)
+        val pixels = tag(QuickAddTestTags.CLOSE).captureToImage().toPixelMap()
+        val brightest = (0 until pixels.width).maxOf { x -> (0 until pixels.height).maxOf { y -> pixels[x, y].luminance() } }
+        assertTrue("最亮 $brightest", brightest > 0.5f)
+    }
 
     @Test
     fun panel_isAnchoredAtBottom() {

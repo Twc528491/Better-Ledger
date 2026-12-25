@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -181,7 +184,10 @@ internal fun PanelWindow(
             capsuleBottom = with(density) { navigationBar + CAPSULE_BOTTOM.dp.toPx().toInt().toFloat() },
             Modifier.fillMaxSize(),
         ) {
-            PaymentPanel(state, view, actions, stage, surroundings, Modifier.align(Alignment.BottomCenter))
+            // 面板没有用 Surface，图标和数字的默认颜色要自己给，否则深色下是黑的。
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                PaymentPanel(state, view, actions, stage, surroundings, Modifier.align(Alignment.BottomCenter))
+            }
         }
     }
 }
