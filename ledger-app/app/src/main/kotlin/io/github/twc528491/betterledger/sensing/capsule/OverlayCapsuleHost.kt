@@ -78,6 +78,14 @@ class OverlayCapsuleHost(
         if (isImmediate) current.remove() else current.leave()
     }
 
+    override fun yieldTo(screen: CapsuleScreen, onDone: () -> Unit) {
+        windows?.yieldTo(screen, onDone) ?: super.yieldTo(screen, onDone)
+    }
+
+    override fun stopYielding() {
+        windows?.stopYielding()
+    }
+
     override fun timeoutMs(baseMs: Long): Long {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return baseMs
         val manager = appContext.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager

@@ -44,10 +44,15 @@ data class CapsuleState(
     val waiting: Int = 0,
     /** 记账页正在显示这一笔，悬浮窗什么都不画；为 null 时由悬浮窗显示。 */
     val screen: CapsuleScreen? = null,
+    /** 系统没有让记账页弹出来：面板留在悬浮窗里，只是不能打字。 */
+    val isBlocked: Boolean = false,
 )
 
 /** 正在显示一笔付款的记账页。 */
 interface CapsuleScreen {
+    /** 背景变暗与面板阴影画多少，0–1；悬浮窗还盖在上面时从 0 开始。 */
+    var veil: Float
+
     /** 悬浮窗已在同一位置画好同样的胶囊：不再画任何内容，随后结束。 */
     fun vanish()
 }
@@ -57,8 +62,8 @@ interface CapsuleActions {
     /** 付款仍待确认时补一条通知；[silent] 为 true 时不响、不弹横幅。 */
     suspend fun leaveNotification(paymentId: String, silent: Boolean)
 
-    /** 打开记账页，显示全版面板。 */
-    fun openScreen(paymentId: String)
+    /** 打开记账页，显示全版面板；[token] 原样交回 [PaymentCapsuleController.onScreenOpened]。 */
+    fun openScreen(paymentId: String, token: Int)
 
     /** 不再显示这一笔，草稿可以按需清理。 */
     fun onReleased(paymentId: String)
@@ -75,11 +80,32 @@ interface CapsuleHost {
      */
     fun attach(controller: PaymentCapsuleController, from: CapsuleScreen? = null): Boolean
 
+    /** 记账页已经在悬浮窗下面画好同样的面板：平稳地让给它，完成后调用 [onDone]。 */
+    fun yieldTo(screen: CapsuleScreen, onDone: () -> Unit) {
+        screen.veil = 1f
+        onDone()
+    }
+
+    /** 不让了，悬浮窗继续显示。 */
+    fun stopYielding() = Unit
+
     /** 移除窗口；[isImmediate] 为 false 时先播完离开的动画。 */
     fun detach(isImmediate: Boolean)
 
     /** 按无障碍设置里的“操作等待时间”放宽 [baseMs]。 */
     fun timeoutMs(baseMs: Long): Long = baseMs
+}
+
+/** 记账页打开后该怎么做。 */
+enum class ScreenEntry {
+    /** 从胶囊展开来的：静止地接着显示，画好后调用 [PaymentCapsuleController.onScreenReady]。 */
+    CONTINUE,
+
+    /** 从通知、待确认列表进入：立即由记账页负责。 */
+    DIRECT,
+
+    /** 来晚了：付款已经处理、关掉，或面板决定留在悬浮窗里。应当直接结束，什么都不画。 */
+    STALE,
 }
 
 /** 没有悬浮窗能力时使用：永远不显示。 */
@@ -116,8 +142,14 @@ class PaymentCapsuleController(
     /** 这笔付款没有通知，离开时要补一条。从通知打开的付款，通知还在。 */
     private var owesNotification = false
 
-    /** 正在等记账页打开的付款。 */
-    private var requestedId: String? = null
+    /** 正在等记账页打开；作废后迟到的记账页会自己结束。 */
+    private class ScreenRequest(val payment: CapsulePayment, val token: Int) {
+        var screen: CapsuleScreen? = null
+    }
+
+    private var request: ScreenRequest? = null
+    private var requestTimeout: Job? = null
+    private var lastToken = 0
 
     /** @return 胶囊是否接手这笔付款；false 时应改用通知。 */
     fun offer(payment: CapsulePayment): Boolean {
@@ -149,9 +181,9 @@ class PaymentCapsuleController(
         if (current.place != CapsulePlace.PANEL || current.screen != null) return
         val shown = current.payment.uiState.value
         if (shown.isSaving) return
-        requestedId = null
+        cancelRequest()
         if (shown.alreadyHandled || shown.notFound) return advance()
-        _state.value = current.copy(place = CapsulePlace.CAPSULE)
+        _state.value = current.copy(place = CapsulePlace.CAPSULE, isBlocked = false)
         startTimer()
     }
 
@@ -186,23 +218,40 @@ class PaymentCapsuleController(
     /** 全版面板要用到键盘和返回键：打开记账页接着显示。由悬浮窗在面板停稳后调用。 */
     fun requestScreen() {
         val current = _state.value ?: return
-        if (current.place != CapsulePlace.PANEL || current.screen != null) return
-        val paymentId = current.payment.paymentId
-        if (requestedId == paymentId) return
-        requestedId = paymentId
-        actions.openScreen(paymentId)
+        if (current.place != CapsulePlace.PANEL || current.screen != null || current.isBlocked || request != null) return
+        val shown = current.payment.uiState.value
+        if (shown.isSaving || shown.finished) return
+        val created = ScreenRequest(current.payment, ++lastToken)
+        request = created
+        requestTimeout = scope.launch {
+            delay(SCREEN_TIMEOUT_MS)
+            if (request !== created) return@launch
+            cancelRequest()
+            _state.value = _state.value?.copy(isBlocked = true)
+            created.payment.view.openPendingText()
+        }
+        actions.openScreen(created.payment.paymentId, created.token)
+    }
+
+    private fun cancelRequest() {
+        if (request?.screen != null) host.stopYielding()
+        request = null
+        requestTimeout?.cancel()
     }
 
     /**
-     * 记账页打开了一笔付款。
-     * @return 是不是从胶囊展开来的：是的话接着悬浮窗里的面板显示，画好后调用 [onScreenReady]；
-     *   否则（从通知、待确认列表进入）立即由记账页负责，正在显示的胶囊排到后面。
+     * 记账页打开了一笔付款；[token] 为从胶囊打开时带上的编号。
+     * 从通知、待确认列表进入时，正在显示的胶囊排到后面。
      */
-    fun onScreenOpened(payment: CapsulePayment, screen: CapsuleScreen): Boolean {
+    fun onScreenOpened(payment: CapsulePayment, screen: CapsuleScreen, token: Int? = null): ScreenEntry {
         val current = _state.value
         val isSame = current?.payment?.paymentId == payment.paymentId
-        if (current != null && isSame && current.place == CapsulePlace.PANEL && requestedId == payment.paymentId) return true
-        requestedId = null
+        if (token != null) {
+            if (request?.token == token && request?.payment === payment) return ScreenEntry.CONTINUE
+            // 旋转后重建的记账页仍然带着原来的编号。
+            if (!isSame || current?.screen == null) return ScreenEntry.STALE
+        }
+        cancelRequest()
         timer?.cancel()
         if (current != null && !isSame) {
             when {
@@ -216,21 +265,26 @@ class PaymentCapsuleController(
         _state.value = CapsuleState(payment, CapsulePlace.PANEL, queue.size, screen)
         watch(payment)
         detachHost(isImmediate = false)
-        return false
+        return ScreenEntry.DIRECT
     }
 
     /** 记账页还有没有事做：付款已经关掉、记好或换了一笔时没有，应当直接结束。 */
     fun needsScreen(payment: CapsulePayment, screen: CapsuleScreen): Boolean {
         val current = _state.value?.takeIf { it.payment === payment } ?: return false
-        return current.screen === screen || requestedId == payment.paymentId
+        return current.screen === screen || request?.payment === payment
     }
 
     /** 记账页已经画好同样的面板：交给它显示。 */
     fun onScreenReady(screen: CapsuleScreen) {
-        val current = _state.value ?: return
-        if (current.place != CapsulePlace.PANEL || requestedId != current.payment.paymentId) return
-        requestedId = null
-        _state.value = current.copy(screen = screen)
+        val ready = request ?: return
+        requestTimeout?.cancel()
+        ready.screen = screen
+        host.yieldTo(screen) {
+            val current = _state.value
+            if (request !== ready || current?.payment !== ready.payment || current.place != CapsulePlace.PANEL) return@yieldTo
+            request = null
+            _state.value = current.copy(screen = screen)
+        }
     }
 
     /** 能不能缩回胶囊；不能时（没有权限、横屏）记账页整块收起，记完改用静音通知。 */
@@ -251,6 +305,8 @@ class PaymentCapsuleController(
 
     /** 记账页关掉了，没有回到胶囊。 */
     fun onScreenClosed(screen: CapsuleScreen) {
+        // 还没换过去就被关掉：面板留在悬浮窗里。
+        if (request?.screen === screen) cancelRequest()
         val current = _state.value?.takeIf { it.screen === screen } ?: return
         if (current.payment.uiState.value.finished || !owesNotification) advance() else leaveAndAdvance()
     }
@@ -282,7 +338,7 @@ class PaymentCapsuleController(
         val waiting = queue.map { it.paymentId }
         queue.clear()
         detachHost(isImmediate = true)
-        requestedId = null
+        cancelRequest()
         if (current.screen != null) {
             _state.value = current.copy(waiting = 0)
         } else {
@@ -326,7 +382,7 @@ class PaymentCapsuleController(
         val current = _state.value?.takeIf { it.payment === payment } ?: return
         when {
             current.place == CapsulePlace.PANEL && current.screen == null && shown.finished -> {
-                requestedId = null
+                cancelRequest()
                 _state.value = current.copy(place = CapsulePlace.RESULT)
                 startTimer()
             }
@@ -334,6 +390,7 @@ class PaymentCapsuleController(
                 // 没撤成就仍是已记账，留着按钮可以再点。
                 if (timer?.isActive != true) startTimer()
             } else {
+                timer?.cancel()
                 owesNotification = true
                 _state.value = current.copy(place = CapsulePlace.PANEL)
             }
@@ -356,7 +413,7 @@ class PaymentCapsuleController(
     private fun advance(releases: Boolean = true) {
         timer?.cancel()
         watch?.cancel()
-        requestedId = null
+        cancelRequest()
         val previous = _state.value?.payment
         while (true) {
             val next = queue.removeFirstOrNull()
@@ -375,6 +432,8 @@ class PaymentCapsuleController(
         timer?.cancel()
         val current = _state.value ?: return
         if (isHeld || current.screen != null) return
+        // 正在撤销：手指抬起时不能又开始计时，否则面板回来后会突然消失。
+        if (current.place == CapsulePlace.RESULT && current.payment.uiState.value.isSaving) return
         val (duration, onTimeout) = when (current.place) {
             CapsulePlace.CAPSULE -> CAPSULE_MS to ::leaveAndAdvance
             CapsulePlace.RESULT -> RESULT_MS to { advance() }
@@ -390,5 +449,8 @@ class PaymentCapsuleController(
     companion object {
         const val CAPSULE_MS = 8_000L
         const val RESULT_MS = 3_000L
+
+        /** 记账页这么久还没画出来，就当作被系统拦下了。 */
+        const val SCREEN_TIMEOUT_MS = 1_000L
     }
 }

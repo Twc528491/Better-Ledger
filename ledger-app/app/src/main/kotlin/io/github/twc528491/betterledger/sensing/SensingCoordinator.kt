@@ -203,10 +203,10 @@ class SensingCoordinator(
                 }
             }
 
-            override fun openScreen(paymentId: String) {
+            override fun openScreen(paymentId: String, token: Int) {
                 diagnostics.guard {
                     val noAnimation = ActivityOptions.makeCustomAnimation(appContext, 0, 0).toBundle()
-                    appContext.startActivity(QuickAddActivity.createIntent(appContext, paymentId), noAnimation)
+                    appContext.startActivity(QuickAddActivity.createIntent(appContext, paymentId, token), noAnimation)
                 }
             }
 

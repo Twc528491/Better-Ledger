@@ -47,10 +47,10 @@ private fun View.afterCommit(run: () -> Unit) {
 internal object PanelPerformance {
     private val recent = ArrayDeque<Float>()
 
-    /** 一次展开里有多少帧没赶上。 */
-    fun record(frames: Int, late: Int) {
-        if (frames < 5) return
-        recent.addLast(late / frames.toFloat())
+    /** 一次展开里每两帧的间隔，毫秒；看有多少没赶上屏幕刷新。 */
+    fun record(intervals: List<Float>, refreshRate: Float) {
+        if (intervals.size < 5 || refreshRate <= 0f) return
+        recent.addLast(intervals.count { it > 1.5f * 1000f / refreshRate } / intervals.size.toFloat())
         if (recent.size > 3) recent.removeFirst()
     }
 

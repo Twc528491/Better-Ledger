@@ -299,8 +299,9 @@ private fun ColumnScope.PanelBody(
     }
 
     fun write(field: PanelText) {
-        view.openText(field)
-        if (!around.canType) around.onNeedsWindow()
+        if (around.canType || around.isTypingBlocked) return view.openText(field)
+        view.pendingText = field
+        around.onNeedsWindow()
     }
 
     /** 新标签只在“完成”和“记账”时加上；重名就直接选中已有的那个。 */
@@ -1066,8 +1067,7 @@ private fun TextPage(
     val colors = MaterialTheme.colorScheme
     Column(Modifier.stageBlock(stage, "page-text", BlockArea.MIDDLE)) {
         if (!around.canType) {
-            if (around.isTypingBlocked) TypingBlocked(around.onOpenPermission)
-                else Spacer(Modifier.height(72.dp))
+            TypingBlocked(around.onOpenPermission, onDone)
             return@Column
         }
         val isTag = view.text == PanelText.NEW_TAG
@@ -1162,7 +1162,7 @@ private fun UsedMerchants(state: QuickAddUiState, actions: QuickAddActions) {
 }
 
 @Composable
-private fun TypingBlocked(onOpen: () -> Unit) {
+private fun TypingBlocked(onOpen: () -> Unit, onBack: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().heightIn(min = 52.dp)
@@ -1170,12 +1170,14 @@ private fun TypingBlocked(onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.panel_blocked), Modifier.weight(1f), style = panelText(15))
-        Text(
-            stringResource(R.string.panel_blocked_action),
-            Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onOpen)
-                .padding(horizontal = 10.dp, vertical = 14.dp),
-            style = panelText(15, FontWeight.SemiBold, colors.primary), maxLines = 1,
-        )
+        listOf(R.string.action_back to onBack, R.string.panel_blocked_action to onOpen).forEach { (label, onClick) ->
+            Text(
+                stringResource(label),
+                Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onClick)
+                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                style = panelText(15, FontWeight.SemiBold, colors.primary), maxLines = 1,
+            )
+        }
     }
 }
 

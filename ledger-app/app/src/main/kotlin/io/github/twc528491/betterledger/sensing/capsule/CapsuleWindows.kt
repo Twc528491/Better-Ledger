@@ -16,6 +16,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.AndroidUiDispatcher
@@ -29,6 +30,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.sensing.SensingPermissions
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
 import io.github.twc528491.betterledger.ui.quickadd.CAPSULE_BOTTOM
 import io.github.twc528491.betterledger.ui.quickadd.CAPSULE_MARGIN_BOTTOM
@@ -57,6 +59,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,6 +86,8 @@ internal class CapsuleWindows(
     private var active = Active.NONE
     private var velocity: Float? = null
     private var transitions: Job? = null
+    private var yielding: Job? = null
+    private var isPressed by mutableStateOf(false)
 
     /** 当前这笔，以及正在显示结果的那笔；换下一笔时两者短暂不同。 */
     private var current by mutableStateOf<CapsuleState?>(null)
@@ -203,6 +208,7 @@ internal class CapsuleWindows(
     }
 
     private suspend fun moveTo(state: CapsuleState) {
+        if (state.screen == null) stopYielding()
         val isSamePayment = current?.payment === state.payment
         when {
             state.screen != null -> {
@@ -211,7 +217,11 @@ internal class CapsuleWindows(
                 from = state.screen
             }
             state.place == CapsulePlace.PANEL -> {
-                if (active != Active.BIG) growFrom(state)
+                if (active != Active.BIG) {
+                    // 悬浮窗不能打字；上次停在打字的地方时回到主面板。
+                    if (state.payment.view.page == PanelPage.TEXT) state.payment.view.openPage(PanelPage.HOME)
+                    growFrom(state)
+                }
                 current = state
                 big?.stage?.expand(takeVelocity())
                 if (state.payment.view.isFull) requestScreenWhenStill()
@@ -321,6 +331,7 @@ internal class CapsuleWindows(
         commit(pane)
         measureNavigationBar()
         pane.stage.isSimple = PanelPerformance.shouldSimplify(context)
+        pane.stage.onOpened = { frames -> PanelPerformance.record(frames, pane.view.display?.refreshRate ?: 60f) }
         pane.stage.continueCapsule(small.stage)
         pane.cover.hasCapsuleShadow = false
         pane.cover.isDrawn = true
@@ -355,6 +366,44 @@ internal class CapsuleWindows(
         active = Active.SMALL
     }
 
+    /**
+     * 记账页在下面画好了同样的面板：背景变暗和阴影在 120 毫秒里此消彼长，合起来的亮度不变。
+     * 面板还在动或手指按着时停下来等。
+     */
+    fun yieldTo(screen: CapsuleScreen, onDone: () -> Unit) {
+        yielding?.cancel()
+        yielding = scope.launch {
+            val pane = big ?: return@launch
+            pane.cover.isYielding = true
+            var shown = 0f
+            var last = 0L
+            while (shown < 1f) {
+                if (pane.stage.isMoving || isPressed) {
+                    snapshotFlow { !pane.stage.isMoving && !isPressed }.first { it }
+                    last = 0L
+                }
+                withFrameNanos { time ->
+                    if (last != 0L) shown += ((time - last) / 1e6f).coerceAtMost(34f) / YIELD_MS
+                    if (pane.stage.isStill) shown = 1f
+                    last = time
+                    shown = shown.coerceAtMost(1f)
+                    screen.veil = shown
+                    pane.cover.veil = 1f - shown
+                }
+            }
+            onDone()
+        }
+    }
+
+    fun stopYielding() {
+        yielding?.cancel()
+        yielding = null
+        big?.cover?.run {
+            isYielding = false
+            veil = 1f
+        }
+    }
+
     /** 记账页接着显示：两个窗口都让开。 */
     private suspend fun hideAll() = withContext(NonCancellable) {
         big?.run {
@@ -364,6 +413,7 @@ internal class CapsuleWindows(
             setTouchable(false)
             stage.jumpTo(StageRoute.CAPSULE, isOpen = false)
         }
+        stopYielding()
         small.cover.isDrawn = false
         small.view.visibility = View.INVISIBLE
         active = Active.NONE
@@ -396,6 +446,7 @@ internal class CapsuleWindows(
         override fun onReopen() = controller.expand()
 
         override fun onPressed(isPressed: Boolean) {
+            this@CapsuleWindows.isPressed = isPressed
             controller.hold(isPressed)
             // 按下就让大窗先完成一帧，内容全透明。
             if (isPressed && active == Active.SMALL) big?.run {
@@ -438,6 +489,11 @@ internal class CapsuleWindows(
             ) { width, height ->
                 PanelSurroundings(
                     width = width, screenHeight = height, navigationBar = bar, waiting = state.waiting, canType = false,
+                    isTypingBlocked = state.isBlocked,
+                    onOpenPermission = {
+                        controller.close()
+                        SensingPermissions.openXiaomiPermissionEditor(context)
+                    },
                     onClose = controller::close, onNeedsWindow = { scope.launch { requestScreenWhenStill() } },
                     onAddAccount = {
                         controller.close()
@@ -451,6 +507,7 @@ internal class CapsuleWindows(
 
     private companion object {
         const val PREPARE_AFTER_MS = 400L
+        const val YIELD_MS = 120f
     }
 }
 

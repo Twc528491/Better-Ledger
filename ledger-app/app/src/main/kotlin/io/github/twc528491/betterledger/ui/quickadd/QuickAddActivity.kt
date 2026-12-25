@@ -32,6 +32,7 @@ import io.github.twc528491.betterledger.navigation.MainPage
 import io.github.twc528491.betterledger.sensing.capsule.CapsulePlace
 import io.github.twc528491.betterledger.sensing.capsule.CapsuleScreen
 import io.github.twc528491.betterledger.sensing.capsule.PaymentCapsuleController
+import io.github.twc528491.betterledger.sensing.capsule.ScreenEntry
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
 import io.github.twc528491.betterledger.util.AppLanguage
@@ -65,6 +66,8 @@ class QuickAddActivity : ComponentActivity() {
     /** 从胶囊展开来的：收起时缩回胶囊；否则整块沉到屏幕下面。 */
     private var isFromCapsule = false
     private val screen = object : CapsuleScreen {
+        override var veil: Float by cover::veil
+
         override fun vanish() {
             cover.isDrawn = false
             lifecycleScope.launch {
@@ -108,10 +111,18 @@ class QuickAddActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
 
         stage = PanelStage(resources.displayMetrics.density)
+        stage.isSimple = PanelPerformance.shouldSimplify(this)
+        stage.onOpened = { frames -> PanelPerformance.record(frames, window.decorView.display?.refreshRate ?: 60f) }
         // 旋转、换深色后重建：直接是打开的样子。
         val isRestored = savedInstanceState != null
         val editor = editors.of(paymentId)
-        isFromCapsule = controller.onScreenOpened(editor, screen) || savedInstanceState?.getBoolean(STATE_FROM_CAPSULE) == true
+        val entry = controller.onScreenOpened(editor, screen, intent.token())
+        if (entry == ScreenEntry.STALE) {
+            finish()
+            return
+        }
+        cover.veil = if (entry == ScreenEntry.CONTINUE) 0f else 1f
+        isFromCapsule = entry == ScreenEntry.CONTINUE || savedInstanceState?.getBoolean(STATE_FROM_CAPSULE) == true
         stage.jumpTo(if (isFromCapsule) StageRoute.CAPSULE else StageRoute.SINK, isOpen = isRestored || isFromCapsule)
         editor.view.isFull = true
         if (!isRestored && !isFromCapsule) editor.view.openPage(PanelPage.HOME)
@@ -155,6 +166,9 @@ class QuickAddActivity : ComponentActivity() {
                 cover.isDrawn = false
                 finish()
             }
+        }
+        LaunchedEffect(capsule?.screen === screen) {
+            if (capsule?.screen === screen) editor.view.openPendingText()
         }
         val state by editor.uiState.collectAsStateWithLifecycle()
         val look = currentAppearance ?: return
@@ -253,10 +267,13 @@ class QuickAddActivity : ComponentActivity() {
         }
         val paymentId = intent.getStringExtra(EXTRA_PAYMENT_ID)?.takeIf { it.isNotBlank() } ?: return
         if (!::stage.isInitialized) return
+        val editor = editors.of(paymentId)
+        val entry = controller.onScreenOpened(editor, screen, intent.token())
+        if (entry == ScreenEntry.STALE) return
         closing?.cancel()
         closing = null
-        val editor = editors.of(paymentId)
-        isFromCapsule = controller.onScreenOpened(editor, screen)
+        cover.veil = if (entry == ScreenEntry.CONTINUE) 0f else 1f
+        isFromCapsule = entry == ScreenEntry.CONTINUE
         editor.view.isFull = true
         activePaymentId.value = paymentId
         reloadNonce.intValue += 1
@@ -318,11 +335,16 @@ class QuickAddActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PAYMENT_ID = "extra_payment_id"
+        private const val EXTRA_TOKEN = "extra_token"
         private const val STATE_FROM_CAPSULE = "from_capsule"
 
-        fun createIntent(context: Context, paymentId: String): Intent =
+        private fun Intent.token(): Int? = getIntExtra(EXTRA_TOKEN, 0).takeIf { it != 0 }
+
+        /** [token] 只在从胶囊展开时带上。 */
+        fun createIntent(context: Context, paymentId: String, token: Int? = null): Intent =
             Intent(context, QuickAddActivity::class.java).apply {
                 putExtra(EXTRA_PAYMENT_ID, paymentId)
+                token?.let { putExtra(EXTRA_TOKEN, it) }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
     }

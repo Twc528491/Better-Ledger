@@ -46,6 +46,7 @@ class PanelView internal constructor() {
     internal val listPositions = HashMap<String, Pair<Int, Int>>()
 
     internal fun openPage(next: PanelPage) {
+        pendingText = null
         newTag = ""
         isAmountFresh = true
         page = next
@@ -54,6 +55,13 @@ class PanelView internal constructor() {
     internal fun openText(field: PanelText) {
         openPage(PanelPage.TEXT)
         text = field
+    }
+
+    /** 悬浮窗里点了要打字的地方：等记账页接过去再打开。 */
+    internal var pendingText: PanelText? = null
+
+    internal fun openPendingText() {
+        pendingText?.let(::openText)
     }
 
     private companion object {

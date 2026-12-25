@@ -131,6 +131,10 @@ internal class PanelStage(val density: Float) {
     var isOpen = false
         private set
 
+    /** 一次展开停稳后调用，内容是每两帧的间隔（毫秒）。 */
+    var onOpened: (List<Float>) -> Unit = {}
+    private var openingFrames: ArrayList<Float>? = null
+
     /** 排版变了：有没有换上新内容、高度有没有变。 */
     var onLayoutChanged: (isContentNew: Boolean) -> Unit = {}
 
@@ -175,6 +179,7 @@ internal class PanelStage(val density: Float) {
 
     /** 展开成面板；[velocity] 为每秒的进度。 */
     fun expand(velocity: Float? = null) {
+        openingFrames = if (q < 0.1f) ArrayList() else null
         isOpen = true
         plateStart = null
         morph.put(1f)
@@ -346,6 +351,7 @@ internal class PanelStage(val density: Float) {
             var running = true
             while (running) {
                 withFrameNanos { time ->
+                    if (last != 0L) openingFrames?.add((time - last) / 1e6f)
                     val passed = if (last == 0L) FIRST_STEP else ((time - last) / 1e9).coerceAtMost(MAX_STEP)
                     last = time
                     now += passed / if (scale > 0f) scale else 1f
@@ -355,6 +361,8 @@ internal class PanelStage(val density: Float) {
                 }
             }
             isMoving = false
+            openingFrames?.let { if (isOpen && !isStill) onOpened(it) }
+            openingFrames = null
         }
     }
 

@@ -35,6 +35,14 @@ class PaymentCapsuleControllerTest {
             return attachWorks.also { attached = it }
         }
         override fun detach(isImmediate: Boolean) { attached = false }
+        /** 为 true 时先不让，等测试调用 [finishYield]。 */
+        var holdsYield = false
+        var finishYield: () -> Unit = {}
+        var stops = 0
+        override fun yieldTo(screen: CapsuleScreen, onDone: () -> Unit) {
+            if (holdsYield) finishYield = onDone else super.yieldTo(screen, onDone)
+        }
+        override fun stopYielding() { stops++ }
     }
 
     private class FakeActions : CapsuleActions {
@@ -43,7 +51,11 @@ class PaymentCapsuleControllerTest {
         override suspend fun leaveNotification(paymentId: String, silent: Boolean) {
             log += "notify $paymentId ${if (silent) "silent" else "alert"}"
         }
-        override fun openScreen(paymentId: String) { log += "open $paymentId" }
+        var token = 0
+        override fun openScreen(paymentId: String, token: Int) {
+            this.token = token
+            log += "open $paymentId"
+        }
         override fun onReleased(paymentId: String) { released += paymentId }
     }
 
@@ -64,6 +76,7 @@ class PaymentCapsuleControllerTest {
     }
 
     private class FakeScreen : CapsuleScreen {
+        override var veil = 0f
         var vanished = 0
         override fun vanish() { vanished++ }
     }
@@ -86,7 +99,7 @@ class PaymentCapsuleControllerTest {
         val screen = FakeScreen()
         expand()
         requestScreen()
-        assertTrue(onScreenOpened(payment, screen))
+        assertEquals(ScreenEntry.CONTINUE, onScreenOpened(payment, screen, actions.token))
         onScreenReady(screen)
         assertSame(screen, state.value?.screen)
         return screen
@@ -189,7 +202,10 @@ class PaymentCapsuleControllerTest {
             c.offer(p)
             c.expand()
             finish(p)
+            // 与真实的一次点击顺序相同：按下、撤销、抬起。
+            c.hold(true)
             c.undo()
+            c.hold(false)
             wait(10_000)
             assertEquals("撤销途中不会自己消失", CapsulePlace.RESULT, c.place)
             p.undone()
@@ -371,7 +387,7 @@ class PaymentCapsuleControllerTest {
         val c = controller()
         c.offer(a)
         val screen = FakeScreen()
-        assertFalse(c.onScreenOpened(b, screen))
+        assertEquals(ScreenEntry.DIRECT, c.onScreenOpened(b, screen))
         assertEquals("b", c.shownId)
         assertEquals(1, c.state.value?.waiting)
         assertFalse(host.attached)
@@ -387,7 +403,7 @@ class PaymentCapsuleControllerTest {
     fun `从通知打开并记账，结果胶囊接在记账页的位置上`() = runTest {
         val c = controller()
         val screen = FakeScreen()
-        assertFalse(c.onScreenOpened(b, screen))
+        assertEquals(ScreenEntry.DIRECT, c.onScreenOpened(b, screen))
         b.recorded()
         c.onScreenCollapsed(screen, CapsulePlace.RESULT)
         assertSame(screen, host.from)
@@ -409,6 +425,89 @@ class PaymentCapsuleControllerTest {
         runCurrent()
         assertEquals(1, screen.vanished)
         assertNull(c.state.value)
+        assertEquals("notify a silent", actions.log.last())
+    }
+
+    @Test
+    fun `1 秒没打开就留在悬浮窗，迟到的记账页自己结束`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.expand()
+        c.requestScreen()
+        c.requestScreen()
+        assertEquals("只启动一次", listOf("open a"), actions.log)
+        wait(999)
+        assertFalse(c.state.value!!.isBlocked)
+        wait(1)
+        assertTrue(c.state.value!!.isBlocked)
+        assertEquals(CapsulePlace.PANEL, c.place)
+        assertEquals(ScreenEntry.STALE, c.onScreenOpened(a, FakeScreen(), actions.token))
+        assertNull(c.state.value?.screen)
+        // 仍可正常记账
+        a.recorded()
+        assertEquals(CapsulePlace.RESULT, c.place)
+    }
+
+    @Test
+    fun `被拦下后收起再展开会重试`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.expand()
+        c.requestScreen()
+        wait(1_000)
+        c.close()
+        c.expand()
+        c.requestScreen()
+        assertEquals(2, actions.log.size)
+        assertFalse(c.state.value!!.isBlocked)
+    }
+
+    @Test
+    fun `等待期间记账、关闭或锁屏，请求作废`() = runTest {
+        val ways = listOf<PaymentCapsuleController.(FakePayment) -> Unit>({ it.recorded() }, { close() }, { interrupt() })
+        for (way in ways) {
+            val p = FakePayment("a")
+            val c = controller()
+            c.offer(p)
+            c.expand()
+            c.requestScreen()
+            c.way(p)
+            assertEquals(ScreenEntry.STALE, c.onScreenOpened(p, FakeScreen(), actions.token))
+            assertNull(c.state.value?.screen)
+        }
+    }
+
+    @Test
+    fun `正在让给记账页时关掉面板，仍由悬浮窗收回`() = runTest {
+        val c = controller()
+        host.holdsYield = true
+        c.offer(a)
+        c.expand()
+        c.requestScreen()
+        val screen = FakeScreen()
+        c.onScreenOpened(a, screen, actions.token)
+        c.onScreenReady(screen)
+        wait(5_000)
+        assertFalse("已经画出来，不算被拦下", c.state.value!!.isBlocked)
+        assertTrue(c.needsScreen(a, screen))
+        c.close()
+        host.finishYield()
+        assertEquals(1, host.stops)
+        assertNull(c.state.value?.screen)
+        assertEquals(CapsulePlace.CAPSULE, c.place)
+        assertFalse(c.needsScreen(a, screen))
+    }
+
+    @Test
+    fun `旋转后重建的记账页接着显示同一笔`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.toScreen(a)
+        val rebuilt = FakeScreen()
+        assertEquals(ScreenEntry.DIRECT, c.onScreenOpened(a, rebuilt, actions.token))
+        assertSame(rebuilt, c.state.value?.screen)
+        c.onScreenClosed(rebuilt)
+        runCurrent()
         assertEquals("notify a silent", actions.log.last())
     }
 }
