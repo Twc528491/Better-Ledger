@@ -95,6 +95,8 @@ class AppContainer(context: Context) {
         paymentEventMatcher = paymentEventMatcher,
         categoryPredictor = categoryPredictor,
         paymentNotificationPresenter = paymentNotificationPresenter,
+        tagRepository = tagRepository,
+        balanceCheckpointRepository = balanceCheckpointRepository,
         capsuleHost = OverlayCapsuleHost(context.applicationContext, appearance),
     )
 }

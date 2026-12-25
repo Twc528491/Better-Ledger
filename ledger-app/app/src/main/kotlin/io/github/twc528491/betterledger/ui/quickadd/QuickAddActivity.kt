@@ -88,11 +88,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.twc528491.betterledger.LedgerApplication
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.model.Category
@@ -135,7 +132,7 @@ import kotlinx.coroutines.launch
  */
 class QuickAddActivity : ComponentActivity() {
 
-    private lateinit var viewModel: QuickAddViewModel
+    private lateinit var editors: QuickAddEditors
     private val activePaymentId = mutableStateOf<String?>(null)
     private val reloadNonce = mutableIntStateOf(0)
 
@@ -160,10 +157,7 @@ class QuickAddActivity : ComponentActivity() {
         activePaymentId.value = paymentId
 
         val container = (application as LedgerApplication).container
-        viewModel = ViewModelProvider(
-            this,
-            viewModelFactory { initializer { QuickAddViewModel(container) } },
-        )[QuickAddViewModel::class.java]
+        editors = container.sensingCoordinator.quickAddEditors
 
         // 安全锁开启时同步阻止系统截取小窗缩略图/截屏（与 MainActivity 策略一致）。
         lifecycleScope.launch {
@@ -179,19 +173,17 @@ class QuickAddActivity : ComponentActivity() {
             val currentAppearance by appearance.collectAsStateWithLifecycle(initialValue = null)
             val currentPaymentId by activePaymentId
             val currentReloadNonce by reloadNonce
-            LaunchedEffect(currentPaymentId, currentReloadNonce) {
-                val id = currentPaymentId ?: return@LaunchedEffect
-                viewModel.load(
-                    id, forceReload = true, chosenCategoryId = intent?.getStringExtra(EXTRA_CATEGORY_ID),
-                )
+            val editor = currentPaymentId?.let { remember(it) { editors.of(it) } } ?: return@setContent
+            LaunchedEffect(editor, currentReloadNonce) {
+                editor.load(chosenCategoryId = intent?.getStringExtra(EXTRA_CATEGORY_ID))
             }
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val uiState by editor.uiState.collectAsStateWithLifecycle()
 
             currentAppearance?.let { look ->
                 LedgerTheme(look) {
                     QuickAddOverlay(
                         state = uiState,
-                        actions = viewModel,
+                        actions = editor,
                         onFinish = { finish() },
                     )
                 }
@@ -209,6 +201,11 @@ class QuickAddActivity : ComponentActivity() {
         val paymentId = intent.getStringExtra(EXTRA_PAYMENT_ID)?.takeIf { it.isNotBlank() } ?: return
         activePaymentId.value = paymentId
         reloadNonce.intValue += 1
+    }
+
+    override fun onDestroy() {
+        if (isFinishing && ::editors.isInitialized) activePaymentId.value?.let(editors::release)
+        super.onDestroy()
     }
 
     override fun onResume() {

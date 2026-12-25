@@ -1,11 +1,16 @@
 package io.github.twc528491.betterledger.ui.quickadd
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import io.github.twc528491.betterledger.R
-import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.data.repository.AccountRepository
+import io.github.twc528491.betterledger.data.repository.BalanceCheckpointRepository
+import io.github.twc528491.betterledger.data.repository.CategoryRepository
+import io.github.twc528491.betterledger.data.repository.LedgerRepository
+import io.github.twc528491.betterledger.data.repository.MerchantRepository
+import io.github.twc528491.betterledger.data.repository.PendingPaymentRepository
 import io.github.twc528491.betterledger.data.repository.PendingPaymentValidation
+import io.github.twc528491.betterledger.data.repository.TagRepository
 import io.github.twc528491.betterledger.data.repository.TransactionDraft
+import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.domain.calc.AccountRules
 import io.github.twc528491.betterledger.domain.calc.CalibrationRules
 import io.github.twc528491.betterledger.domain.calc.TransactionRules
@@ -22,6 +27,7 @@ import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
 import io.github.twc528491.betterledger.sensing.PendingRecord
 import io.github.twc528491.betterledger.sensing.PendingRecordResult
+import io.github.twc528491.betterledger.sensing.SensingCoordinator
 import io.github.twc528491.betterledger.sensing.toEvent
 import io.github.twc528491.betterledger.ui.transaction.AmountEntry
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
@@ -31,6 +37,8 @@ import io.github.twc528491.betterledger.util.UserFacingException
 import io.github.twc528491.betterledger.util.toUiText
 import io.github.twc528491.betterledger.viewmodel.AddTransactionViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -102,8 +110,13 @@ data class QuickAddUiState(
     /** 等待上述确认的账单时间，以及确认后这些账户的当前余额是否不变（之后校准过）。 */
     val pendingBillTime: Long = 0L,
     val startMoveKeepsBalance: Boolean = false,
+    /** 账户没有依据、退回到第一个可用账户；提示核对，仍可记账。用户选过账户后为 false。 */
+    val isAccountGuessed: Boolean = false,
+    /** 正在换账本：重新加载期间不接受修改。 */
+    val isSwitchingLedger: Boolean = false,
     val isSaving: Boolean = false,
-    val finished: Boolean = false,
+    /** 已记账或已忽略，可以撤销；为 null 表示还在填写。 */
+    val outcome: QuickAddOutcome? = null,
     val error: UiText? = null,
 ) {
     val involvedAccountIds: List<String>
@@ -111,17 +124,36 @@ data class QuickAddUiState(
 
     /** 没改过日期时，账单时间就是真实的付款时刻，可以直接判断在校准之前还是之后。 */
     val isTimeKnown: Boolean get() = payment?.occurredAt == time
+
+    val categories: List<Category>
+        get() = when (type) {
+            TransactionType.EXPENSE -> expenseCategories
+            TransactionType.INCOME -> incomeCategories
+            TransactionType.TRANSFER -> emptyList()
+        }
+
+    val finished: Boolean get() = outcome != null
+}
+
+/** 这笔付款的处理结果。 */
+sealed interface QuickAddOutcome {
+    data class Recorded(val transactionId: String) : QuickAddOutcome
+    data object Ignored : QuickAddOutcome
 }
 
 /**
- * 小窗界面需要的全部操作（由 [QuickAddViewModel] 实现）。界面只依赖该接口，便于用假实现做 Compose 界面测试。
+ * 小窗界面需要的全部操作（由 [QuickAddEditor] 实现）。界面只依赖该接口，便于用假实现做 Compose 界面测试。
  */
 interface QuickAddActions {
     fun selectLedger(newLedgerId: String)
     fun setType(type: TransactionType)
     fun setAmountText(raw: String)
+
+    /** 恢复成付款通知里的金额。 */
+    fun restoreAmount()
     fun setAccountId(id: String?)
     fun setTargetAccountId(id: String?)
+    fun swapAccounts()
     fun selectPrimaryCategory(rootId: String)
     fun selectSecondaryCategory(categoryId: String)
     fun setMerchantText(text: String)
@@ -136,109 +168,163 @@ interface QuickAddActions {
     fun dismissMoveAccountStart()
     fun dismissPayment()
     fun save(moveAccountStart: Boolean = false)
+
+    /** 撤销刚才的记账：账单移入回收站，回到填写状态，改过的内容都在。 */
+    fun undoRecord()
+
+    /** 撤销刚才的忽略。 */
+    fun undoDismiss()
 }
 
-class QuickAddViewModel(
-    private val container: AppContainer,
-) : ViewModel(), QuickAddActions {
+/** 编辑器读写数据用到的仓库。 */
+class QuickAddDeps(
+    val settings: SettingsRepository,
+    val ledgerRepository: LedgerRepository,
+    val accountRepository: AccountRepository,
+    val categoryRepository: CategoryRepository,
+    val merchantRepository: MerchantRepository,
+    val tagRepository: TagRepository,
+    val balanceCheckpointRepository: BalanceCheckpointRepository,
+    val pendingPaymentRepository: PendingPaymentRepository,
+)
+
+/**
+ * 一笔待确认付款的草稿与编辑逻辑。不依赖任何 Activity 或窗口：悬浮窗与小窗用的是同一个实例，
+ * 换窗口、旋转、收起后再打开，改过的内容都在。只在主线程使用。
+ */
+class QuickAddEditor internal constructor(
+    val paymentId: String,
+    private val deps: QuickAddDeps,
+    private val coordinator: SensingCoordinator,
+    private val scope: CoroutineScope,
+) : QuickAddActions {
+
+    private enum class Field { LEDGER, TYPE, AMOUNT, ACCOUNT, CATEGORY, MERCHANT, NOTE, TAGS, TIME }
 
     private val _uiState = MutableStateFlow(QuickAddUiState())
     val uiState: StateFlow<QuickAddUiState> = _uiState
 
+    /** 用户改过的内容；付款有新信息（与银行短信合并）时不覆盖。 */
+    private val touched = mutableSetOf<Field>()
+
+    /** 换类型前的分类，换回来时恢复。 */
+    private val categoryByType = mutableMapOf<TransactionType, CategoryDraft>()
     private var loadGeneration = 0
-    private var lastLoadedPaymentId: String? = null
     private var predictedSecondaryOrder: List<String> = emptyList()
 
-    /** [chosenCategoryId] 为用户在悬浮胶囊里已经改选的分类，打开小窗后保持选中。 */
-    fun load(paymentId: String, forceReload: Boolean = false, chosenCategoryId: String? = null) {
-        if (!forceReload && lastLoadedPaymentId == paymentId && !_uiState.value.loading) return
-        lastLoadedPaymentId = paymentId
+    private class CategoryDraft(
+        val categoryId: String?,
+        val isPredicted: Boolean,
+        val candidates: List<Category>,
+        val reason: PredictionReason?,
+    )
+
+    private val canEdit: Boolean get() = _uiState.value.run { !isSaving && !isSwitchingLedger && !finished }
+
+    /** 用户有没有改过任何内容。 */
+    val isTouched: Boolean get() = touched.isNotEmpty()
+
+    /**
+     * 读取付款并预测；已经有草稿时重新读取，只更新用户没有改过的内容。
+     * [chosenCategoryId] 为用户在悬浮胶囊里已经改选的分类，打开后保持选中。
+     */
+    fun load(chosenCategoryId: String? = null): Job = scope.launch { loadNow(chosenCategoryId) }
+
+    suspend fun loadNow(chosenCategoryId: String? = null) {
+        val before = _uiState.value
+        if (before.isSaving || before.outcome != null) return
         val generation = ++loadGeneration
-        _uiState.value = QuickAddUiState(loading = true)
-
-        viewModelScope.launch {
-            try {
-                container.ledgerRepository.ensureDefaultLedger()
-                val blindMode = container.settings.securityLockEnabled.first()
-                val lastUsedAccountId = container.settings.lastUsedAccountId.first()
-                val validation = container.pendingPaymentRepository.validateForReview(paymentId, lastUsedAccountId)
-                if (generation != loadGeneration) return@launch
-
-                if (validation == null) {
-                    container.paymentNotificationPresenter.cancel(paymentId)
-                    _uiState.value = QuickAddUiState(loading = false, notFound = true, blindMode = blindMode)
-                    return@launch
-                }
-
-                val payment = validation.payment
-                if (payment.status != PendingPaymentStatus.PENDING) {
-                    container.paymentNotificationPresenter.cancel(paymentId)
-                    _uiState.value = QuickAddUiState(
-                        loading = false,
-                        alreadyHandled = true,
-                        payment = payment,
-                        blindMode = blindMode,
-                    )
-                    return@launch
-                }
-
-                val ledgers = container.ledgerRepository.ledgers.first().filter { !it.isArchived }
-                val targetLedger = ledgers.firstOrNull { it.id == payment.ledgerId }
-                    ?: ledgers.firstOrNull { it.baseCurrency == payment.currency }
-                    ?: ledgers.firstOrNull()
-
-                if (targetLedger == null) {
-                    _uiState.value = QuickAddUiState(
-                        loading = false,
-                        payment = payment,
-                        validation = validation,
-                        blindMode = blindMode,
-                        error = UiText.res(R.string.add_error_ledger_not_ready),
-                    )
-                    return@launch
-                }
-
-                val loaded = loadLedgerScope(
-                    payment = payment,
-                    validation = validation,
-                    ledger = targetLedger,
-                    ledgers = ledgers,
-                    blindMode = blindMode,
-                    type = payment.predictedType,
-                    amountText = Money.formatMinor(payment.amount).replace(",", ""),
-                    time = payment.occurredAt,
-                    note = "",
-                    preserveExistingIds = true,
+        try {
+            deps.ledgerRepository.ensureDefaultLedger()
+            val blindMode = deps.settings.securityLockEnabled.first()
+            val lastUsedAccountId = deps.settings.lastUsedAccountId.first()
+            val validation = deps.pendingPaymentRepository.validateForReview(paymentId, lastUsedAccountId)
+            if (generation != loadGeneration) return
+            val payment = validation?.payment
+            if (payment == null || payment.status != PendingPaymentStatus.PENDING) {
+                _uiState.value = QuickAddUiState(
+                    loading = false, notFound = payment == null, alreadyHandled = payment != null,
+                    payment = payment, blindMode = blindMode,
                 )
-                if (generation != loadGeneration) return@launch
-                _uiState.value = loaded
-                (loaded.expenseCategories + loaded.incomeCategories).firstOrNull { it.id == chosenCategoryId }?.let {
-                    if (it.parentId == null) selectPrimaryCategory(it.id) else selectSecondaryCategory(it.id)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (generation == loadGeneration) {
-                    _uiState.value = QuickAddUiState(
-                        loading = false,
-                        error = e.toUiText(R.string.add_error_load_failed),
-                    )
-                }
+                return
+            }
+            val ledgers = deps.ledgerRepository.ledgers.first().filter { !it.isArchived }
+            val ledger = ledgers.firstOrNull { it.id == before.ledgerId && Field.LEDGER in touched }
+                ?: ledgers.firstOrNull { it.id == payment.ledgerId }
+                ?: ledgers.firstOrNull { it.baseCurrency == payment.currency }
+                ?: ledgers.firstOrNull()
+            if (ledger == null) {
+                _uiState.value = QuickAddUiState(
+                    loading = false, payment = payment, validation = validation, blindMode = blindMode,
+                    error = UiText.res(R.string.add_error_ledger_not_ready),
+                )
+                return
+            }
+            val fresh = loadLedgerScope(
+                payment = payment,
+                validation = validation,
+                ledger = ledger,
+                ledgers = ledgers,
+                blindMode = blindMode,
+                type = if (Field.TYPE in touched) before.type else payment.predictedType,
+                amountText = if (Field.AMOUNT in touched) before.amountText else plainAmount(payment.amount),
+                time = if (Field.TIME in touched) before.time else payment.occurredAt,
+                note = before.note,
+                preserveExistingIds = Field.LEDGER !in touched,
+            )
+            if (generation != loadGeneration) return
+            _uiState.value = keepTouched(_uiState.value, fresh)
+            fresh.categories.firstOrNull { it.id == chosenCategoryId }?.let {
+                if (it.parentId == null) selectPrimaryCategory(it.id) else selectSecondaryCategory(it.id)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (generation == loadGeneration && _uiState.value.loading) {
+                _uiState.value = QuickAddUiState(loading = false, error = e.toUiText(R.string.add_error_load_failed))
             }
         }
     }
 
+    /** 把用户改过、且在新数据里仍然有效的内容放回 [fresh]。 */
+    private fun keepTouched(old: QuickAddUiState, fresh: QuickAddUiState): QuickAddUiState {
+        var state = fresh.copy(selectedTagIds = old.selectedTagIds.filterTo(mutableSetOf()) { id -> fresh.tags.any { it.id == id } })
+        if (Field.ACCOUNT in touched && fresh.accounts.any { it.id == old.accountId }) {
+            state = state.copy(
+                accountId = old.accountId,
+                isAccountGuessed = false,
+                targetAccountId = old.targetAccountId.takeIf { id -> fresh.accounts.any { it.id == id } },
+            )
+        }
+        if (Field.CATEGORY in touched && fresh.categories.any { it.id == old.categoryId }) {
+            state = state.copy(
+                categoryId = old.categoryId,
+                selectedRootId = old.selectedRootId,
+                secondaryQuickPicks = old.secondaryQuickPicks,
+                isCategoryPredicted = false,
+            )
+        }
+        if (Field.MERCHANT in touched) {
+            state = state.copy(
+                merchantId = old.merchantId?.takeIf { id -> fresh.merchants.any { it.id == id } },
+                merchantText = old.merchantText,
+            )
+        }
+        return state
+    }
+
     /**
-     * 切换目标账本：重新加载目标账本的分类、同币种账户、（非盲记时）商家与标签，并重新运行预测。
+     * 切换目标账本：保留类型、金额、日期与备注，重新加载目标账本的分类、同币种账户、
+     * （非盲记时）商家与标签，并重新预测。
      */
     override fun selectLedger(newLedgerId: String) {
         val s = _uiState.value
         val payment = s.payment ?: return
-        if (s.ledgerId == newLedgerId) return
+        if (s.ledgerId == newLedgerId || !canEdit) return
         val targetLedger = s.ledgers.firstOrNull { it.id == newLedgerId } ?: return
         val generation = ++loadGeneration
-
-        viewModelScope.launch {
+        _uiState.value = s.copy(isSwitchingLedger = true, error = null)
+        scope.launch {
             try {
                 val loaded = loadLedgerScope(
                     payment = payment,
@@ -253,6 +339,9 @@ class QuickAddViewModel(
                     preserveExistingIds = false,
                 )
                 if (generation != loadGeneration) return@launch
+                touched += Field.LEDGER
+                touched -= setOf(Field.ACCOUNT, Field.CATEGORY, Field.MERCHANT, Field.TAGS)
+                categoryByType.clear()
                 _uiState.value = loaded
             } catch (e: CancellationException) {
                 throw e
@@ -277,22 +366,22 @@ class QuickAddViewModel(
         preserveExistingIds: Boolean,
     ): QuickAddUiState {
         val accounts = AccountRules.usableIn(
-            container.accountRepository.observeByCurrency(ledger.baseCurrency).first(),
+            deps.accountRepository.observeByCurrency(ledger.baseCurrency).first(),
             ledger.baseCurrency,
         )
-        val allCategories = container.categoryRepository.getByLedger(ledger.id).filter { !it.isArchived }
+        val allCategories = deps.categoryRepository.getByLedger(ledger.id).filter { !it.isArchived }
         val expenseCats = allCategories.filter { it.type == CategoryType.EXPENSE }
         val incomeCats = allCategories.filter { it.type == CategoryType.INCOME }
-        val tags = container.tagRepository.getByLedger(ledger.id).filter { !it.isArchived }
+        val tags = deps.tagRepository.getByLedger(ledger.id).filter { !it.isArchived }
 
         val allMerchants = if (blindMode) {
             emptyList()
         } else {
-            container.merchantRepository.getByLedger(ledger.id).filter { !it.isArchived }
+            deps.merchantRepository.getByLedger(ledger.id).filter { !it.isArchived }
         }
 
         val syntheticEvent = payment.toEvent(type, ledger.baseCurrency)
-        val prediction = container.sensingCoordinator.predictForEvent(syntheticEvent, overrideLedgerId = ledger.id)
+        val prediction = coordinator.predictForEvent(syntheticEvent, overrideLedgerId = ledger.id)
         predictedSecondaryOrder = prediction.secondaryQuickPicks
 
         val activeCatsForType = when (type) {
@@ -345,7 +434,7 @@ class QuickAddViewModel(
         } else {
             QuickAddBlindPolicy.exposedMerchants(
                 blindMode = false,
-                merchants = container.merchantRepository.getByCategory(ledger.id, selectedRootId),
+                merchants = deps.merchantRepository.getByCategory(ledger.id, selectedRootId),
             )
         }
 
@@ -371,6 +460,8 @@ class QuickAddViewModel(
             type = type,
             amountText = amountText,
             accountId = resolvedAccountId,
+            isAccountGuessed = type != TransactionType.TRANSFER &&
+                isAccountGuessed(payment, ledger.baseCurrency, accounts, resolvedAccountId),
             targetAccountId = resolvedTargetAccountId,
             categoryId = resolvedCategoryId,
             selectedRootId = selectedRootId,
@@ -395,53 +486,85 @@ class QuickAddViewModel(
         )
     }
 
+    /** 预选的是第一个账户，而它既不是这个渠道记住的，也不是上次用过的：没有依据。只有一个账户时不用核对。 */
+    private suspend fun isAccountGuessed(
+        payment: PendingPayment,
+        currency: String,
+        accounts: List<Account>,
+        accountId: String?,
+    ): Boolean = accounts.size > 1 && accountId == accounts.first().id &&
+        deps.pendingPaymentRepository.findValidMappedAccountId(payment.channelKey, currency) != accountId &&
+        deps.settings.lastUsedAccountId.first() != accountId
+
     override fun setType(type: TransactionType) {
         val s = _uiState.value
-        if (s.type == type) return
-        _uiState.value = s.copy(
-            type = type,
-            categoryId = null,
-            selectedRootId = null,
-            secondaryQuickPicks = emptyList(),
-            candidateCategories = QuickAddCategories.candidates(
-                when (type) {
-                    TransactionType.EXPENSE -> s.expenseCategories
-                    TransactionType.INCOME -> s.incomeCategories
-                    TransactionType.TRANSFER -> emptyList()
-                },
-                emptyList(),
-            ),
-            isCategoryPredicted = false,
-            predictionReason = null,
+        if (s.type == type || !canEdit) return
+        touched += Field.TYPE
+        categoryByType[s.type] = CategoryDraft(s.categoryId, s.isCategoryPredicted, s.candidateCategories, s.predictionReason)
+        val next = s.copy(type = type)
+        val kept = categoryByType[type]
+        val rootId = CategorySelection.selectedRootId(next.categories, kept?.categoryId)
+        _uiState.value = next.copy(
+            categoryId = kept?.categoryId,
+            selectedRootId = rootId,
+            secondaryQuickPicks = buildSecondaryQuickPicks(next.categories, rootId, predictedSecondaryOrder),
+            candidateCategories = kept?.candidates ?: QuickAddCategories.candidates(next.categories, emptyList()),
+            isCategoryPredicted = kept?.isPredicted == true,
+            predictionReason = kept?.reason,
             targetAccountId = null,
             merchantId = if (type == TransactionType.TRANSFER) null else s.merchantId,
             merchantText = if (type == TransactionType.TRANSFER) "" else s.merchantText,
             merchantOptions = emptyList(),
             error = null,
         )
+        rootId?.let(::refreshMerchantOptionsForRoot)
     }
 
     override fun setAmountText(raw: String) {
         // 仅允许数字与最多一个小数点及两位小数
         val filtered = raw.replace("，", "").replace(",", "").replace("。", ".")
         if (filtered.isEmpty() || filtered.matches(Regex("""\d*(\.\d{0,2})?"""))) {
+            if (!canEdit) return
+            touched += Field.AMOUNT
             _uiState.value = _uiState.value.copy(amountText = filtered, error = null)
         }
     }
 
+    override fun restoreAmount() {
+        val payment = _uiState.value.payment ?: return
+        if (!canEdit) return
+        touched -= Field.AMOUNT
+        _uiState.value = _uiState.value.copy(amountText = plainAmount(payment.amount), error = null)
+    }
+
     override fun setAccountId(id: String?) {
+        if (!canEdit) return
+        touched += Field.ACCOUNT
         val s = _uiState.value
         val nextTarget = if (s.targetAccountId == id) null else s.targetAccountId
-        _uiState.value = s.copy(accountId = id, targetAccountId = nextTarget, error = null)
+        _uiState.value = s.copy(accountId = id, isAccountGuessed = false, targetAccountId = nextTarget, error = null)
+    }
+
+    /** 转出与转入对调；转入还没选时不动。 */
+    override fun swapAccounts() {
+        val s = _uiState.value
+        val target = s.targetAccountId ?: return
+        if (!canEdit) return
+        touched += Field.ACCOUNT
+        _uiState.value = s.copy(accountId = target, isAccountGuessed = false, targetAccountId = s.accountId, error = null)
     }
 
     override fun setTargetAccountId(id: String?) {
+        if (!canEdit) return
+        touched += Field.ACCOUNT
         _uiState.value = _uiState.value.copy(targetAccountId = id, error = null)
     }
 
     override fun selectPrimaryCategory(rootId: String) {
+        if (!canEdit) return
+        touched += Field.CATEGORY
         val s = _uiState.value
-        val categories = activeCategoriesOf(s)
+        val categories = s.categories
         val picks = buildSecondaryQuickPicks(categories, rootId, predictedSecondaryOrder)
         _uiState.value = s.copy(
             selectedRootId = rootId,
@@ -454,8 +577,10 @@ class QuickAddViewModel(
     }
 
     override fun selectSecondaryCategory(categoryId: String) {
+        if (!canEdit) return
+        touched += Field.CATEGORY
         val s = _uiState.value
-        val categories = activeCategoriesOf(s)
+        val categories = s.categories
         val rootId = CategorySelection.selectedRootId(categories, categoryId)
         val rootChanged = rootId != s.selectedRootId
         _uiState.value = s.copy(
@@ -473,6 +598,8 @@ class QuickAddViewModel(
     }
 
     override fun setMerchantText(text: String) {
+        if (!canEdit) return
+        touched += Field.MERCHANT
         _uiState.value = _uiState.value.copy(
             merchantText = text,
             merchantId = null,
@@ -481,6 +608,8 @@ class QuickAddViewModel(
     }
 
     override fun clearMerchant() {
+        if (!canEdit) return
+        touched += Field.MERCHANT
         _uiState.value = _uiState.value.copy(
             merchantText = "",
             merchantId = null,
@@ -490,6 +619,8 @@ class QuickAddViewModel(
 
     /** 仅在非盲记模式（!blindMode）下供 UI 选择已有商家。 */
     override fun pickExistingMerchant(merchantId: String) {
+        if (!canEdit) return
+        touched += Field.MERCHANT
         val s = _uiState.value
         if (s.blindMode) return
         val picked = (s.merchantOptions + s.merchants).firstOrNull { it.id == merchantId } ?: return
@@ -512,16 +643,16 @@ class QuickAddViewModel(
             onDone(Result.failure(UserFacingException(R.string.add_error_ledger_not_ready)))
             return
         }
-        viewModelScope.launch {
-            val rootId = CategorySelection.merchantRootId(activeCategoriesOf(s), s.categoryId)
-            container.merchantRepository.addMerchant(ledgerId, name, rootId?.let { setOf(it) } ?: emptySet())
+        scope.launch {
+            val rootId = CategorySelection.merchantRootId(s.categories, s.categoryId)
+            deps.merchantRepository.addMerchant(ledgerId, name, rootId?.let { setOf(it) } ?: emptySet())
                 .onSuccess { created ->
                     val current = _uiState.value
                     if (current.ledgerId == ledgerId && !current.blindMode) {
                         _uiState.value = current.copy(
                             merchants = (current.merchants + created).distinctBy { it.id },
                             merchantOptions = (current.merchantOptions + created).distinctBy { it.id },
-                            merchantId = created.id,
+                            merchantId = created.id.also { touched += Field.MERCHANT },
                             merchantText = created.name,
                         )
                     }
@@ -532,6 +663,8 @@ class QuickAddViewModel(
     }
 
     override fun setSelectedTagIds(ids: Set<String>) {
+        if (!canEdit) return
+        touched += Field.TAGS
         _uiState.value = _uiState.value.copy(selectedTagIds = ids)
     }
 
@@ -541,8 +674,8 @@ class QuickAddViewModel(
             onDone(Result.failure(UserFacingException(R.string.add_error_ledger_not_ready)))
             return
         }
-        viewModelScope.launch {
-            container.tagRepository.addTag(ledgerId, name)
+        scope.launch {
+            deps.tagRepository.addTag(ledgerId, name)
                 .onSuccess { tag ->
                     val current = _uiState.value
                     if (current.ledgerId == ledgerId) {
@@ -555,10 +688,14 @@ class QuickAddViewModel(
     }
 
     override fun setNote(note: String) {
+        if (!canEdit) return
+        touched += Field.NOTE
         _uiState.value = _uiState.value.copy(note = note)
     }
 
     override fun setTime(ms: Long) {
+        if (!canEdit) return
+        touched += Field.TIME
         _uiState.value = _uiState.value.copy(time = ms, error = null)
     }
 
@@ -571,27 +708,50 @@ class QuickAddViewModel(
         _uiState.value = _uiState.value.copy(accountsStartingLater = emptyList())
     }
 
-    /** 忽略当前待确认记录，撤掉通知并关闭小窗。 */
+    /** 忽略这笔付款；已在别处处理过时改为说明，不算忽略。 */
     override fun dismissPayment() {
-        val payment = _uiState.value.payment ?: run {
-            _uiState.value = _uiState.value.copy(finished = true)
-            return
+        val s = _uiState.value
+        if (!canEdit || s.payment == null) return
+        _uiState.value = s.copy(isSaving = true, error = null)
+        scope.launch {
+            val dismissed = coordinator.handleDismissAction(paymentId)
+            _uiState.value = _uiState.value.copy(
+                isSaving = false,
+                outcome = QuickAddOutcome.Ignored.takeIf { dismissed },
+                alreadyHandled = !dismissed,
+            )
         }
-        viewModelScope.launch {
-            val dismissed = container.sensingCoordinator.handleDismissAction(payment.id)
-            _uiState.value = _uiState.value.copy(finished = dismissed, alreadyHandled = !dismissed)
+    }
+
+    override fun undoRecord() {
+        val recorded = _uiState.value.outcome as? QuickAddOutcome.Recorded ?: return
+        undo { coordinator.undoConfirmation(paymentId, recorded.transactionId) }
+    }
+
+    override fun undoDismiss() {
+        if (_uiState.value.outcome != QuickAddOutcome.Ignored) return
+        undo { coordinator.reopenPending(paymentId).isSuccess }
+    }
+
+    private fun undo(block: suspend () -> Boolean) {
+        val s = _uiState.value
+        if (s.isSaving) return
+        _uiState.value = s.copy(isSaving = true)
+        scope.launch {
+            val undone = block()
+            _uiState.value = _uiState.value.run { copy(isSaving = false, outcome = outcome.takeIf { !undone }) }
         }
     }
 
     /**
      * 确认入库：
-     * - 走 [io.github.twc528491.betterledger.sensing.SensingCoordinator.recordPending]，与通知、胶囊共用；
+     * - 走 [SensingCoordinator.recordPending]，与通知、胶囊共用；
      * - 保留“补记早于账户起始时间”的确认弹窗逻辑；
      * - 已在别处记过或忽略时不再写入。
      */
     override fun save(moveAccountStart: Boolean) {
         val s = _uiState.value
-        if (s.isSaving || s.finished) return
+        if (s.isSaving || s.isSwitchingLedger || s.finished) return
         val payment = s.payment ?: return
         val ledgerId = s.ledgerId
         if (ledgerId == null) {
@@ -605,7 +765,7 @@ class QuickAddViewModel(
         }
 
         _uiState.value = s.copy(isSaving = true, error = null)
-        viewModelScope.launch {
+        scope.launch {
             try {
                 val accountId = s.accountId.orEmpty()
                 if (accountId.isEmpty()) {
@@ -633,7 +793,7 @@ class QuickAddViewModel(
                     }
                 }
 
-                val checkpoints = container.balanceCheckpointRepository.checkpointTimesOnDay(s.involvedAccountIds, s.time)
+                val checkpoints = deps.balanceCheckpointRepository.checkpointTimesOnDay(s.involvedAccountIds, s.time)
                 val billTime = CalibrationRules.billTime(s.time, checkpoints, s.isTimeKnown)
 
                 // 若早于账户起始日期且尚未获得用户确认，先弹确认框，不提前建商家。
@@ -651,7 +811,7 @@ class QuickAddViewModel(
                 val effectiveMoveStart = moveAccountStart || startingLater.isNotEmpty()
 
                 val isTransfer = s.type == TransactionType.TRANSFER
-                val result = container.sensingCoordinator.recordPending(
+                val result = coordinator.recordPending(
                     payment.id,
                     PendingRecord(
                         draft = TransactionDraft(
@@ -673,7 +833,11 @@ class QuickAddViewModel(
                 )
                 when (result) {
                     is PendingRecordResult.Recorded ->
-                        _uiState.value = _uiState.value.copy(isSaving = false, finished = true, error = null)
+                        _uiState.value = _uiState.value.copy(
+                            isSaving = false,
+                            outcome = QuickAddOutcome.Recorded(result.transactionId),
+                            error = null,
+                        )
                     PendingRecordResult.AlreadyHandled ->
                         _uiState.value = _uiState.value.copy(isSaving = false, alreadyHandled = true, error = null)
                     is PendingRecordResult.Failed -> {
@@ -705,7 +869,7 @@ class QuickAddViewModel(
     }
 
     private suspend fun askToMoveAccountStart(accounts: List<Account>, billTime: Long) {
-        val keepsBalance = container.accountRepository.areCalibratedAfter(accounts.map { it.id }, billTime)
+        val keepsBalance = deps.accountRepository.areCalibratedAfter(accounts.map { it.id }, billTime)
         _uiState.value = _uiState.value.copy(
             isSaving = false,
             accountsStartingLater = accounts,
@@ -719,8 +883,8 @@ class QuickAddViewModel(
         val s = _uiState.value
         if (s.blindMode || s.type == TransactionType.TRANSFER) return
         val ledgerId = s.ledgerId ?: return
-        viewModelScope.launch {
-            runCatching { container.merchantRepository.getByCategory(ledgerId, rootId) }
+        scope.launch {
+            runCatching { deps.merchantRepository.getByCategory(ledgerId, rootId) }
                 .onSuccess { options ->
                     val current = _uiState.value
                     if (!current.blindMode && current.ledgerId == ledgerId && current.selectedRootId == rootId) {
@@ -730,12 +894,6 @@ class QuickAddViewModel(
                     }
                 }
         }
-    }
-
-    private fun activeCategoriesOf(state: QuickAddUiState): List<Category> = when (state.type) {
-        TransactionType.EXPENSE -> state.expenseCategories
-        TransactionType.INCOME -> state.incomeCategories
-        TransactionType.TRANSFER -> emptyList()
     }
 
     private fun buildSecondaryQuickPicks(
@@ -754,10 +912,38 @@ class QuickAddViewModel(
         )
     }
 
-    companion object {
-        private val START_TIME_ERRORS = setOf(
+    private companion object {
+        val START_TIME_ERRORS = setOf(
             R.string.err_time_before_account_start,
             R.string.err_time_before_target_start,
         )
+
+        fun plainAmount(minor: Long): String = Money.formatMinor(minor).replace(",", "")
+    }
+}
+
+/** 按付款 id 存在内存里的草稿。只在主线程使用。 */
+class QuickAddEditors(private val create: (String) -> QuickAddEditor) {
+    private val editors = LinkedHashMap<String, QuickAddEditor>()
+
+    /** 没有时新建；调用方负责 [QuickAddEditor.load]。 */
+    fun of(paymentId: String): QuickAddEditor {
+        val editor = editors.remove(paymentId) ?: create(paymentId)
+        editors[paymentId] = editor
+        while (editors.size > MAX_DRAFTS) editors.remove(editors.keys.first())
+        return editor
+    }
+
+    fun find(paymentId: String): QuickAddEditor? = editors[paymentId]
+
+    /** 不再显示：已处理或没有改过的不必留着，改过的留到下次打开。 */
+    fun release(paymentId: String) {
+        val editor = editors[paymentId] ?: return
+        val state = editor.uiState.value
+        if (state.finished || state.alreadyHandled || state.notFound || !editor.isTouched) editors.remove(paymentId)
+    }
+
+    private companion object {
+        const val MAX_DRAFTS = 20
     }
 }

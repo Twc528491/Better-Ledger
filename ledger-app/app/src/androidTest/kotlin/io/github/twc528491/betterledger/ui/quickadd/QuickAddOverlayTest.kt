@@ -85,6 +85,10 @@ class QuickAddOverlayTest {
         override fun setAmountText(raw: String) = Unit
         override fun setAccountId(id: String?) = Unit
         override fun setTargetAccountId(id: String?) = Unit
+        override fun swapAccounts() = Unit
+        override fun restoreAmount() = Unit
+        override fun undoRecord() = Unit
+        override fun undoDismiss() = Unit
         override fun selectPrimaryCategory(rootId: String) {
             primaryPicks += rootId
             onState {

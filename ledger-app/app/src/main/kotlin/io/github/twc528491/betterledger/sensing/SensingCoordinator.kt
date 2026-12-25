@@ -16,12 +16,14 @@ import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.repository.AccountRepository
+import io.github.twc528491.betterledger.data.repository.BalanceCheckpointRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
 import io.github.twc528491.betterledger.data.repository.MerchantRepository
 import io.github.twc528491.betterledger.data.repository.PendingPaymentDraft
 import io.github.twc528491.betterledger.data.repository.PendingPaymentRepository
 import io.github.twc528491.betterledger.data.repository.PendingPaymentValidation
+import io.github.twc528491.betterledger.data.repository.TagRepository
 import io.github.twc528491.betterledger.data.repository.TransactionDraft
 import io.github.twc528491.betterledger.data.repository.TransactionRepository
 import io.github.twc528491.betterledger.data.repository.toDomain
@@ -57,6 +59,9 @@ import io.github.twc528491.betterledger.sensing.capsule.NoCapsuleHost
 import io.github.twc528491.betterledger.sensing.capsule.PaymentCapsuleController
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddActivity
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddCategories
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddDeps
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddEditor
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddEditors
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
 import io.github.twc528491.betterledger.util.Money
 import java.util.concurrent.ConcurrentHashMap
@@ -173,6 +178,8 @@ class SensingCoordinator(
     private val paymentEventMatcher: PaymentEventMatcher,
     private val categoryPredictor: CategoryPredictor,
     val paymentNotificationPresenter: PaymentNotificationPresenter,
+    tagRepository: TagRepository = TagRepository(database.tagDao()),
+    balanceCheckpointRepository: BalanceCheckpointRepository = BalanceCheckpointRepository(database, transactionRepository),
     val diagnostics: SensingDiagnostics = SensingDiagnostics.shared,
     capsuleHost: CapsuleHost = NoCapsuleHost,
 ) {
@@ -212,6 +219,15 @@ class SensingCoordinator(
             }
         },
     )
+
+    /** 正在处理的付款草稿，悬浮窗与小窗共用。 */
+    val quickAddEditors: QuickAddEditors = run {
+        val deps = QuickAddDeps(
+            settings, ledgerRepository, accountRepository, categoryRepository, merchantRepository,
+            tagRepository, balanceCheckpointRepository, pendingPaymentRepository,
+        )
+        QuickAddEditors { paymentId -> QuickAddEditor(paymentId, deps, this, mainScope) }
+    }
 
     private val recentMetaByPaymentId = ConcurrentHashMap<String, RecentSignalMeta>()
     private val seenSignatures = ConcurrentHashMap<SeenNotificationSignature, Long>()
