@@ -4,17 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.RequestQuote
-import androidx.compose.material.icons.rounded.Savings
 import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
@@ -103,7 +92,7 @@ object CategoryVisuals {
     /** 用户在图标库中选择的 [iconKey] 优先；否则按名称 / 关键词映射。 */
     fun iconFor(name: String, type: CategoryType, iconKey: String? = null): ImageVector =
         (CategoryIconLibrary.find(iconKey) ?: CategoryIconLibrary.find(iconKeyFor(name, type)))?.icon
-            ?: Icons.Rounded.Inventory2
+            ?: CategoryIconLibrary.fallback
 
     @Suppress("UNUSED_PARAMETER")
     fun emojiFor(name: String, type: CategoryType, visualKey: String = name): String {
@@ -265,19 +254,51 @@ internal fun categoryTone(categoryId: String?, dark: Boolean, slots: Map<String,
 internal fun categoryTone(categoryId: String?): CategoryTone =
     categoryTone(categoryId, LocalLedgerDarkTheme.current, LocalCategorySlots.current)
 
-/** 账户类型图标：Material Rounded，统一用中性色。 */
+/** 账户类型图标：与分类同一套线性图标，都不是真实商标；统一用中性色。 */
 object AccountVisuals {
-    fun iconFor(type: AccountType): ImageVector = when (type) {
-        AccountType.CASH -> Icons.Rounded.Payments
-        AccountType.BANK -> Icons.Rounded.AccountBalance
-        AccountType.ALIPAY -> Icons.Rounded.AccountBalanceWallet
-        AccountType.WECHAT -> Icons.AutoMirrored.Rounded.Chat
-        AccountType.CREDIT_CARD -> Icons.Rounded.CreditCard
-        AccountType.SAVINGS -> Icons.Rounded.Savings
-        AccountType.INVESTMENT -> Icons.AutoMirrored.Rounded.ShowChart
-        AccountType.LOAN -> Icons.Rounded.RequestQuote
-        AccountType.OTHER -> Icons.Rounded.MoreHoriz
-    }
+    private val icons: Map<AccountType, ImageVector> = mapOf(
+        AccountType.CASH to lineIcon(
+            "Account.cash",
+            "M5.2 6h13.6a2.2 2.2 0 0 1 2.2 2.2v7.6a2.2 2.2 0 0 1-2.2 2.2h-13.6a2.2 2.2 0 0 1-2.2-2.2v-7.6a2.2 2.2 0 0 1 2.2-2.2zM9.3 12a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0z",
+            listOf(IconDot(6.4f, 12f, 1f), IconDot(17.6f, 12f, 1f)),
+        ),
+        AccountType.BANK to lineIcon(
+            "Account.bank",
+            "M3.5 9.5L12 4l8.5 5.5zM3.5 20h17M6 9.5V17M10 9.5V17M14 9.5V17M18 9.5V17",
+        ),
+        AccountType.ALIPAY to lineIcon(
+            "Account.wallet",
+            "M4 8.5V17a2.5 2.5 0 0 0 2.5 2.5H18a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H6a2 2 0 0 1 0-4h10.5V8M20 11.7h-4a2 2 0 0 0 0 4h4",
+        ),
+        AccountType.WECHAT to lineIcon(
+            "Account.chat",
+            "M12 4c5 0 9 3.2 9 7.4s-4 7.4-9 7.4c-1.1 0-2.2-0.2-3.2-0.5L4.5 20l1-3.5C3.9 15.2 3 13.4 3 11.4 3 7.2 7 4 12 4zM9.84 8.2l2.16 3.04 2.16-3.04M12 11.24v3.36M10.08 12.6h3.84",
+        ),
+        AccountType.CREDIT_CARD to lineIcon(
+            "Account.credit",
+            "M5.2 5.2h13.6a2.2 2.2 0 0 1 2.2 2.2v9.2a2.2 2.2 0 0 1-2.2 2.2h-13.6a2.2 2.2 0 0 1-2.2-2.2v-9.2a2.2 2.2 0 0 1 2.2-2.2zM3 9.7h18M6.5 14.8h3.5",
+        ),
+        AccountType.SAVINGS to lineIcon(
+            "Account.savings",
+            "M4.3 11.5c0.8-2.9 3.6-4.7 7.2-4.7 1 0 2 0.1 2.9 0.4l2.9-1.7v3.2c1 0.8 1.7 1.7 2.1 2.8H21v4h-1.9a7 7 0 0 1-2.1 2.2v2.3h-3v-1.2a11 11 0 0 1-4.5 0V20h-3v-2.5C4.8 16.2 4 14.7 4 13c0-0.5 0.1-1 0.3-1.5zM4.2 12C3.2 11.5 2.7 10.6 3 9.5M9 10.3c1.3-0.4 2.7-0.4 4 0",
+            listOf(IconDot(15.8f, 11.6f, 1.1f)),
+        ),
+        AccountType.INVESTMENT to lineIcon(
+            "Account.invest",
+            "M4.2 9.5h2.1a0.8 0.8 0 0 1 0.8 0.8v4.9a0.8 0.8 0 0 1-0.8 0.8h-2.1a0.8 0.8 0 0 1-0.8-0.8v-4.9a0.8 0.8 0 0 1 0.8-0.8zM10.95 6.5h2.1a0.8 0.8 0 0 1 0.8 0.8v5.4a0.8 0.8 0 0 1-0.8 0.8h-2.1a0.8 0.8 0 0 1-0.8-0.8v-5.4a0.8 0.8 0 0 1 0.8-0.8zM17.7 9h2.1a0.8 0.8 0 0 1 0.8 0.8v3.9a0.8 0.8 0 0 1-0.8 0.8h-2.1a0.8 0.8 0 0 1-0.8-0.8v-3.9a0.8 0.8 0 0 1 0.8-0.8zM5.25 6.3v3.2M5.25 16v3.7M12 3.5v3M12 13.5v4.5M18.75 5v4M18.75 14.5V18.5",
+        ),
+        AccountType.LOAN to lineIcon(
+            "Account.loan",
+            "M6.2 5.2h11.6a2.5 2.5 0 0 1 2.5 2.5v10.1a2.5 2.5 0 0 1-2.5 2.5h-11.6a2.5 2.5 0 0 1-2.5-2.5v-10.1a2.5 2.5 0 0 1 2.5-2.5zM8 3v4M16 3v4M9.62 10.08l2.38 3.34 2.38-3.34M12 13.42v3.7M9.89 14.92h4.22",
+        ),
+        AccountType.OTHER to lineIcon(
+            "Account.other",
+            "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0z",
+            listOf(IconDot(8f, 12f, 1.2f), IconDot(12f, 12f, 1.2f), IconDot(16f, 12f, 1.2f)),
+        ),
+    )
+
+    fun iconFor(type: AccountType): ImageVector = icons.getValue(type)
 }
 
 /** 账户类型显示名资源（各界面共用）。 */
@@ -365,7 +386,7 @@ fun TonalIconBadge(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size((sizeDp * 0.53f).coerceAtLeast(16f).dp),
+            modifier = Modifier.size((sizeDp * 0.55f).coerceAtLeast(16f).dp),
         )
     }
 }

@@ -100,6 +100,7 @@ import io.github.twc528491.betterledger.ui.common.ShrinkToFit
 import io.github.twc528491.betterledger.ui.common.TextTab
 import io.github.twc528491.betterledger.ui.common.TonalIconBadge
 import io.github.twc528491.betterledger.ui.common.bigAmountText
+import io.github.twc528491.betterledger.ui.common.categoryTone
 import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
@@ -704,7 +705,7 @@ private fun AmountHeader(label: String, amountText: String, currency: String) {
 }
 
 /**
- * 分类格：圆标 + 名称。平时圆标为中性填充，选中时圆标填主题色、名称变主题色。
+ * 分类格：圆标 + 名称。平时圆标为分类自己的浅底彩色图标，选中时圆标填主题色、名称变主题色。
  * 传入 [onLongClick] 时支持长按（一级分类长按菜单），[menu] 为锚定在该格上的弹出菜单。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -720,6 +721,7 @@ private fun CategoryTile(
     onClick: () -> Unit,
 ) {
     val badge = if (compact) 38 else 44
+    val tone = categoryTone(category.id)
     val interaction = if (onLongClick == null) {
         Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
     } else {
@@ -744,8 +746,8 @@ private fun CategoryTile(
         menu()
         TonalIconBadge(
             CategoryVisuals.iconFor(category.name, category.type, category.iconKey),
-            background = if (selected) MaterialTheme.colorScheme.primary else fillColor(),
-            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            background = if (selected) MaterialTheme.colorScheme.primary else tone.badge,
+            tint = if (selected) MaterialTheme.colorScheme.onPrimary else tone.icon,
             contentDescription = null,
             sizeDp = badge,
         )

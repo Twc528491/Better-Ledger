@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,22 +52,40 @@ internal object CategoryIconBitmap {
 
     private fun drawPaths(canvas: Canvas, icon: ImageVector, paint: Paint) = drawGroup(canvas, icon.root, paint)
 
-    /** 图标库只用 Material 图标：由填充路径组成，分组不带位移或旋转。 */
+    /** 图标由描边和填充的路径组成，分组不带位移或旋转。画布已按 24 网格缩放，线宽直接用图标里的数值。 */
     private fun drawGroup(canvas: Canvas, group: VectorGroup, paint: Paint) {
         for (node in group) {
             when (node) {
                 is VectorGroup -> drawGroup(canvas, node, paint)
-                is VectorPath -> if (node.fill != null) {
-                    val path = node.pathData.toPath().asAndroidPath()
-                    path.fillType = if (node.pathFillType == PathFillType.EvenOdd) {
-                        Path.FillType.EVEN_ODD
-                    } else {
-                        Path.FillType.WINDING
-                    }
-                    paint.alpha = (255 * node.fillAlpha).toInt()
-                    canvas.drawPath(path, paint)
-                }
+                is VectorPath -> drawPath(canvas, node, paint)
             }
+        }
+    }
+
+    private fun drawPath(canvas: Canvas, node: VectorPath, paint: Paint) {
+        val path = node.pathData.toPath().asAndroidPath()
+        if (node.fill != null) {
+            path.fillType = if (node.pathFillType == PathFillType.EvenOdd) Path.FillType.EVEN_ODD else Path.FillType.WINDING
+            paint.style = Paint.Style.FILL
+            paint.alpha = (255 * node.fillAlpha).toInt()
+            canvas.drawPath(path, paint)
+        }
+        if (node.stroke != null && node.strokeLineWidth > 0f) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = node.strokeLineWidth
+            paint.strokeCap = when (node.strokeLineCap) {
+                StrokeCap.Round -> Paint.Cap.ROUND
+                StrokeCap.Square -> Paint.Cap.SQUARE
+                else -> Paint.Cap.BUTT
+            }
+            paint.strokeJoin = when (node.strokeLineJoin) {
+                StrokeJoin.Round -> Paint.Join.ROUND
+                StrokeJoin.Bevel -> Paint.Join.BEVEL
+                else -> Paint.Join.MITER
+            }
+            paint.strokeMiter = node.strokeLineMiter
+            paint.alpha = (255 * node.strokeAlpha).toInt()
+            canvas.drawPath(path, paint)
         }
     }
 }

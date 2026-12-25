@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** 导航、顶栏与变化量用的线性图标（24 网格、圆头描边），与设计稿一致。分类与账户仍用图标库。 */
+/** 导航、顶栏与变化量用的线性图标（24 网格、圆头描边），与设计稿一致。分类图标在 [CategoryIconLibrary]。 */
 object LedgerIcons {
     val Home by lazy { stroke("Home", "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z") }
     val Bills by lazy { stroke("Bills", "M5 7h14M5 12h14M5 17h9") }
@@ -43,14 +43,32 @@ object LedgerIcons {
     val Down by lazy { stroke("Down", "M6 6l12 12M18 8.4V18H8.4", width = 2.4f) }
     val Flat by lazy { stroke("Flat", "M5 12h14", width = 2.4f) }
 
-    private fun stroke(name: String, path: String, width: Float = 1.7f, autoMirror: Boolean = false): ImageVector =
-        ImageVector.Builder("Ledger.$name", 24.dp, 24.dp, 24f, 24f, autoMirror = autoMirror)
-            .addPath(
-                pathData = addPathNodes(path),
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = width,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
-            .build()
+    private fun stroke(name: String, path: String, width: Float = LINE_WIDTH, autoMirror: Boolean = false): ImageVector =
+        lineIcon("Ledger.$name", path, width = width, autoMirror = autoMirror)
 }
+
+private const val LINE_WIDTH = 1.7f
+
+/** 线性图标里的实心点（车灯、眼睛、轮子等），24 网格坐标。 */
+internal data class IconDot(val x: Float, val y: Float, val radius: Float)
+
+/** 线性图标：24 网格、圆头描边，外加少量实心点；分类、账户与导航共用。 */
+internal fun lineIcon(
+    name: String,
+    path: String,
+    dots: List<IconDot> = emptyList(),
+    width: Float = LINE_WIDTH,
+    autoMirror: Boolean = false,
+): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = autoMirror).apply {
+        addPath(
+            pathData = addPathNodes(path),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = width,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+        dots.forEach { (x, y, r) ->
+            addPath(addPathNodes("M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"), fill = SolidColor(Color.Black))
+        }
+    }.build()
