@@ -170,8 +170,10 @@ internal fun DateOptions(
         )
         var isKept by remember { mutableStateOf(kept != null) }
         LaunchedEffect(listState, days) {
-            snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-                .collect { (at, offset) -> days.getOrNull(at)?.let { onScrolled(it to offset) } }
+            // 只记停稳的位置，否则换窗口后会停在两天中间。
+            snapshotFlow {
+                if (listState.isScrollInProgress) null else listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            }.collect { rest -> rest?.let { (at, offset) -> days.getOrNull(at)?.let { onScrolled(it to offset) } } }
         }
         LaunchedEffect(end, index) {
             if (isKept) {

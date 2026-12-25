@@ -18,6 +18,7 @@ import io.github.twc528491.betterledger.data.settings.ThemeMode
 import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.sensing.SensingFixture
 import io.github.twc528491.betterledger.ui.quickadd.PanelPage
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddOutcome
 import io.github.twc528491.betterledger.ui.theme.Appearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -238,5 +239,28 @@ class OverlayCapsuleHostTest {
             if (isOpen) opened++
         }
         assertTrue("一次都没有展开", opened > 0)
+    }
+
+    /** 撤销没成功（这一笔已经在别处撤销过）：铺满屏幕的窗口要收起来，不能一直盖着下面的应用。 */
+    @Test
+    fun aFailedUndoLeavesNoWindowOverTheScreen() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay()
+        awaitPlace(CapsulePlace.CAPSULE)
+        delay(900)
+        withContext(Dispatchers.Main) { controller.expand() }
+        delay(1_000)
+        val payment = controller.state.value!!.payment
+        withContext(Dispatchers.Main) { payment.actions.save(false) }
+        awaitPlace(CapsulePlace.RESULT)
+        val recorded = payment.uiState.value.outcome as QuickAddOutcome.Recorded
+        assertTrue(fixture.coordinator.undoConfirmation(id, recorded.transactionId))
+        delay(900)
+        assertFalse(isPanelWindowVisible())
+        val screen = automation.takeScreenshot()
+        tap(screen.width * 0.64f, screen.height - (24 + 160) * context.resources.displayMetrics.density)
+        delay(500)
+        assertEquals(CapsulePlace.RESULT, controller.state.value?.place)
+        assertFalse(isPanelWindowVisible())
     }
 }

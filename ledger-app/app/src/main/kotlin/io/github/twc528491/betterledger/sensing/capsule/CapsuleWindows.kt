@@ -87,6 +87,7 @@ internal class CapsuleWindows(
 
     /** 正在换窗口：这时小窗上又按了一下，不能再去动已经接手的大窗。 */
     private var isSwapping = false
+    private var isRemoved = false
     private var velocity: Float? = null
     private var transitions: Job? = null
     private var yielding: Job? = null
@@ -192,6 +193,7 @@ internal class CapsuleWindows(
     }
 
     fun remove() {
+        isRemoved = true
         scope.cancel()
         small.remove()
         big?.remove()
@@ -258,11 +260,14 @@ internal class CapsuleWindows(
                 from = null
                 if (active == Active.SMALL && screen == null) {
                     place(state)
+                    hideIdleBig()
                     small.stage.appear()
                 } else {
-                    shrinkTo(state, appears = screen == null, fades = { screen?.capsuleShadow = it }) {
+                    // 这几帧里记账页可能已经改去显示另一笔，那就不能再动它。
+                    fun left() = screen?.takeIf { controller.state.value?.screen !== it }
+                    shrinkTo(state, appears = screen == null, fades = { left()?.capsuleShadow = it }) {
                         big?.cover?.isDrawn = false
-                        screen?.vanish()
+                        left()?.vanish()
                     }
                 }
                 small.stage.awaitRest()
@@ -375,6 +380,7 @@ internal class CapsuleWindows(
         commit(small)
         if (!appears) {
             for (step in 1..SHADOW_STEPS) {
+                if (isRemoved) break
                 withFrameNanos { }
                 small.cover.capsuleShadow = step / SHADOW_STEPS.toFloat()
                 fades(1f - small.cover.capsuleShadow)
@@ -463,12 +469,19 @@ internal class CapsuleWindows(
     }
 
     private suspend fun commit(pane: Pane) {
+        if (isRemoved) return
         Snapshot.sendApplyNotifications()
         pane.stage.redraw()
         pane.view.awaitCommit()
     }
 
     // ---- 手势与内容 ----
+
+    /** 没有展开就松手了：铺满屏幕的窗口不能留着，否则下面的应用会当作被遮挡。 */
+    private fun hideIdleBig() {
+        if (active != Active.SMALL || isSwapping || isPressed || controller.state.value?.place == CapsulePlace.PANEL) return
+        big?.view?.visibility = View.INVISIBLE
+    }
 
     private inner class Gestures : StageGestures {
         override fun onCapsule(velocity: Float?) {
@@ -498,9 +511,14 @@ internal class CapsuleWindows(
                     cover.isDrawn = false
                     view.visibility = View.VISIBLE
                 }
-            } else if (controller.state.value?.run { place == CapsulePlace.PANEL || payment.uiState.value.isSaving } != true) {
-                // 没有展开、也不是在撤销就松手了：铺满屏幕的窗口不能留着，否则下面的应用会当作被遮挡。
-                big?.view?.visibility = View.INVISIBLE
+                return
+            }
+            val payment = controller.state.value?.payment
+            if (payment?.uiState?.value?.isSaving != true) return hideIdleBig()
+            // 正在撤销，多半马上就要展开；没撤成再收起来。
+            scope.launch {
+                val shown = payment.uiState.first { !it.isSaving }
+                if (shown.finished) hideIdleBig()
             }
         }
 
