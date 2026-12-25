@@ -55,6 +55,9 @@ interface CapsuleScreen {
     /** 背景变暗与面板阴影画多少，0–1；悬浮窗还盖在上面时从 0 开始。 */
     var veil: Float
 
+    /** 胶囊的阴影画多少，0–1；悬浮窗接过去时此消彼长。 */
+    var capsuleShadow: Float
+
     /** 悬浮窗已在同一位置画好同样的胶囊：不再画任何内容，随后结束。 */
     fun vanish()
 }

@@ -77,6 +77,7 @@ class PaymentCapsuleControllerTest {
 
     private class FakeScreen : CapsuleScreen {
         override var veil = 0f
+        override var capsuleShadow = 1f
         var vanished = 0
         override fun vanish() { vanished++ }
     }

@@ -52,8 +52,8 @@ class PanelView internal constructor() {
     internal var pageScroll = 0
     internal var isSelectedShown = false
 
-    /** 日期排最左边的一天，换窗口时不跳；换页后重新对准选中的日期。 */
-    internal var firstDate: LocalDate? = null
+    /** 日期排最左边的一天和它滑出去的像素，换窗口时不跳；换页后重新对准选中的日期。 */
+    internal var firstDate: Pair<LocalDate, Int>? = null
     internal val listPositions = HashMap<String, Pair<Int, Int>>()
 
     internal fun openPage(next: PanelPage) {

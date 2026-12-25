@@ -420,4 +420,38 @@ class PaymentPanelTest {
         assertTrue("高 ${zero.height}", zero.height >= 40 * density - 1)
         assertTrue(zero.bottom <= card.bottom)
     }
+
+    /** 悬浮窗换到记账页：用同一份 [PanelView] 重新排一遍，日期和分类页都停在原处。 */
+    @Test
+    fun handingOver_keepsScrollPositions() {
+        val many = (1..60).map { Category("m$it", "l1", "分类$it", CategoryType.EXPENSE, null, it, false) }
+        state = baseState().copy(
+            expenseCategories = many, candidateCategories = many.take(5), categoryId = "m60", time = System.currentTimeMillis(),
+        )
+        view = PanelView().apply { isFull = true }
+        actions = FakeActions { update -> state = update(state) }
+        var window by mutableStateOf(0)
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            androidx.compose.runtime.key(window) {
+                val stage = remember { PanelStage(density).apply { jumpTo(StageRoute.SINK, isOpen = true) } }
+                LedgerTheme(mode = ThemeMode.LIGHT) { QuickAddContent(stage, remember { StageCover() }, state, view, actions, onClose = {}) }
+            }
+        }
+        val today = context.getString(R.string.label_today)
+        fun left() = composeRule.onNodeWithContentDescription(today, substring = true).fetchSemanticsNode().boundsInRoot.left
+        composeRule.waitForIdle()
+        val before = left()
+        window++
+        composeRule.waitForIdle()
+        assertEquals(before, left(), 1f)
+
+        view.openPage(PanelPage.CATEGORIES)
+        composeRule.waitForIdle()
+        fun top() = tag(QuickAddTestTags.category("m60")).fetchSemanticsNode().boundsInRoot.top
+        val at = top()
+        window++
+        composeRule.waitForIdle()
+        assertEquals(at, top(), 1f)
+    }
 }

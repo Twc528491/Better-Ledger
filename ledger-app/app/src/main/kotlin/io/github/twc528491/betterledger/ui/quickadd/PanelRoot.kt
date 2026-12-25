@@ -45,8 +45,8 @@ internal class StageCover {
     /** 什么都不画：窗口已经准备好，但还没轮到它。 */
     var isDrawn by mutableStateOf(true)
 
-    /** 胶囊的阴影；两个窗口重叠的那一帧只有一个画。 */
-    var hasCapsuleShadow by mutableStateOf(true)
+    /** 胶囊的阴影画多少；两个窗口重叠时合起来是一份。 */
+    var capsuleShadow by mutableFloatStateOf(1f)
 
     /** 背景变暗与面板阴影画多少。 */
     var veil by mutableFloatStateOf(1f)
@@ -105,7 +105,7 @@ internal fun PanelRoot(
             if (!cover.isDrawn) return@drawWithContent
             val dim = cover.dim(f.dim)
             if (dim > 0.001f) drawRect(Color.Black, alpha = dim.coerceIn(0f, 1f))
-            val capsuleShadow = if (cover.hasCapsuleShadow) 1f else 0f
+            val capsuleShadow = cover.capsuleShadow
             with(shadows) {
                 drawPanelShadow(f.surface, f.panelShadow * cover.veil)
                 drawCapsuleShadow(f.surface, f.radius, f.lift * capsuleShadow, f.float * capsuleShadow)

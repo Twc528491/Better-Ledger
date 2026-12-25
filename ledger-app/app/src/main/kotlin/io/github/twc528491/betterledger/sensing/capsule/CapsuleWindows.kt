@@ -243,9 +243,7 @@ internal class CapsuleWindows(
                     pane.stage.collapse(StageRoute.CAPSULE, takeVelocity())
                 }
                 pane.stage.awaitRest()
-                shrinkTo(state) {
-                    pane.cover.isDrawn = false
-                }
+                shrinkTo(state, fades = { pane.cover.capsuleShadow = it }) { pane.cover.isDrawn = false }
                 rest()
             }
             else -> {
@@ -262,7 +260,7 @@ internal class CapsuleWindows(
                     place(state)
                     small.stage.appear()
                 } else {
-                    shrinkTo(state, appears = screen == null) {
+                    shrinkTo(state, appears = screen == null, fades = { screen?.capsuleShadow = it }) {
                         big?.cover?.isDrawn = false
                         screen?.vanish()
                     }
@@ -336,17 +334,18 @@ internal class CapsuleWindows(
         pane.cover.isDrawn = false
         if (!state.payment.uiState.value.finished) current = state
         pane.view.visibility = View.VISIBLE
+        // 不接触摸的悬浮窗会被系统降到八成不透明，所以画内容之前就要先接触摸。
+        pane.setTouchable(true)
         commit(pane)
         measureNavigationBar()
         pane.stage.isSimple = PanelPerformance.shouldSimplify(context)
         pane.stage.onOpened = { frames -> PanelPerformance.record(frames, pane.view.display?.refreshRate ?: 60f) }
         pane.stage.continueCapsule(small.stage)
-        pane.cover.hasCapsuleShadow = false
+        pane.cover.capsuleShadow = 0f
         pane.cover.isDrawn = true
         commit(pane)
-        pane.setTouchable(true)
         small.cover.isDrawn = false
-        pane.cover.hasCapsuleShadow = true
+        pane.cover.capsuleShadow = 1f
         commit(pane)
         small.view.visibility = View.INVISIBLE
         active = Active.BIG
@@ -360,17 +359,29 @@ internal class CapsuleWindows(
         controller.hold(false)
     }
 
-    /** 大窗或记账页 → 小窗；[yields] 让原来的窗口停画，与小窗补上阴影在同一帧。 */
-    private suspend fun shrinkTo(state: CapsuleState, appears: Boolean = false, yields: () -> Unit) = withContext(NonCancellable) {
+    /**
+     * 大窗或记账页 → 小窗；[fades] 让原来的窗口淡掉胶囊的阴影，[yields] 让它停画。
+     * 两个窗口上屏可能差一帧：胶囊本身两边都画着看不出来，阴影分几帧此消彼长，也就不会闪。
+     */
+    private suspend fun shrinkTo(
+        state: CapsuleState, appears: Boolean = false, fades: (Float) -> Unit, yields: () -> Unit,
+    ) = withContext(NonCancellable) {
         place(state)
         val route = if (isResult) StageRoute.RESULT else StageRoute.CAPSULE
         small.stage.jumpTo(route, isOpen = false, isIgnored = isIgnored)
-        small.cover.hasCapsuleShadow = appears
+        small.cover.capsuleShadow = if (appears) 1f else 0f
         small.cover.isDrawn = !appears
         small.view.visibility = View.VISIBLE
         commit(small)
+        if (!appears) {
+            for (step in 1..SHADOW_STEPS) {
+                withFrameNanos { }
+                small.cover.capsuleShadow = step / SHADOW_STEPS.toFloat()
+                fades(1f - small.cover.capsuleShadow)
+            }
+            commit(small)
+        }
         yields()
-        small.cover.hasCapsuleShadow = true
         small.cover.isDrawn = true
         if (appears) small.stage.appear()
         commit(small)
@@ -487,8 +498,8 @@ internal class CapsuleWindows(
                     cover.isDrawn = false
                     view.visibility = View.VISIBLE
                 }
-            } else if (controller.state.value?.place != CapsulePlace.PANEL) {
-                // 没有展开就松手了：铺满屏幕的窗口不能留着，否则下面的应用会当作被遮挡。
+            } else if (controller.state.value?.run { place == CapsulePlace.PANEL || payment.uiState.value.isSaving } != true) {
+                // 没有展开、也不是在撤销就松手了：铺满屏幕的窗口不能留着，否则下面的应用会当作被遮挡。
                 big?.view?.visibility = View.INVISIBLE
             }
         }
@@ -546,6 +557,7 @@ internal class CapsuleWindows(
     private companion object {
         const val PREPARE_AFTER_MS = 400L
         const val YIELD_MS = 120f
+        const val SHADOW_STEPS = 6
     }
 }
 

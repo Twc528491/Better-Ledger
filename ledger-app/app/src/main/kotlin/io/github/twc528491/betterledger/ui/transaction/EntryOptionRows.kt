@@ -148,9 +148,9 @@ internal fun DateOptions(
     onSelect: (LocalDate) -> Unit,
     onOpenPicker: () -> Unit,
     modifier: Modifier = Modifier,
-    /** 换窗口接着显示时，最左边是哪一天；为空时对准选中的日期。 */
-    firstDate: LocalDate? = null,
-    onScrolled: (LocalDate) -> Unit = {},
+    /** 换窗口接着显示时，最左边是哪一天、滑出去多少像素；为空时对准选中的日期。 */
+    firstDate: Pair<LocalDate, Int>? = null,
+    onScrolled: (Pair<LocalDate, Int>) -> Unit = {},
 ) {
     val locale = LocalConfiguration.current.locales[0]
     var end by remember { mutableStateOf(DateStripWindow.endFor(selected, today, null)) }
@@ -163,13 +163,15 @@ internal fun DateOptions(
         val visible = (available / 48.dp).toInt().coerceIn(3, 7)
         val cellWidth = available / visible
         val index = days.indexOf(selected)
-        val kept = remember { days.indexOf(firstDate).takeIf { it >= 0 } }
+        val kept = remember { days.indexOf(firstDate?.first).takeIf { it >= 0 } }
         val listState = rememberLazyListState(
             initialFirstVisibleItemIndex = (kept ?: (index - visible + 1)).coerceIn(0, days.size - visible),
+            initialFirstVisibleItemScrollOffset = if (kept != null) firstDate?.second ?: 0 else 0,
         )
         var isKept by remember { mutableStateOf(kept != null) }
         LaunchedEffect(listState, days) {
-            snapshotFlow { listState.firstVisibleItemIndex }.collect { days.getOrNull(it)?.let(onScrolled) }
+            snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                .collect { (at, offset) -> days.getOrNull(at)?.let { onScrolled(it to offset) } }
         }
         LaunchedEffect(end, index) {
             if (isKept) {

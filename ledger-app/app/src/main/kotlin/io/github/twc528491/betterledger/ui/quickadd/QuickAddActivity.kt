@@ -67,6 +67,7 @@ class QuickAddActivity : ComponentActivity() {
     private var isFromCapsule = false
     private val screen = object : CapsuleScreen {
         override var veil: Float by cover::veil
+        override var capsuleShadow: Float by cover::capsuleShadow
 
         override fun vanish() {
             cover.isDrawn = false
@@ -280,6 +281,7 @@ class QuickAddActivity : ComponentActivity() {
         editor.view.isFull = true
         activePaymentId.value = paymentId
         reloadNonce.intValue += 1
+        cover.capsuleShadow = 1f
         cover.isDrawn = true
         if (isFromCapsule) {
             stage.jumpTo(StageRoute.CAPSULE, isOpen = true)
