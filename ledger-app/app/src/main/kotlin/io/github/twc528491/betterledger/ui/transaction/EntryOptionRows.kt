@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -147,6 +148,9 @@ internal fun DateOptions(
     onSelect: (LocalDate) -> Unit,
     onOpenPicker: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 换窗口接着显示时，最左边是哪一天；为空时对准选中的日期。 */
+    firstDate: LocalDate? = null,
+    onScrolled: (LocalDate) -> Unit = {},
 ) {
     val locale = LocalConfiguration.current.locales[0]
     var end by remember { mutableStateOf(DateStripWindow.endFor(selected, today, null)) }
@@ -159,8 +163,19 @@ internal fun DateOptions(
         val visible = (available / 48.dp).toInt().coerceIn(3, 7)
         val cellWidth = available / visible
         val index = days.indexOf(selected)
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = (index - visible + 1).coerceIn(0, days.size - visible))
+        val kept = remember { days.indexOf(firstDate).takeIf { it >= 0 } }
+        val listState = rememberLazyListState(
+            initialFirstVisibleItemIndex = (kept ?: (index - visible + 1)).coerceIn(0, days.size - visible),
+        )
+        var isKept by remember { mutableStateOf(kept != null) }
+        LaunchedEffect(listState, days) {
+            snapshotFlow { listState.firstVisibleItemIndex }.collect { days.getOrNull(it)?.let(onScrolled) }
+        }
         LaunchedEffect(end, index) {
+            if (isKept) {
+                isKept = false
+                return@LaunchedEffect
+            }
             val first = listState.firstVisibleItemIndex
             if (index < first || index >= first + visible) {
                 listState.scrollToItem((index - visible / 2).coerceIn(0, days.size - visible))

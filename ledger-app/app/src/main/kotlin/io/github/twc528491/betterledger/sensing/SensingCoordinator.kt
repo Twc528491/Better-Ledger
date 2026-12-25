@@ -184,6 +184,7 @@ class SensingCoordinator(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val samplingEnabledCache = AtomicBoolean(false)
     private val autoBookkeepingEnabledCache = AtomicBoolean(false)
+    private val capsuleEnabledCache = AtomicBoolean(false)
     private val signalMutex = Mutex()
     private val actionMutex = Mutex()
 
@@ -212,16 +213,22 @@ class SensingCoordinator(
 
             override fun onReleased(paymentId: String) = quickAddEditors.release(paymentId)
         },
+        isEnabled = capsuleEnabledCache::get,
     )
 
-    /** 记账页记完账而悬浮窗不能显示结果时，用静音通知代替，同样可以撤销。 */
+    /** 记账页记完账而悬浮窗不能显示结果时，用静音通知代替，同样可以撤销。草稿留着，撤销后改过的内容都在。 */
     fun notifyResult(paymentId: String, categoryName: String?, isTransfer: Boolean, outcome: QuickAddOutcome) {
+        quickAddEditors.keepForUndo(paymentId)
         diagnostics.guard { paymentNotificationPresenter.showResult(paymentId, categoryName, isTransfer, outcome) }
     }
 
     /** 点了结果通知里的“撤销”：账单或忽略撤回，付款重新留通知。 */
     suspend fun handleUndoAction(paymentId: String, transactionId: String?) {
-        val isUndone = if (transactionId != null) undoConfirmation(paymentId, transactionId) else reopenPending(paymentId).isSuccess
+        val outcome = transactionId?.let(QuickAddOutcome::Recorded) ?: QuickAddOutcome.Ignored
+        val isUndone = withContext(Dispatchers.Main) {
+            quickAddEditors.find(paymentId)?.takeIf { it.uiState.value.outcome == outcome }?.undoNow()
+                .also { if (!capsule.isShowing(paymentId)) quickAddEditors.release(paymentId) }
+        } ?: if (transactionId != null) undoConfirmation(paymentId, transactionId) else reopenPending(paymentId).isSuccess
         paymentNotificationPresenter.cancel(paymentId)
         if (isUndone) notifyIfStillPending(paymentId, silent = true)
     }
@@ -269,6 +276,9 @@ class SensingCoordinator(
             }
         }
         scope.launch {
+            settings.paymentCapsuleEnabled.collect { enabled -> capsuleEnabledCache.set(enabled) }
+        }
+        scope.launch {
             diagnostics.guard { pendingPaymentRepository.cleanupExpiredProcessed() }
         }
     }
@@ -291,6 +301,7 @@ class SensingCoordinator(
 
     /** 关闭时正在显示的胶囊立即改用通知。 */
     suspend fun setPaymentCapsuleEnabled(enabled: Boolean) {
+        capsuleEnabledCache.set(enabled)
         settings.setPaymentCapsuleEnabled(enabled)
         if (!enabled) withContext(Dispatchers.Main) { capsule.interrupt() }
     }
@@ -503,8 +514,11 @@ class SensingCoordinator(
      * 等待结束后提醒：开了悬浮胶囊且现在能显示时交给胶囊，否则弹出通知横幅；同一笔只用其中一种。
      */
     private suspend fun postBannerIfStillPending(paymentId: String) {
-        if (settings.paymentCapsuleEnabled.first() && offerToCapsule(paymentId)) return
-        notifyIfStillPending(paymentId, silent = false)
+        val isCapsuleOn = settings.paymentCapsuleEnabled.first().also(capsuleEnabledCache::set)
+        if (isCapsuleOn && offerToCapsule(paymentId)) return
+        // 正在记账页里填这一笔：只更新通知，不再响一次。
+        val isOpen = withContext(Dispatchers.Main) { capsule.isShowing(paymentId) }
+        notifyIfStillPending(paymentId, silent = isOpen)
     }
 
     /**

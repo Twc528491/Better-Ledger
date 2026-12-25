@@ -88,6 +88,9 @@ internal class PanelStage(val density: Float) {
     var isMoving by mutableStateOf(false)
         private set
 
+    /** 换页后内容正在归位；在绘制时写入，因此不是界面状态。 */
+    private var isShifting = false
+
     // ---- 排版登记，由各块在排版之后写入 ----
     var capsuleRect = Rect.Zero
     var resultRect = Rect.Zero
@@ -344,6 +347,7 @@ internal class PanelStage(val density: Float) {
         isStill = motion?.scaleFactor == 0f
         while (true) {
             wake.receive()
+            isMoving = true
             val scale = motion?.scaleFactor ?: 1f
             isStill = scale == 0f
             if (isStill) everything.forEach { it.put(it.target) }
@@ -361,6 +365,7 @@ internal class PanelStage(val density: Float) {
                 }
             }
             isMoving = false
+            isShifting = false
             openingFrames?.let { if (isOpen && !isStill) onOpened(it) }
             openingFrames = null
         }
@@ -508,6 +513,7 @@ internal class PanelStage(val density: Float) {
             changed = true
         }
         if (changed || isContentNew) {
+            isShifting = !isStill
             wake.trySend(Unit)
             onLayoutChanged(isContentNew)
         }
@@ -544,7 +550,7 @@ internal class PanelStage(val density: Float) {
      * 手指落下时看到的东西，在最终排版里的位置：内容还在移动时按看到的算，不会点到将要移来的那一项。
      */
     fun restPosition(point: Offset): Offset {
-        if (!isMoving) return point
+        if (!isMoving && !isShifting) return point
         val g = geometry ?: return point
         val f = frame ?: return point
         g.blocks.forEach { b ->

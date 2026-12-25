@@ -121,6 +121,8 @@ data class QuickAddUiState(
     /** 已记账或已忽略，可以撤销；为 null 表示还在填写。 */
     val outcome: QuickAddOutcome? = null,
     val error: UiText? = null,
+    /** [error] 是记账没成功，再按一次会重试；其他错误不影响记账。 */
+    val isSaveError: Boolean = false,
 ) {
     val involvedAccountIds: List<String>
         get() = listOfNotNull(accountId, targetAccountId.takeIf { type == TransactionType.TRANSFER })
@@ -223,6 +225,10 @@ class QuickAddEditor internal constructor(
     /** 换类型前的分类，换回来时恢复。 */
     private val categoryByType = mutableMapOf<TransactionType, CategoryDraft>()
     private var loadGeneration = 0
+    private var loadsRunning = 0
+
+    /** 换账本会让正在进行的重新读取作废；换完再读一次。 */
+    private var switching: Job? = null
     private var predictedSecondaryOrder: List<String> = emptyList()
 
     private class CategoryDraft(
@@ -243,6 +249,16 @@ class QuickAddEditor internal constructor(
     fun load(): Job = scope.launch { loadNow() }
 
     suspend fun loadNow() {
+        switching?.join()
+        loadsRunning++
+        try {
+            loadOnce()
+        } finally {
+            loadsRunning--
+        }
+    }
+
+    private suspend fun loadOnce() {
         val before = _uiState.value
         if (before.isSaving || before.outcome != null) return
         val generation = ++loadGeneration
@@ -285,7 +301,10 @@ class QuickAddEditor internal constructor(
                 preserveExistingIds = Field.LEDGER !in touched,
             )
             if (generation != loadGeneration) return
-            _uiState.value = keepTouched(_uiState.value, fresh)
+            // 读取期间用户还可以继续改，以现在的内容为准。
+            val now = _uiState.value
+            if (Field.TYPE in touched && now.payment != null && now.type != fresh.type) return loadOnce()
+            _uiState.value = keepTouched(now, fresh)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -297,7 +316,12 @@ class QuickAddEditor internal constructor(
 
     /** 把用户改过、且在新数据里仍然有效的内容放回 [fresh]。 */
     private fun keepTouched(old: QuickAddUiState, fresh: QuickAddUiState): QuickAddUiState {
-        var state = fresh.copy(selectedTagIds = old.selectedTagIds.filterTo(mutableSetOf()) { id -> fresh.tags.any { it.id == id } })
+        var state = fresh.copy(
+            selectedTagIds = old.selectedTagIds.filterTo(mutableSetOf()) { id -> fresh.tags.any { it.id == id } },
+            amountText = if (Field.AMOUNT in touched) old.amountText else fresh.amountText,
+            time = if (Field.TIME in touched) old.time else fresh.time,
+            note = if (Field.NOTE in touched) old.note else fresh.note,
+        )
         if (Field.ACCOUNT in touched && fresh.accounts.any { it.id == old.accountId }) {
             state = state.copy(
                 accountId = old.accountId,
@@ -333,8 +357,9 @@ class QuickAddEditor internal constructor(
         if (s.ledgerId == newLedgerId || !canEdit) return
         val targetLedger = s.ledgers.firstOrNull { it.id == newLedgerId } ?: return
         val generation = ++loadGeneration
-        _uiState.value = s.copy(isSwitchingLedger = true, error = null)
-        scope.launch {
+        val isLoadLost = loadsRunning > 0
+        _uiState.value = s.copy(isSwitchingLedger = true, error = null, isSaveError = false)
+        val job = scope.launch {
             try {
                 val loaded = loadLedgerScope(
                     payment = payment,
@@ -357,10 +382,12 @@ class QuickAddEditor internal constructor(
                 throw e
             } catch (e: Exception) {
                 if (generation == loadGeneration) {
-                    _uiState.value = s.copy(error = e.toUiText(R.string.add_error_load_failed))
+                    _uiState.value = s.copy(error = e.toUiText(R.string.add_error_load_failed), isSaveError = false)
                 }
             }
         }
+        switching = job
+        if (isLoadLost) load()
     }
 
     private suspend fun loadLedgerScope(
@@ -526,8 +553,6 @@ class QuickAddEditor internal constructor(
             targetAccountId = null,
             accountsStartingLater = emptyList(),
             pinnedCategoryId = null,
-            merchantId = if (type == TransactionType.TRANSFER) null else s.merchantId,
-            merchantText = if (type == TransactionType.TRANSFER) "" else s.merchantText,
             merchantOptions = emptyList(),
             error = null,
         )
@@ -704,7 +729,12 @@ class QuickAddEditor internal constructor(
                 .onSuccess { tag ->
                     val current = _uiState.value
                     if (current.ledgerId == ledgerId) {
-                        _uiState.value = current.copy(tags = (current.tags + tag).distinctBy { it.id })
+                        val selects = canEdit
+                        if (selects) touched += Field.TAGS
+                        _uiState.value = current.copy(
+                            tags = (current.tags + tag).distinctBy { it.id },
+                            selectedTagIds = if (selects) current.selectedTagIds + tag.id else current.selectedTagIds,
+                        )
                     }
                     onDone(Result.success(Unit))
                 }
@@ -737,6 +767,7 @@ class QuickAddEditor internal constructor(
     override fun dismissPayment() {
         val s = _uiState.value
         if (!canEdit || s.payment == null) return
+        loadGeneration++
         _uiState.value = s.copy(isSaving = true, error = null)
         scope.launch {
             val dismissed = coordinator.handleDismissAction(paymentId)
@@ -755,23 +786,25 @@ class QuickAddEditor internal constructor(
     override fun undo() = if (_uiState.value.outcome == QuickAddOutcome.Ignored) undoDismiss() else undoRecord()
 
     override fun undoRecord() {
-        val recorded = _uiState.value.outcome as? QuickAddOutcome.Recorded ?: return
-        undo { coordinator.undoConfirmation(paymentId, recorded.transactionId) }
+        if (_uiState.value.outcome is QuickAddOutcome.Recorded) scope.launch { undoNow() }
     }
 
     override fun undoDismiss() {
-        if (_uiState.value.outcome != QuickAddOutcome.Ignored) return
-        undo { coordinator.reopenPending(paymentId).isSuccess }
+        if (_uiState.value.outcome == QuickAddOutcome.Ignored) scope.launch { undoNow() }
     }
 
-    private fun undo(block: suspend () -> Boolean) {
+    /** 撤销并等它做完；@return 付款是否回到了待确认。 */
+    suspend fun undoNow(): Boolean {
         val s = _uiState.value
-        if (s.isSaving) return
+        val outcome = s.outcome ?: return false
+        if (s.isSaving) return false
         _uiState.value = s.copy(isSaving = true)
-        scope.launch {
-            val undone = block()
-            _uiState.value = _uiState.value.run { copy(isSaving = false, outcome = outcome.takeIf { !undone }) }
+        val undone = when (outcome) {
+            is QuickAddOutcome.Recorded -> coordinator.undoConfirmation(paymentId, outcome.transactionId)
+            QuickAddOutcome.Ignored -> coordinator.reopenPending(paymentId).isSuccess
         }
+        _uiState.value = _uiState.value.copy(isSaving = false, outcome = outcome.takeIf { !undone })
+        return undone
     }
 
     /**
@@ -795,7 +828,9 @@ class QuickAddEditor internal constructor(
             return
         }
 
-        _uiState.value = s.copy(isSaving = true, error = null)
+        // 正在重新读取的内容作废，不能在保存途中盖掉它。
+        loadGeneration++
+        _uiState.value = s.copy(isSaving = true, error = null, isSaveError = false)
         scope.launch {
             try {
                 val accountId = s.accountId.orEmpty()
@@ -858,7 +893,7 @@ class QuickAddEditor internal constructor(
                             transactionTime = billTime,
                             tagIds = s.selectedTagIds.toList(),
                         ),
-                        merchantText = s.merchantText.trim().takeIf { it.isNotEmpty() },
+                        merchantText = s.merchantText.trim().takeIf { it.isNotEmpty() && !isTransfer },
                         moveAccountStart = effectiveMoveStart,
                     ),
                 )
@@ -884,6 +919,7 @@ class QuickAddEditor internal constructor(
                             _uiState.value = _uiState.value.copy(
                                 isSaving = false,
                                 error = e.toUiText(R.string.panel_not_saved),
+                                isSaveError = true,
                             )
                         }
                     }
@@ -894,6 +930,7 @@ class QuickAddEditor internal constructor(
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
                     error = e.toUiText(R.string.panel_not_saved),
+                    isSaveError = true,
                 )
             }
         }
@@ -957,9 +994,14 @@ class QuickAddEditor internal constructor(
 class QuickAddEditors(private val create: (String) -> QuickAddEditor) {
     private val editors = LinkedHashMap<String, QuickAddEditor>()
 
+    /** 已处理、结果通知上还能撤销的付款。 */
+    private val undoable = HashSet<String>()
+
     /** 没有时新建；调用方负责 [QuickAddEditor.load]。 */
     fun of(paymentId: String): QuickAddEditor {
-        val editor = editors.remove(paymentId) ?: create(paymentId)
+        val isForUndo = undoable.remove(paymentId)
+        // 只为撤销留着的，再打开时重新读取，说明它已经处理过。
+        val editor = editors.remove(paymentId)?.takeUnless { isForUndo && it.uiState.value.finished } ?: create(paymentId)
         editors[paymentId] = editor
         while (editors.size > MAX_DRAFTS) editors.remove(editors.keys.first())
         return editor
@@ -967,10 +1009,16 @@ class QuickAddEditors(private val create: (String) -> QuickAddEditor) {
 
     fun find(paymentId: String): QuickAddEditor? = editors[paymentId]
 
+    /** 结果改用通知显示：草稿留到撤销或挤掉为止。 */
+    fun keepForUndo(paymentId: String) {
+        if (paymentId in editors) undoable += paymentId
+    }
+
     /** 不再显示：已处理或没有改过的不必留着，改过的留到下次打开。 */
     fun release(paymentId: String) {
         val editor = editors[paymentId] ?: return
         val state = editor.uiState.value
+        if (!state.finished) undoable -= paymentId else if (paymentId in undoable) return
         if (state.finished || state.alreadyHandled || state.notFound || !editor.isTouched) editors.remove(paymentId)
     }
 

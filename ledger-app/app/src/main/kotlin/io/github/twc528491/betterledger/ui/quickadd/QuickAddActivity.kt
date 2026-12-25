@@ -133,6 +133,7 @@ class QuickAddActivity : ComponentActivity() {
                 override fun onClose(velocity: Float?) = close(velocity)
                 override fun onReopen() {
                     closing?.cancel()
+                    currentView()?.isAmountFresh = true
                 }
             },
         )
@@ -207,9 +208,11 @@ class QuickAddActivity : ComponentActivity() {
 
     /** 收起：付款留在待确认，改过的内容留在草稿里。 */
     private fun close(velocity: Float? = null) {
-        val state = activePaymentId.value?.let(editors::find)?.uiState?.value
+        val editor = activePaymentId.value?.let(editors::find)
+        val state = editor?.uiState?.value
         if (closing?.isActive == true) return
         if (state?.isSaving == true) return stage.expand()
+        editor?.let { settleAmount(it.uiState.value, it.view, it) }
         val returns = isFromCapsule && controller.canShowCapsule() && state?.alreadyHandled != true && state?.notFound != true
         stage.collapse(if (returns) StageRoute.CAPSULE else StageRoute.SINK, velocity)
         closing = lifecycleScope.launch {

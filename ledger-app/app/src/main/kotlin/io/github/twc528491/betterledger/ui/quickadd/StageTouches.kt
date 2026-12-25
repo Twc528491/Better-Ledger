@@ -56,6 +56,9 @@ internal class StageTouchLayout(
 
     private var mode = Mode.NONE
     private var down = Offset.Zero
+
+    /** 只跟第一根手指；它先抬起时换成还按着的那根。 */
+    private var pointerId = 0
     private var shift = Offset.Zero
     private var isDelivered = false
     private var canPan = false
@@ -69,16 +72,30 @@ internal class StageTouchLayout(
     private val dp get() = stage.density
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        val point = Offset(event.x, event.y)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) pointerId = event.getPointerId(0)
+        val index = event.findPointerIndex(pointerId).coerceAtLeast(0)
+        val point = Offset(event.getX(index), event.getY(index))
         when (event.actionMasked) {
             MotionEvent.ACTION_OUTSIDE -> return false
             MotionEvent.ACTION_DOWN -> begin(point, event)
             MotionEvent.ACTION_MOVE -> move(point, event)
             MotionEvent.ACTION_UP -> end(point, event)
             MotionEvent.ACTION_CANCEL -> cancel(event)
-            else -> if (isDelivered) deliver(event)
+            else -> {
+                // 两根手指轮流按数字键时，第二根不能被当成拖动。
+                if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) canPan = false
+                if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.actionIndex == index) follow(event, point)
+                if (isDelivered) deliver(event)
+            }
         }
         return true
+    }
+
+    /** 跟着的手指抬起了：改跟另一根，拖动的位置不跳。 */
+    private fun follow(event: MotionEvent, lifted: Offset) {
+        val next = (0 until event.pointerCount).firstOrNull { it != event.actionIndex } ?: return
+        pointerId = event.getPointerId(next)
+        down += Offset(event.getX(next), event.getY(next)) - lifted
     }
 
     private fun begin(point: Offset, event: MotionEvent) {
@@ -125,6 +142,7 @@ internal class StageTouchLayout(
             if (q < 0.05f && touchRect(stage.resultRect).contains(point) && point.x >= undoLeft() && guard.canUndo()) mode = Mode.RESULT
         }
         gestures.onPressed(true)
+        if (mode == Mode.NONE) gestures.onPressCancelled()
     }
 
     private fun move(point: Offset, event: MotionEvent) {

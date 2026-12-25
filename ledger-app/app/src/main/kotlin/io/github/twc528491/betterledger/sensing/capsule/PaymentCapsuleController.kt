@@ -3,12 +3,14 @@ package io.github.twc528491.betterledger.sensing.capsule
 import io.github.twc528491.betterledger.ui.quickadd.PanelView
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddActions
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddUiState
+import io.github.twc528491.betterledger.ui.quickadd.settleAmount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 胶囊背后的一笔待确认付款：内容、草稿与操作，悬浮窗和记账页用的是同一份。 */
@@ -129,6 +131,8 @@ class PaymentCapsuleController(
     private val scope: CoroutineScope,
     private val host: CapsuleHost,
     private val actions: CapsuleActions,
+    /** 设置里的“悬浮胶囊”开着。 */
+    private val isEnabled: () -> Boolean = { true },
 ) {
     private val _state = MutableStateFlow<CapsuleState?>(null)
     val state: StateFlow<CapsuleState?> = _state.asStateFlow()
@@ -158,7 +162,8 @@ class PaymentCapsuleController(
             // 同一笔付款有了新信息（例如与银行短信合并），内容由草稿自己更新。
             if (current.place == CapsulePlace.CAPSULE) startTimer()
             if (current.screen == null) owesNotification = true
-            return current.screen == null
+            // 从胶囊展开到记账页的，离开时会补通知；从通知打开的，通知还在，由通知更新。
+            return owesNotification
         }
         if (!host.canShow()) return false
         if (current == null) return show(payment, CapsulePlace.CAPSULE)
@@ -172,6 +177,7 @@ class PaymentCapsuleController(
         val current = _state.value ?: return
         if (current.place != CapsulePlace.CAPSULE) return
         timer?.cancel()
+        current.payment.view.isAmountFresh = true
         _state.value = current.copy(place = CapsulePlace.PANEL)
     }
 
@@ -183,6 +189,7 @@ class PaymentCapsuleController(
         if (shown.isSaving) return
         cancelRequest()
         if (shown.alreadyHandled || shown.notFound) return advance()
+        settleAmount(shown, current.payment.view, current.payment.actions)
         _state.value = current.copy(place = CapsulePlace.CAPSULE, isBlocked = false)
         startTimer()
     }
@@ -253,15 +260,17 @@ class PaymentCapsuleController(
         }
         cancelRequest()
         timer?.cancel()
+        val wasQueued = queue.removeAll { it.paymentId == payment.paymentId }
         if (current != null && !isSame) {
             when {
-                current.place == CapsulePlace.RESULT -> actions.onReleased(current.payment.paymentId)
+                current.place == CapsulePlace.RESULT -> releaseFinished(current.payment)
                 // 记账页里换了一笔。
                 current.screen != null -> leave(current.payment.paymentId)
                 else -> queue.addFirst(current.payment)
             }
         }
-        if (!isSame) owesNotification = false
+        // 排队的付款没有通知。
+        if (!isSame) owesNotification = wasQueued
         _state.value = CapsuleState(payment, CapsulePlace.PANEL, queue.size, screen)
         watch(payment)
         detachHost(isImmediate = false)
@@ -287,8 +296,8 @@ class PaymentCapsuleController(
         }
     }
 
-    /** 能不能缩回胶囊；不能时（没有权限、横屏）记账页整块收起，记完改用静音通知。 */
-    fun canShowCapsule(): Boolean = host.canShow()
+    /** 能不能缩回胶囊；不能时（关了悬浮胶囊、没有权限、横屏）记账页整块收起，记完改用静音通知。 */
+    fun canShowCapsule(): Boolean = isEnabled() && host.canShow()
 
     /** 记账页已经把面板收成胶囊或结果胶囊：悬浮窗在原处接着显示。 */
     fun onScreenCollapsed(screen: CapsuleScreen, place: CapsulePlace) {
@@ -345,8 +354,7 @@ class PaymentCapsuleController(
             timer?.cancel()
             watch?.cancel()
             _state.value = null
-            if (current.payment.uiState.value.finished) actions.onReleased(current.payment.paymentId)
-                else leave(current.payment.paymentId)
+            if (current.payment.uiState.value.finished) releaseFinished(current.payment) else leave(current.payment.paymentId)
         }
         waiting.forEach { leave(it, silent = false) }
     }
@@ -398,6 +406,19 @@ class PaymentCapsuleController(
         }
     }
 
+    /** 不再显示已处理的付款；正在撤销时等它做完，撤成了就补一条通知。 */
+    private fun releaseFinished(payment: CapsulePayment) {
+        if (!payment.uiState.value.isSaving) return actions.onReleased(payment.paymentId)
+        scope.launch {
+            val shown = payment.uiState.first { !it.isSaving }
+            when {
+                isShowing(payment.paymentId) -> Unit
+                shown.finished -> actions.onReleased(payment.paymentId)
+                else -> leave(payment.paymentId)
+            }
+        }
+    }
+
     private fun leave(paymentId: String, silent: Boolean = true) {
         actions.onReleased(paymentId)
         scope.launch { actions.leaveNotification(paymentId, silent) }
@@ -422,10 +443,15 @@ class PaymentCapsuleController(
                 detachHost(isImmediate = false)
                 break
             }
+            // 排队期间已经处理掉的不再显示。
+            if (next.uiState.value.run { finished || alreadyHandled || notFound }) {
+                actions.onReleased(next.paymentId)
+                continue
+            }
             if (show(next, CapsulePlace.CAPSULE)) break
             leave(next.paymentId, silent = false)
         }
-        if (releases) previous?.let { actions.onReleased(it.paymentId) }
+        if (releases) previous?.let(::releaseFinished)
     }
 
     private fun startTimer() {

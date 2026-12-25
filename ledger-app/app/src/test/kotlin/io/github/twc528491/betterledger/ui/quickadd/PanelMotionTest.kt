@@ -206,4 +206,19 @@ class PanelMotionTest {
         time += 1
         assertTrue(guard.canUndo())
     }
+
+    @Test
+    fun `撤销忽略之后打开键盘，记账按钮只画一个`() {
+        val before = ButtonGeometry(Rect(24f, 700f, 366f, 752f), 26f, Color.Black, Color.White, 17f)
+        val f = stageFrame(
+            geometry,
+            StageValues(
+                StageRoute.RESULT, 1f, capsule = 1f, result = 1f, pull = 0f, panelHeight = 432f, dim = 0.12f,
+                isIgnored = true, resultColor = Color.Black, morph = 0.5f, plateStart = before,
+            ),
+        )
+        assertNotNull(f.plate)
+        assertEquals(0f, f.primaryAlpha, 0f)
+        assertEquals(1f, f.secondaryAlpha, 0f)
+    }
 }

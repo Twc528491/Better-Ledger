@@ -268,12 +268,16 @@ private fun typedParts(raw: String, currency: String): List<String> {
 /** 离开键盘：补齐两位小数；清空或为 0 时恢复原来的金额。 */
 internal fun leaveAmount(state: QuickAddUiState, view: PanelView, actions: QuickAddActions) {
     if (view.page != PanelPage.AMOUNT) return
-    if (!view.isAmountFresh) {
-        val minor = Money.parseToMinor(AmountEntry.forSaving(state.amountText))
-        when {
-            minor == null || minor <= 0L || minor == state.payment?.amount -> actions.restoreAmount()
-            else -> actions.setAmountText(AmountEntry.fromStored(Money.formatMinor(minor)))
-        }
-    }
+    settleAmount(state, view, actions)
     view.back()
+}
+
+/** 只整理金额，不换页：收起面板时用，免得边缩边换内容。再展开时重新输入，见 [PanelView.isAmountFresh]。 */
+internal fun settleAmount(state: QuickAddUiState, view: PanelView, actions: QuickAddActions) {
+    if (view.page != PanelPage.AMOUNT || view.isAmountFresh) return
+    val minor = Money.parseToMinor(AmountEntry.forSaving(state.amountText))
+    when {
+        minor == null || minor <= 0L || minor == state.payment?.amount -> actions.restoreAmount()
+        else -> actions.setAmountText(AmountEntry.fromStored(Money.formatMinor(minor)))
+    }
 }

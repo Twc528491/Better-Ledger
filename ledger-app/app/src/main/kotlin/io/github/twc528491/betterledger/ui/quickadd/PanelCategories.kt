@@ -107,12 +107,12 @@ internal fun AllCategories(
                         }
                         if (isLong) {
                             Column(Modifier.padding(vertical = 4.dp)) {
-                                RootCategory(row.root, row.root.id == selectedId, onPick, Modifier.fillMaxWidth(), hasChildren = true)
+                                RootCategory(row.root, row.root.id == selectedId, onPick, Modifier.fillMaxWidth().reportWhen(row.root.id == selectedId, onSelectedPlaced), hasChildren = true)
                                 children(Modifier.padding(start = rootColumn))
                             }
                         } else {
                             Row(Modifier.padding(vertical = 4.dp)) {
-                                RootCategory(row.root, row.root.id == selectedId, onPick, Modifier.width(rootColumn), hasChildren = true)
+                                RootCategory(row.root, row.root.id == selectedId, onPick, Modifier.width(rootColumn).reportWhen(row.root.id == selectedId, onSelectedPlaced), hasChildren = true)
                                 children(Modifier.weight(1f))
                             }
                         }

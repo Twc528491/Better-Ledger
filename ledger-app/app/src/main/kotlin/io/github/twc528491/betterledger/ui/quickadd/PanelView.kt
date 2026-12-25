@@ -5,13 +5,15 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.ui.transaction.AmountEntry
 import io.github.twc528491.betterledger.util.Money
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import io.github.twc528491.betterledger.util.UiText
+import java.time.LocalDate
 import java.time.YearMonth
 
 /** 面板中间显示什么；都在同一张面板里替换，不叠第二层。 */
@@ -31,6 +33,8 @@ class PanelView internal constructor() {
     internal var text by mutableStateOf(PanelText.NOTE)
     internal var month: YearMonth by mutableStateOf(YearMonth.now())
     internal var newTag by mutableStateOf("")
+    internal var newTagError by mutableStateOf<UiText?>(null)
+    internal var isAddingTag = false
 
     /** 打开键盘后还没按过数字：第一个数字替换整个金额。 */
     internal var isAmountFresh by mutableStateOf(true)
@@ -43,11 +47,23 @@ class PanelView internal constructor() {
         }
 
     internal var formScroll = 0
+
+    /** 替换页滚到哪里，以及全部分类有没有滚到选中的那一项。 */
+    internal var pageScroll = 0
+    internal var isSelectedShown = false
+
+    /** 日期排最左边的一天，换窗口时不跳；换页后重新对准选中的日期。 */
+    internal var firstDate: LocalDate? = null
     internal val listPositions = HashMap<String, Pair<Int, Int>>()
 
     internal fun openPage(next: PanelPage) {
         pendingText = null
         newTag = ""
+        newTagError = null
+        isAddingTag = false
+        pageScroll = 0
+        isSelectedShown = false
+        firstDate = null
         isAmountFresh = true
         page = next
     }

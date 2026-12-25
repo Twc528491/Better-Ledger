@@ -6,6 +6,8 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.MotionEvent.PointerCoords
+import android.view.MotionEvent.PointerProperties
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
@@ -15,6 +17,7 @@ import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.ThemeMode
 import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.sensing.SensingFixture
+import io.github.twc528491.betterledger.ui.quickadd.PanelPage
 import io.github.twc528491.betterledger.ui.theme.Appearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -130,5 +133,73 @@ class OverlayCapsuleHostTest {
         withContext(Dispatchers.Main) { controller.close() }
         withTimeout(15_000) { controller.state.first { it == null } }
         Unit
+    }
+
+    /** 铺满屏幕的那个窗口现在是不是可见；可见时下面的应用会当作被遮挡。 */
+    private fun isPanelWindowVisible(): Boolean {
+        val dump = shell("dumpsys window windows")
+        val from = dump.indexOf("Better Ledger panel}:")
+        assertTrue("还没有大窗", from >= 0)
+        return "mViewVisibility=0x0" in dump.substring(from).substringBefore("\n  Window #")
+    }
+
+    @Test
+    fun pressingBesideTheCapsuleLeavesNoWindowOverTheScreen() = runBlocking {
+        fixture.seedHistory()
+        fixture.pay()
+        awaitPlace(CapsulePlace.CAPSULE)
+        delay(1_500)
+        val density = context.resources.displayMetrics.density
+        val screen = automation.takeScreenshot()
+        assertFalse(isPanelWindowVisible())
+        // 胶囊上方的阴影范围，属于小窗但不是胶囊。
+        tap(screen.width / 2f, screen.height - (24 + 140 + 40 + 14) * density)
+        delay(300)
+        assertEquals(CapsulePlace.CAPSULE, controller.state.value?.place)
+        assertFalse(isPanelWindowVisible())
+    }
+
+    /** 两根拇指轮流按数字键，先按的先抬起：第二个数字不能丢，面板也不能被拖动。 */
+    @Test
+    fun overlappingKeysAreBothTyped() = runBlocking {
+        fixture.seedHistory()
+        fixture.pay()
+        awaitPlace(CapsulePlace.CAPSULE)
+        withContext(Dispatchers.Main) {
+            controller.expand()
+            controller.state.value!!.payment.view.openPage(PanelPage.AMOUNT)
+        }
+        delay(1_200)
+        val metrics = context.resources.displayMetrics
+        val screen = automation.takeScreenshot()
+        fun key(column: Int, rowFromBottom: Int) = PointerCoords().apply {
+            val each = (screen.width / metrics.density - 40) * 0.75f / 3
+            x = (20 + each * (column + 0.5f)) * metrics.density
+            y = screen.height - (20 + 54 * (rowFromBottom + 0.5f)) * metrics.density
+            pressure = 1f
+            size = 1f
+        }
+        val one = key(0, 3)
+        val zero = key(1, 0)
+        val started = SystemClock.uptimeMillis()
+        fun send(action: Int, vararg fingers: Pair<Int, PointerCoords>) {
+            val event = MotionEvent.obtain(
+                started, SystemClock.uptimeMillis(), action, fingers.size,
+                Array(fingers.size) { i -> PointerProperties().apply { id = fingers[i].first; toolType = MotionEvent.TOOL_TYPE_FINGER } },
+                Array(fingers.size) { i -> fingers[i].second }, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+            )
+            automation.injectInputEvent(event, true)
+            event.recycle()
+            SystemClock.sleep(30)
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, 0 to one)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 0 to one, 1 to zero)
+        send(MotionEvent.ACTION_POINTER_UP, 0 to one, 1 to zero)
+        send(MotionEvent.ACTION_MOVE, 1 to PointerCoords(zero).apply { y += 2 })
+        send(MotionEvent.ACTION_UP, 1 to zero)
+        delay(300)
+        assertEquals("10", controller.state.value!!.payment.uiState.value.amountText)
+        assertEquals(CapsulePlace.PANEL, controller.state.value!!.place)
     }
 }

@@ -123,6 +123,7 @@ import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.asString
+import io.github.twc528491.betterledger.util.toUiText
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -168,7 +169,18 @@ internal class PanelSurroundings(
     val onOpenPermission: () -> Unit = {},
     val onAddAccount: () -> Unit = {},
     val onReload: () -> Unit = {},
-)
+) {
+    /** 手机横过来：先保证按键和正在打字的那一栏看得见。 */
+    val isTiny: Boolean get() = screenHeight < 480.dp
+
+    /** 按键上方是标题 48 和金额 68，键盘自己上下留白 28。 */
+    val keyHeight: Dp
+        get() = when {
+            isTiny -> ((screenHeight - 24.dp - 144.dp - (navigationBar - 24.dp).coerceAtLeast(0.dp)) / 4).coerceIn(40.dp, 48.dp)
+            screenHeight < 740.dp -> 48.dp
+            else -> 54.dp
+        }
+}
 
 /** 付款面板：简版五个候选和账户，全版再加类型、日期、商家、备注和标签；其余都在同一张面板里替换。 */
 @Composable
@@ -183,7 +195,13 @@ internal fun PaymentPanel(
     val title = stringResource(R.string.panel_title)
     val isTyping = view.page == PanelPage.TEXT
     val isShort = around.screenHeight < 740.dp
-    val maxHeight = around.screenHeight - if (isTyping && isShort) 44.dp else 64.dp
+    val isTiny = around.isTiny
+    val maxHeight = around.screenHeight - when {
+        isTiny && isTyping -> 0.dp
+        isTiny -> 24.dp
+        isTyping && isShort -> 44.dp
+        else -> 64.dp
+    }
     Column(
         modifier
             .width(around.width)
@@ -304,22 +322,33 @@ private fun ColumnScope.PanelBody(
         around.onNeedsWindow()
     }
 
-    /** 新标签只在“完成”和“记账”时加上；重名就直接选中已有的那个。 */
+    /** 新标签只在“完成”和“记账”时加上并选中；重名就直接选中已有的那个。没加成就留在这一页说明原因。 */
     fun commitTag(then: () -> Unit) {
         val name = view.newTag.trim()
+        if (view.isAddingTag) return
         if (page != PanelPage.TEXT || view.text != PanelText.NEW_TAG || name.isEmpty()) return then()
         val existing = state.tags.firstOrNull { it.name == name }
         if (existing != null) {
             actions.setSelectedTagIds(state.selectedTagIds + existing.id)
             return then()
         }
-        actions.addTag(name) { then() }
+        view.isAddingTag = true
+        actions.addTag(name) { result ->
+            // 等的时候已经离开这一页，就不再接着做。
+            if (!view.isAddingTag) return@addTag
+            view.isAddingTag = false
+            result.onSuccess { then() }.onFailure { view.newTagError = it.toUiText(R.string.add_picker_add_failed) }
+        }
     }
 
+    /** 返回：没加成的标签再按一次就放弃。 */
+    fun leavePage() = if (view.newTagError != null) view.back() else commitTag { view.back() }
+
     val form = rememberScrollState(view.formScroll)
-    val other = remember(page) { ScrollState(0) }
+    val other = remember(page) { ScrollState(view.pageScroll) }
     val scroll = if (isForm) form else other
     LaunchedEffect(form) { snapshotFlow { form.value }.collect { view.formScroll = it } }
+    LaunchedEffect(other) { snapshotFlow { other.value }.collect { if (view.page == page) view.pageScroll = it } }
 
     fun record(need: PanelNeed?) {
         if (need != null) {
@@ -341,11 +370,13 @@ private fun ColumnScope.PanelBody(
     }
 
     PanelHeader(state, view, actions, stage, around, ::enlarge)
-    PanelAmountRow(state, view, actions, stage, around.width)
-    PanelNotice.of(state)?.takeIf { state.error == null && !(page == PanelPage.TEXT && (isShort || LocalDensity.current.fontScale > 1.1f)) }
+    // 横屏打字时键盘上面只剩一条：只留标题和正在写的那一栏，按“完成”回到主面板再记账。
+    val isWritingOnly = around.isTiny && page == PanelPage.TEXT && around.canType
+    if (!isWritingOnly) PanelAmountRow(state, view, actions, stage, around.width)
+    PanelNotice.of(state)?.takeIf { !(around.isTiny && page == PanelPage.AMOUNT) && state.error == null && !(page == PanelPage.TEXT && (isShort || LocalDensity.current.fontScale > 1.1f)) }
         ?.let { NoticeRow(it, isShortText = !isForm || page == PanelPage.AMOUNT, stage) }
     if (!isForm && !(page == PanelPage.TEXT && view.text != PanelText.NEW_TAG)) {
-        PageTitle(state, view, actions, stage, today, onBack = { commitTag { view.back() } })
+        PageTitle(state, view, actions, stage, today, onBack = ::leavePage)
     }
 
     Box(
@@ -372,9 +403,11 @@ private fun ColumnScope.PanelBody(
                             view.back()
                         },
                         onSelectedPlaced = { center ->
-                            // 选中的分类在下面时，打开就滚到它。
+                            // 选中的分类在下面时，打开就滚到它；只滚一次，之后由用户自己滑。
+                            if (view.isSelectedShown) return@AllCategories
+                            view.isSelectedShown = true
                             val visible = stage.middleRect
-                            if (other.value == 0 && center > visible.bottom - 52 * stage.density) {
+                            if (center > visible.bottom - 52 * stage.density) {
                                 scope.launch { other.scrollTo((center - visible.center.y).toInt()) }
                             }
                         },
@@ -388,7 +421,7 @@ private fun ColumnScope.PanelBody(
                 }
                 PanelPage.TAGS -> TagsPage(state, actions, stage) { write(PanelText.NEW_TAG) }
                 PanelPage.LEDGERS -> LedgersPage(state, view, actions, stage)
-                PanelPage.TEXT -> TextPage(state, view, actions, stage, around, isShort, today) { commitTag { view.back() } }
+                PanelPage.TEXT -> TextPage(state, view, actions, stage, around, isShort, today, ::leavePage)
             }
         }
     }
@@ -396,6 +429,7 @@ private fun ColumnScope.PanelBody(
     val need = PanelNeed.of(state).takeIf { !(page == PanelPage.TEXT && view.text == PanelText.NEW_TAG && it == null) }
     val toMove = state.accountsToMoveStart
     val message = when {
+        view.newTagError != null -> view.newTagError?.asString()
         state.error != null -> state.error.asString()
         toMove.isNotEmpty() -> startsLaterText(state)
         else -> null
@@ -416,7 +450,7 @@ private fun ColumnScope.PanelBody(
     val label = when {
         isSaving -> R.string.panel_saving
         need != null -> need.label
-        state.error != null -> R.string.panel_retry
+        state.error != null && state.isSaveError -> R.string.panel_retry
         toMove.isNotEmpty() -> R.string.panel_start_later_record
         else -> R.string.panel_record
     }
@@ -424,8 +458,8 @@ private fun ColumnScope.PanelBody(
     // 一般几十毫秒就存好：按钮先不变色，免得闪一下。
     val look = if (need != null || isSaving || state.isSwitchingLedger) ButtonLook.WAITING else ButtonLook.MAIN
     if (page == PanelPage.AMOUNT) {
-        Keypad(state, view, actions, stage, stringResource(label), look, canPress, isShort) { record(need) }
-    } else {
+        Keypad(state, view, actions, stage, stringResource(label), look, canPress, around.keyHeight) { record(need) }
+    } else if (!isWritingOnly) {
         PanelButtons(state, view, actions, stage, around, label, look, canPress, need) { record(need) }
     }
 }
@@ -960,6 +994,8 @@ private fun DetailsBlock(
                 view.openPage(PanelPage.CALENDAR)
             },
             modifier = Modifier.padding(top = 10.dp),
+            firstDate = view.firstDate,
+            onScrolled = { view.firstDate = it },
         )
         val optional = stringResource(R.string.add_placeholder_optional)
         val separator = stringResource(R.string.add_tag_separator)
@@ -1071,7 +1107,7 @@ private fun TextPage(
             return@Column
         }
         val isTag = view.text == PanelText.NEW_TAG
-        if (!isTag) {
+        if (!isTag && !around.isTiny) {
             Text(
                 billSummary(state, today),
                 Modifier.padding(horizontal = 24.dp).height(scaledDp(18f, 14f)).padding(top = 6.dp),
@@ -1105,7 +1141,10 @@ private fun TextPage(
                             when (field) {
                                 PanelText.MERCHANT -> actions.setMerchantText(it)
                                 PanelText.NOTE -> actions.setNote(it)
-                                PanelText.NEW_TAG -> view.newTag = it
+                                PanelText.NEW_TAG -> {
+                                    view.newTag = it
+                                    view.newTagError = null
+                                }
                             }
                         },
                         onDone = onDone,
@@ -1303,10 +1342,9 @@ private fun Keypad(
     label: String,
     look: ButtonLook,
     canPress: Boolean,
-    isShort: Boolean,
+    keyHeight: Dp,
     onRecord: () -> Unit,
 ) {
-    val keyHeight = if (isShort) 48.dp else 54.dp
     DisposableEffect(stage) { onDispose { stage.firstKeyTop = null } }
     val textHalf = with(LocalDensity.current) { 24.sp.toPx() * 0.4f }
     val lead = with(LocalDensity.current) { (8.dp + keyHeight / 2).toPx() }

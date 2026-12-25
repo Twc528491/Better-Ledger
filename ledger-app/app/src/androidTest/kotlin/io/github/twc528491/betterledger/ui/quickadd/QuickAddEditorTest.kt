@@ -181,4 +181,66 @@ class QuickAddEditorTest {
             fixture.settings.setSecurityLockEnabled(before)
         }
     }
+
+    @Test
+    fun aNewTagIsSelectedAndRecorded() = runBlocking {
+        fixture.seedHistory()
+        val editor = open(fixture.pay())
+        editor.edit { addTag("出差") { save() } }
+        val recorded = editor.await { it.outcome != null && !it.isSaving }.outcome as QuickAddOutcome.Recorded
+        val tag = editor.uiState.value.tags.single { it.name == "出差" }
+        assertEquals(listOf(tag.id), fixture.transactions.getTagIds(recorded.transactionId))
+    }
+
+    @Test
+    fun switchingToTransferAndBackKeepsTheMerchant() = runBlocking {
+        fixture.seedHistory()
+        val editor = open(fixture.pay())
+        editor.edit { setMerchantText("街角小店"); setType(TransactionType.TRANSFER); setType(TransactionType.EXPENSE) }
+        assertEquals("街角小店", editor.uiState.value.merchantText)
+    }
+
+    /** 与银行短信合并时会重新读取；读取途中改的内容和刚记好的结果都不能被盖掉。 */
+    @Test
+    fun reloadingNeverOverwritesWhatHappenedMeanwhile() = runBlocking {
+        fixture.seedHistory()
+        val editor = open(fixture.pay())
+        withContext(Dispatchers.Main) {
+            val reload = editor.load()
+            editor.setAmountText("18")
+            editor.setNote("路上改的")
+            editor.setType(TransactionType.INCOME)
+            assertTrue("应当还在读取", reload.isActive)
+            reload.join()
+        }
+        val after = editor.uiState.value
+        assertEquals(listOf("18", "路上改的", TransactionType.INCOME), listOf(after.amountText, after.note, after.type))
+        editor.edit { setType(TransactionType.EXPENSE) }
+        withContext(Dispatchers.Main) {
+            val reload = editor.load()
+            editor.save()
+            reload.join()
+        }
+        assertTrue(editor.await { !it.isSaving }.outcome is QuickAddOutcome.Recorded)
+        assertEquals(1, bills().size)
+    }
+
+    @Test
+    fun undoingFromTheResultNotificationKeepsEveryEdit() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay()
+        val own = fixture.coordinator.quickAddEditors
+        val editor = withContext(Dispatchers.Main) { own.of(id).also { it.loadNow() } }
+        editor.edit { setAmountText("18"); setNote("和同事"); save() }
+        val outcome = editor.await { it.outcome != null && !it.isSaving }.outcome as QuickAddOutcome.Recorded
+        withContext(Dispatchers.Main) {
+            fixture.coordinator.notifyResult(id, "餐饮", false, outcome)
+            own.release(id)
+        }
+        fixture.coordinator.handleUndoAction(id, outcome.transactionId)
+        assertEquals(PendingPaymentStatus.PENDING, fixture.pending.getById(id)!!.status)
+        assertTrue(fixture.transactions.getById(outcome.transactionId)!!.isDeleted)
+        val reopened = withContext(Dispatchers.Main) { own.of(id).also { it.loadNow() }.uiState.value }
+        assertEquals(listOf("18", "和同事", null), listOf(reopened.amountText, reopened.note, reopened.outcome))
+    }
 }

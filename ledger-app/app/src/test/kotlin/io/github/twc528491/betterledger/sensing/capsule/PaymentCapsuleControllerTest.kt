@@ -510,4 +510,90 @@ class PaymentCapsuleControllerTest {
         runCurrent()
         assertEquals("notify a silent", actions.log.last())
     }
+
+    @Test
+    fun `从待确认列表打开排队中的付款，记完不再出现`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.offer(b)
+        val screen = FakeScreen()
+        assertEquals(ScreenEntry.DIRECT, c.onScreenOpened(b, screen))
+        assertEquals(1, c.state.value?.waiting)
+        b.recorded()
+        c.onScreenCollapsed(screen, CapsulePlace.RESULT)
+        wait(PaymentCapsuleController.RESULT_MS)
+        assertEquals("a", c.shownId)
+        assertEquals(0, c.state.value?.waiting)
+        wait(PaymentCapsuleController.CAPSULE_MS)
+        assertNull(c.state.value)
+        assertEquals(listOf("notify a silent"), actions.log)
+    }
+
+    @Test
+    fun `排队中的付款打开后关掉，补一条通知`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.offer(b)
+        val screen = FakeScreen()
+        c.onScreenOpened(b, screen)
+        c.onScreenClosed(screen)
+        runCurrent()
+        assertEquals(listOf("notify b silent"), actions.log)
+        assertEquals("a", c.shownId)
+    }
+
+    @Test
+    fun `排队期间已经处理的付款不再显示`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.offer(b)
+        b.recorded()
+        c.swipeAway()
+        runCurrent()
+        assertNull(c.state.value)
+        assertEquals(listOf("notify a silent"), actions.log)
+        assertEquals(listOf("a", "b").sorted(), actions.released.sorted())
+    }
+
+    @Test
+    fun `撤销途中熄屏，撤成了补通知，没撤成不补`() = runTest {
+        for (works in listOf(true, false)) {
+            actions.log.clear()
+            val p = FakePayment("p").apply { undoWorks = works }
+            val c = controller()
+            c.offer(p)
+            c.expand()
+            p.recorded()
+            c.undo()
+            c.interrupt()
+            runCurrent()
+            assertTrue(actions.log.isEmpty())
+            p.undone()
+            runCurrent()
+            assertEquals(if (works) listOf("notify p silent") else emptyList<String>(), actions.log)
+        }
+    }
+
+    @Test
+    fun `正在记账页里填的付款有新信息，从胶囊来的不另发通知`() = runTest {
+        val c = controller()
+        c.offer(a)
+        val screen = c.toScreen(a)
+        assertTrue(c.offer(a))
+        c.onScreenClosed(screen)
+        runCurrent()
+        assertEquals("notify a silent", actions.log.last())
+        // 从通知打开的，通知还在，由通知更新。
+        c.onScreenOpened(b, FakeScreen())
+        assertFalse(c.offer(b))
+    }
+
+    @Test
+    fun `关了悬浮胶囊就不缩回胶囊`() = runTest {
+        var isOn = false
+        val c = PaymentCapsuleController(backgroundScope, host, actions, isEnabled = { isOn })
+        assertFalse(c.canShowCapsule())
+        isOn = true
+        assertTrue(c.canShowCapsule())
+    }
 }

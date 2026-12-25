@@ -395,7 +395,7 @@
     <string name="panel_ledger_cd">账本：%1$s，点一下更换</string>
     <string name="panel_notice_duplicate">刚才有一笔同金额的付款，可能是同一笔</string>
     <string name="panel_notice_duplicate_short">可能和刚才那笔是同一笔</string>
-    <string name="panel_notice_merged">微信和银行各通知一次，已合成一笔</string>
+    <string name="panel_notice_merged">支付应用和银行各通知一次，已合成一笔</string>
     <string name="panel_notice_merged_short">两条通知已合成一笔</string>
     <string name="panel_notice_refund">退款，记为收入</string>
     <string name="panel_reason_merchant">按这个商家的记录预测</string>

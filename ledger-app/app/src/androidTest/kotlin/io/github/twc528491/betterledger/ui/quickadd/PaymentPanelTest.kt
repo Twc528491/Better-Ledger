@@ -1,27 +1,32 @@
 package io.github.twc528491.betterledger.ui.quickadd
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.remember
-import io.github.twc528491.betterledger.domain.model.Merchant
-import io.github.twc528491.betterledger.util.UiText
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.twc528491.betterledger.R
@@ -31,6 +36,7 @@ import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.Ledger
+import io.github.twc528491.betterledger.domain.model.Merchant
 import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
 import io.github.twc528491.betterledger.domain.model.TransactionType
@@ -38,6 +44,8 @@ import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.domain.sensing.ParsedPaymentEvent
 import io.github.twc528491.betterledger.domain.sensing.PaymentEventFlag
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
+import io.github.twc528491.betterledger.util.UiText
+import io.github.twc528491.betterledger.util.UserFacingException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -115,7 +123,8 @@ class PaymentPanelTest {
         override fun pickExistingMerchant(merchantId: String) = Unit
         override fun addMerchant(name: String, onDone: (Result<Unit>) -> Unit) = Unit
         override fun setSelectedTagIds(ids: Set<String>) { onState { it.copy(selectedTagIds = ids) } }
-        override fun addTag(name: String, onDone: (Result<Unit>) -> Unit) { calls += "tag $name"; onDone(Result.success(Unit)) }
+        var tagResult: Result<Unit> = Result.success(Unit)
+        override fun addTag(name: String, onDone: (Result<Unit>) -> Unit) { calls += "tag $name"; onDone(tagResult) }
         override fun setNote(note: String) { onState { it.copy(note = note) } }
         override fun setTime(ms: Long) { onState { it.copy(time = ms) } }
         override fun confirmMoveAccountStart() = Unit
@@ -296,7 +305,7 @@ class PaymentPanelTest {
 
     @Test
     fun failedSave_keepsEverything_andOffersRetry() {
-        show(baseState().copy(error = UiText.res(R.string.panel_not_saved)))
+        show(baseState().copy(error = UiText.res(R.string.panel_not_saved), isSaveError = true))
         text(R.string.panel_not_saved).assertIsDisplayed()
         tag(QuickAddTestTags.SAVE).assertTextEquals(context.getString(R.string.panel_retry)).performClick()
         assertEquals(listOf("save"), actions.calls)
@@ -335,5 +344,79 @@ class PaymentPanelTest {
         state = state.copy(blindMode = false, merchants = listOf(shop))
         composeRule.waitForIdle()
         composeRule.onNodeWithText("街角面馆").assertIsDisplayed()
+    }
+
+    @Test
+    fun aTagThatCannotBeCreated_isExplained_andNothingIsRecorded() {
+        show(isFull = true)
+        actions.tagResult = Result.failure(UserFacingException(R.string.err_tag_duplicate))
+        view.openText(PanelText.NEW_TAG)
+        view.newTag = "旅行"
+        composeRule.waitForIdle()
+        tag(QuickAddTestTags.SAVE).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(listOf("tag 旅行"), actions.calls)
+        text(R.string.err_tag_duplicate).assertIsDisplayed()
+        assertEquals(PanelPage.TEXT, view.page)
+        actions.tagResult = Result.success(Unit)
+        tag(QuickAddTestTags.SAVE).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("save", actions.calls.last())
+    }
+
+    @Test
+    fun anErrorThatIsNotFromSaving_doesNotSayRetry() {
+        show(baseState().copy(error = UiText.res(R.string.add_error_load_failed)))
+        tag(QuickAddTestTags.SAVE).assertTextEquals(context.getString(R.string.panel_record))
+    }
+
+    /** 选中的在很下面：打开时滚到它，之后可以滑回顶上。 */
+    @Test
+    fun allCategories_scrollToTheSelectionOnlyOnce() {
+        val many = (1..60).map { Category("m$it", "l1", "分类$it", CategoryType.EXPENSE, null, it, false) }
+        show(baseState().copy(expenseCategories = many, candidateCategories = many.take(5), categoryId = "m60"))
+        tag(QuickAddTestTags.ALL_CATEGORIES).performClick()
+        composeRule.waitForIdle()
+        tag(QuickAddTestTags.category("m60")).assertIsDisplayed()
+        repeat(6) { tag(QuickAddTestTags.CARD).performTouchInput { swipeDown(centerY, bottom - 1f) } }
+        composeRule.waitForIdle()
+        tag(QuickAddTestTags.category("m1")).assertIsDisplayed()
+    }
+
+    private fun showLandscape(keyboard: Int, open: PanelView.() -> Unit) {
+        state = baseState()
+        view = PanelView().apply { isFull = true; open() }
+        actions = FakeActions { update -> state = update(state) }
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val stage = remember { PanelStage(density).apply { jumpTo(StageRoute.SINK, isOpen = true) } }
+            LedgerTheme(mode = ThemeMode.LIGHT) {
+                Box(Modifier.requiredSize(400.dp, 360.dp)) {
+                    PanelWindow(stage, remember { StageCover() }, state, view, actions, isIgnored = false, navigationBar = 0, waiting = 0) { width, height ->
+                        PanelSurroundings(width = width, screenHeight = height, navigationBar = 0.dp, keyboard = keyboard.dp)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun landscape_theFieldBeingTypedStaysAboveTheKeyboard() {
+        showLandscape(keyboard = 200) { openText(PanelText.NOTE) }
+        val card = tag(QuickAddTestTags.CARD).fetchSemanticsNode().boundsInRoot
+        val field = composeRule.onNodeWithContentDescription(context.getString(R.string.add_field_note)).fetchSemanticsNode().boundsInRoot
+        val density = context.resources.displayMetrics.density
+        assertTrue("高 ${field.height}", field.height > 14 * density)
+        assertTrue("输入栏在键盘后面", field.bottom <= card.bottom - 200 * density + 1)
+    }
+
+    @Test
+    fun landscape_everyKeyIsLargeEnough() {
+        showLandscape(keyboard = 0) { openPage(PanelPage.AMOUNT) }
+        val card = tag(QuickAddTestTags.CARD).fetchSemanticsNode().boundsInRoot
+        val zero = composeRule.onNodeWithText("0").fetchSemanticsNode().boundsInRoot
+        val density = context.resources.displayMetrics.density
+        assertTrue("高 ${zero.height}", zero.height >= 40 * density - 1)
+        assertTrue(zero.bottom <= card.bottom)
     }
 }

@@ -326,6 +326,7 @@ internal fun stageFrame(g: StageGeometry, v: StageValues): StageFrame {
     val resultOpen = if (isResult) q else 0f
     val buttonBlock = movingById["buttons"] ?: movingById["keypad"]
     var plate: PlateFrame? = null
+    var plateButton = if (isResult) pressed else null
     if (v.result > 0f && resultOpen < 1f) {
         val from = v.plateStart ?: pressed
         val u = 1f - (1f - (resultOpen / 0.85f).coerceIn(0f, 1f)).pow(2)
@@ -361,6 +362,7 @@ internal fun stageFrame(g: StageGeometry, v: StageValues): StageFrame {
     } else if (v.morph < 1f && v.plateStart != null && g.primary != null) {
         val a = v.plateStart
         val b = g.primary
+        plateButton = b
         val t = v.morph.coerceIn(0f, 1f)
         val early = 1f - (1f - t).pow(2.4f)
         val late = t > 0.4f
@@ -386,7 +388,7 @@ internal fun stageFrame(g: StageGeometry, v: StageValues): StageFrame {
     }
     fun buttonAlpha(button: ButtonGeometry?): Float = when {
         button == null -> 1f
-        plate != null && (isResult || v.result == 0f) && button === (if (isResult) pressed else g.primary) -> 0f
+        plate != null && button === plateButton -> 0f
         isResult && q < 1f -> window(q, 0.78f, 1f)
         else -> 1f
     }

@@ -220,13 +220,15 @@ internal class CapsuleWindows(
                 from = state.screen
             }
             state.place == CapsulePlace.PANEL -> {
+                // 收回的路上被手指按住：面板跟着手指，松手时才决定展开还是收回。
+                val isCaught = active == Active.BIG && isPressed
                 if (active != Active.BIG) {
                     // 悬浮窗不能打字；上次停在打字的地方时回到主面板。
                     if (state.payment.view.page == PanelPage.TEXT) state.payment.view.openPage(PanelPage.HOME)
                     growFrom(state)
                 }
                 current = state
-                big?.stage?.expand(takeVelocity())
+                if (!isCaught) big?.stage?.expand(takeVelocity())
                 if (state.payment.view.isFull) requestScreenWhenStill()
             }
             active == Active.BIG && isSamePayment -> {
@@ -280,7 +282,8 @@ internal class CapsuleWindows(
     /** 记账页启动时会占用主线程，等面板停稳再打开，动画才不会卡住。 */
     private suspend fun requestScreenWhenStill() {
         withFrameNanos { }
-        big?.stage?.awaitRest()
+        val stage = big?.stage ?: return
+        snapshotFlow { stage.isMoving || isPressed }.first { !it }
         controller.requestScreen()
     }
 
@@ -477,9 +480,15 @@ internal class CapsuleWindows(
             this@CapsuleWindows.isPressed = isPressed
             controller.hold(isPressed)
             // 按下就让大窗先完成一帧，内容全透明。
-            if (isPressed && active == Active.SMALL && !isSwapping) big?.run {
-                cover.isDrawn = false
-                view.visibility = View.VISIBLE
+            if (active != Active.SMALL || isSwapping) return
+            if (isPressed) {
+                big?.run {
+                    cover.isDrawn = false
+                    view.visibility = View.VISIBLE
+                }
+            } else if (controller.state.value?.place != CapsulePlace.PANEL) {
+                // 没有展开就松手了：铺满屏幕的窗口不能留着，否则下面的应用会当作被遮挡。
+                big?.view?.visibility = View.INVISIBLE
             }
         }
 
