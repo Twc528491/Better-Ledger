@@ -388,6 +388,8 @@ internal class CapsuleWindows(
         yielding = scope.launch {
             val pane = big ?: return@launch
             pane.cover.isYielding = true
+            // 记账页刚打开时会掉几帧；等画面平稳了再换，否则两边差一帧就会闪。
+            awaitSteadyFrames()
             var shown = 0f
             var last = 0L
             while (shown < 1f) {
@@ -396,7 +398,7 @@ internal class CapsuleWindows(
                     last = 0L
                 }
                 withFrameNanos { time ->
-                    if (last != 0L) shown += ((time - last) / 1e6f).coerceAtMost(34f) / YIELD_MS
+                    if (last != 0L) shown += ((time - last) / 1e6f).coerceAtMost(17f) / YIELD_MS
                     if (pane.stage.isStill) shown = 1f
                     last = time
                     shown = shown.coerceAtMost(1f)
@@ -405,6 +407,18 @@ internal class CapsuleWindows(
                 }
             }
             onDone()
+        }
+    }
+
+    /** 连续三帧都没有拖延；最多等十二帧。 */
+    private suspend fun awaitSteadyFrames() {
+        var last = withFrameNanos { it }
+        var steady = 0
+        repeat(12) {
+            if (steady == 3) return
+            val time = withFrameNanos { it }
+            steady = if (time - last < 25_000_000L) steady + 1 else 0
+            last = time
         }
     }
 
