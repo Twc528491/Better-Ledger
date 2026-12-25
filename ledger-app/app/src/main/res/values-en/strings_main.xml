@@ -426,6 +426,7 @@
     <string name="quick_add_more">More</string>
     <string name="quick_add_less">Less</string>
     <string name="quick_add_all_categories">All categories</string>
+    <string name="quick_add_cd_record_to_root">Record to %1$s</string>
     <string name="quick_add_ledger_label">Ledger</string>
     <string name="quick_add_title">Quick Add</string>
     <string name="quick_add_source_channel">Source: %1$s</string>

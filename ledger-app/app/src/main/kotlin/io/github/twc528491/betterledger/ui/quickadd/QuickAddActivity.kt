@@ -258,6 +258,7 @@ internal object QuickAddTestTags {
     const val DISMISS = "quick_add_dismiss"
     const val AMOUNT = "quick_add_amount"
     fun quickPick(categoryId: String) = "quick_add_pick_$categoryId"
+    fun category(categoryId: String) = "quick_add_category_$categoryId"
 }
 
 /**

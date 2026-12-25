@@ -41,7 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -50,7 +49,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -80,7 +78,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,6 +90,7 @@ import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.navigation.AddPrefill
 import io.github.twc528491.betterledger.navigation.Routes
+import io.github.twc528491.betterledger.ui.common.CategoryDot
 import io.github.twc528491.betterledger.ui.common.CategoryVisuals
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.PageAction
@@ -212,11 +210,17 @@ fun AddTransactionScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
               }
-              AmountKeyboard(
-                saving = state.isSaving || state.isResolvingMerchant,
+              val saving = state.isSaving || state.isResolvingMerchant
+              AmountKeypad(
                 keyHeight = keyboardKeyHeight,
                 onKey = { vm.setAmountText(AmountEntry.press(state.amountText, it)) },
-                onSave = {
+                cornerLabel = stringResource(R.string.add_key_clear),
+                cornerColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onCorner = { vm.setAmountText(AmountEntry.press(state.amountText, AmountEntry.CLEAR)) },
+                actionLabel = stringResource(if (saving) R.string.add_saving else R.string.action_save),
+                actionEnabled = !saving,
+                modifier = Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                onAction = {
                     if (!vm.uiState.value.isSaving && !vm.uiState.value.saved &&
                         !vm.uiState.value.isResolvingMerchant
                     ) {
@@ -744,12 +748,9 @@ private fun CategoryTile(
         verticalArrangement = Arrangement.Center,
     ) {
         menu()
-        TonalIconBadge(
+        CategoryDot(
             CategoryVisuals.iconFor(category.name, category.type, category.iconKey),
-            background = if (selected) MaterialTheme.colorScheme.primary else tone.badge,
-            tint = if (selected) MaterialTheme.colorScheme.onPrimary else tone.icon,
-            contentDescription = null,
-            sizeDp = badge,
+            tone.badge, tone.icon, selected, badge.dp,
         )
         Text(
             labelOverride ?: category.name,
@@ -785,95 +786,4 @@ private fun AddCategoryTile(compact: Boolean, modifier: Modifier, onClick: () ->
             modifier = Modifier.padding(top = 6.dp),
         )
     }
-}
-
-/** 字段格：小标签 + 值；未填写时以弱化占位显示。 */
-@Composable
-private fun EntryField(
-    label: String,
-    value: String?,
-    placeholder: String,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(fillColor())
-            .clickable(onClick = onClick, role = Role.Button, onClickLabel = stringResource(R.string.add_field_click_label, label))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            value ?: placeholder,
-            style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium),
-            color = if (value == null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (value == null) FontWeight.Normal else FontWeight.Medium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** 数字键不画底色；“保存”是墨色大按钮，占右侧三行。 */
-@Composable
-private fun AmountKeyboard(
-    saving: Boolean,
-    keyHeight: Dp,
-    onKey: (String) -> Unit,
-    onSave: () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
-        Column(modifier = Modifier.weight(3f)) {
-            listOf(
-                listOf("1", "2", "3"), listOf("4", "5", "6"),
-                listOf("7", "8", "9"), listOf(".", "0", AmountEntry.BACKSPACE),
-            ).forEach { keys ->
-                Row {
-                    keys.forEach { key ->
-                        KeyCap(Modifier.weight(1f).height(keyHeight), onClick = { onKey(key) }) {
-                            if (key == AmountEntry.BACKSPACE) {
-                                Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = stringResource(R.string.add_key_backspace),
-                                    modifier = Modifier.size(22.dp))
-                            } else {
-                                Text(key, style = LedgerNumerals.of(MaterialTheme.typography.titleLarge), fontSize = 24.sp,
-                                    fontWeight = FontWeight.Normal)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            KeyCap(Modifier.fillMaxWidth().height(keyHeight), onClick = { onKey(AmountEntry.CLEAR) }) {
-                Text(stringResource(R.string.add_key_clear), style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-            Surface(
-                onClick = onSave,
-                enabled = !saving,
-                shape = RoundedCornerShape(28.dp),
-                color = if (saving) fillColor() else MaterialTheme.colorScheme.inverseSurface,
-                contentColor = if (saving) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.inverseOnSurface,
-                modifier = Modifier.fillMaxWidth().height(keyHeight * 3).padding(4.dp),
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(if (saving) R.string.add_saving else R.string.action_save),
-                        style = MaterialTheme.typography.titleMedium, fontSize = 18.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeyCap(modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        modifier.clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { content() }
 }

@@ -406,6 +406,7 @@
     <string name="quick_add_more">更多</string>
     <string name="quick_add_less">收起</string>
     <string name="quick_add_all_categories">全部分类</string>
+    <string name="quick_add_cd_record_to_root">直接记到%1$s</string>
     <string name="quick_add_ledger_label">账本</string>
     <string name="quick_add_source_channel">来源：%1$s</string>
     <string name="quick_add_already_handled">该笔待确认账单已处理完成。</string>
