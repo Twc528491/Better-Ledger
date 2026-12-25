@@ -65,11 +65,12 @@ interface PendingPaymentDao {
     @Update
     suspend fun update(payment: PendingPaymentEntity)
 
-    @Query("UPDATE pending_payment SET status = :status, updatedAt = :updatedAt WHERE id = :id")
-    suspend fun updateStatus(id: String, status: String, updatedAt: Long): Int
+    /** 只在当前状态仍是 [from] 时改写；返回 0 表示已在别处处理。 */
+    @Query("UPDATE pending_payment SET status = :to, updatedAt = :updatedAt WHERE id = :id AND status = :from")
+    suspend fun updateStatus(id: String, from: String, to: String, updatedAt: Long): Int
 
-    @Query("UPDATE pending_payment SET status = :status, updatedAt = :updatedAt WHERE id IN (:ids)")
-    suspend fun updateStatusBatch(ids: List<String>, status: String, updatedAt: Long): Int
+    @Query("UPDATE pending_payment SET status = :to, updatedAt = :updatedAt WHERE id IN (:ids) AND status = :from")
+    suspend fun updateStatusBatch(ids: List<String>, from: String, to: String, updatedAt: Long): Int
 
     @Query("DELETE FROM pending_payment WHERE id = :id")
     suspend fun deleteById(id: String): Int

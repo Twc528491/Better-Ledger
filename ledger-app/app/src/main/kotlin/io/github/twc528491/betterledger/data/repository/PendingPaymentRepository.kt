@@ -188,20 +188,36 @@ class PendingPaymentRepository(private val database: AppDatabase) {
         updated
     }
 
+    /**
+     * 与 [update] 相同，但写入前在同一事务里复查状态：期间已被记账或忽略时什么都不改，返回 null，
+     * 不会把刚确认的付款改回待确认。
+     */
+    suspend fun updateIfPending(payment: PendingPayment, now: Long = TimeUtils.now()): Result<PendingPayment?> = runRepo {
+        database.withTransaction {
+            if (pendingDao.getById(payment.id)?.status != PendingPaymentStatus.PENDING.name) null
+            else update(payment.copy(status = PendingPaymentStatus.PENDING), now).getOrThrow()
+        }
+    }
+
+    /** 待确认 → 已确认；记录不存在或已处理过时失败。 */
     suspend fun markConfirmed(id: String, now: Long = TimeUtils.now()): Result<Unit> =
-        updateStatus(id, PendingPaymentStatus.CONFIRMED, now)
+        updateStatus(id, PendingPaymentStatus.PENDING, PendingPaymentStatus.CONFIRMED, now)
 
+    /** 待确认 → 已忽略；记录不存在或已处理过时失败。 */
     suspend fun markDismissed(id: String, now: Long = TimeUtils.now()): Result<Unit> =
-        updateStatus(id, PendingPaymentStatus.DISMISSED, now)
+        updateStatus(id, PendingPaymentStatus.PENDING, PendingPaymentStatus.DISMISSED, now)
 
-    suspend fun reopenAsPending(id: String, now: Long = TimeUtils.now()): Result<Unit> =
-        updateStatus(id, PendingPaymentStatus.PENDING, now)
+    /** 恢复为待确认；[from] 是撤销前应有的状态，对不上时失败。 */
+    suspend fun reopenAsPending(id: String, from: PendingPaymentStatus, now: Long = TimeUtils.now()): Result<Unit> =
+        updateStatus(id, from, PendingPaymentStatus.PENDING, now)
 
     suspend fun markDismissedBatch(ids: List<String>, now: Long = TimeUtils.now()): Result<Int> = runRepo {
         if (ids.isEmpty()) return@runRepo 0
         database.withTransaction {
             ids.distinct().chunked(BATCH_CHUNK).sumOf { chunk ->
-                pendingDao.updateStatusBatch(chunk, PendingPaymentStatus.DISMISSED.name, now)
+                pendingDao.updateStatusBatch(
+                    chunk, PendingPaymentStatus.PENDING.name, PendingPaymentStatus.DISMISSED.name, now,
+                )
             }
         }
     }
@@ -226,11 +242,12 @@ class PendingPaymentRepository(private val database: AppDatabase) {
 
     private suspend fun updateStatus(
         id: String,
-        status: PendingPaymentStatus,
+        from: PendingPaymentStatus,
+        to: PendingPaymentStatus,
         now: Long,
     ): Result<Unit> = runRepo {
-        val affected = pendingDao.updateStatus(id, status.name, now)
-        if (affected == 0) throw UserFacingException(R.string.err_transaction_not_found)
+        val affected = pendingDao.updateStatus(id, from.name, to.name, now)
+        if (affected == 0) throw UserFacingException(R.string.quick_add_already_handled)
         Unit
     }
 

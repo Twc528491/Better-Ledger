@@ -1,30 +1,9 @@
 package io.github.twc528491.betterledger.sensing.capsule
 
-import android.content.Context
-import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import io.github.twc528491.betterledger.data.local.database.AppDatabase
-import io.github.twc528491.betterledger.data.repository.AccountRepository
-import io.github.twc528491.betterledger.data.repository.CategoryRepository
-import io.github.twc528491.betterledger.data.repository.LedgerRepository
-import io.github.twc528491.betterledger.data.repository.MerchantRepository
-import io.github.twc528491.betterledger.data.repository.PendingPaymentRepository
-import io.github.twc528491.betterledger.data.repository.TransactionDraft
-import io.github.twc528491.betterledger.data.repository.TransactionRepository
-import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
-import io.github.twc528491.betterledger.domain.model.TransactionType
-import io.github.twc528491.betterledger.domain.prediction.CategoryPredictor
-import io.github.twc528491.betterledger.domain.sensing.PaymentEventMatcher
-import io.github.twc528491.betterledger.domain.sensing.PaymentParser
-import io.github.twc528491.betterledger.domain.sensing.RawPaymentSignal
-import io.github.twc528491.betterledger.sensing.FormalSignalOutcome
 import io.github.twc528491.betterledger.sensing.PaymentNotificationKind
-import io.github.twc528491.betterledger.sensing.PaymentNotificationPresenter
-import io.github.twc528491.betterledger.sensing.SampleCollector
-import io.github.twc528491.betterledger.sensing.SensingCoordinator
-import io.github.twc528491.betterledger.util.TimeUtils
+import io.github.twc528491.betterledger.sensing.SensingFixture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -43,107 +22,20 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PaymentCapsuleFlowTest {
 
-    private class FakeHost : CapsuleHost {
-        var showable = true
-        var controller: PaymentCapsuleController? = null
-        override fun canShow() = showable
-        override fun attach(controller: PaymentCapsuleController): Boolean {
-            this.controller = controller
-            return true
-        }
-        override fun detach() = Unit
-    }
+    private val fixture = SensingFixture()
+    private val host get() = fixture.host
+    private val transactions get() = fixture.transactions
+    private val pending get() = fixture.pending
+    private val coordinator get() = fixture.coordinator
+    private val ledgerId get() = fixture.ledgerId
+    private val foodId get() = fixture.foodId
 
-    private lateinit var db: AppDatabase
-    private lateinit var settings: SettingsRepository
-    private lateinit var transactions: TransactionRepository
-    private lateinit var pending: PendingPaymentRepository
-    private lateinit var coordinator: SensingCoordinator
-    private lateinit var ledgerId: String
-    private lateinit var foodId: String
-    private val host = FakeHost()
-    private var before = Triple(false, false, 4)
-    private var lastUsedAccount: String? = null
-    private var currentLedger: String? = null
+    @Before fun setUp() = fixture.setUp()
 
-    @Before
-    fun setUp() = runBlocking {
-        val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        settings = SettingsRepository(context)
-        before = Triple(
-            settings.autoBookkeepingEnabled.first(),
-            settings.paymentCapsuleEnabled.first(),
-            settings.paymentBannerDelaySeconds.first(),
-        )
-        lastUsedAccount = settings.lastUsedAccountId.first()
-        currentLedger = settings.currentLedgerId.first()
-        settings.setAutoBookkeepingEnabled(true)
-        settings.setPaymentCapsuleEnabled(true)
-        settings.setPaymentBannerDelaySeconds(0)
-        settings.setLastUsedAccountId(null)
+    @After fun tearDown() = fixture.tearDown()
 
-        val ledgers = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
-        transactions = TransactionRepository(db)
-        pending = PendingPaymentRepository(db)
-        ledgers.ensureDefaultLedger()
-        ledgerId = db.ledgerDao().getAll().first().id
-        settings.setCurrentLedgerId(ledgerId)
-        foodId = db.categoryDao().getByLedger(ledgerId).first { it.name == "餐饮" && it.parentId == null }.id
-        coordinator = SensingCoordinator(
-            context = context,
-            settings = settings,
-            sampleCollector = SampleCollector.fromContext(context),
-            database = db,
-            ledgerRepository = ledgers,
-            accountRepository = AccountRepository(db),
-            categoryRepository = CategoryRepository(db),
-            merchantRepository = MerchantRepository(db),
-            transactionRepository = transactions,
-            pendingPaymentRepository = pending,
-            paymentParser = PaymentParser.Default,
-            paymentEventMatcher = PaymentEventMatcher(),
-            categoryPredictor = CategoryPredictor,
-            paymentNotificationPresenter = PaymentNotificationPresenter(context),
-            capsuleHost = host,
-        )
-    }
-
-    @After
-    fun tearDown() = runBlocking {
-        settings.setAutoBookkeepingEnabled(before.first)
-        settings.setPaymentCapsuleEnabled(before.second)
-        settings.setPaymentBannerDelaySeconds(before.third)
-        settings.setLastUsedAccountId(lastUsedAccount)
-        settings.setCurrentLedgerId(currentLedger)
-        val presenter = PaymentNotificationPresenter(InstrumentationRegistry.getInstrumentation().targetContext)
-        presenter.cancelAll(pending.getPending().map { it.id })
-        db.close()
-    }
-
-    private suspend fun seedHistory() {
-        val account = db.accountDao().getAll().first()
-        db.accountDao().update(account.copy(initialBalanceTime = 0))
-        repeat(3) {
-            transactions.add(
-                TransactionDraft(
-                    ledgerId, TransactionType.EXPENSE, 2_200, "CNY", account.id, categoryId = foodId,
-                    transactionTime = TimeUtils.now() - (it + 1) * 86_400_000L,
-                ),
-            ).getOrThrow()
-        }
-    }
-
-    private suspend fun pay(text: String = "已支付¥22.00", key: String = "k1"): String {
-        val now = TimeUtils.now()
-        val outcome = coordinator.processFormalSignal(
-            RawPaymentSignal(
-                packageName = "com.tencent.mm", title = "微信支付", text = text,
-                postTime = now, notificationKey = key,
-            ),
-        )
-        return (outcome as FormalSignalOutcome.Created).paymentId
-    }
+    private suspend fun seedHistory() = fixture.seedHistory()
+    private suspend fun pay(text: String = "已支付¥22.00", key: String = "k1") = fixture.pay(text, key)
 
     private suspend fun onMain(block: PaymentCapsuleController.() -> Unit) =
         withContext(Dispatchers.Main) { host.controller!!.block() }
@@ -226,7 +118,7 @@ class PaymentCapsuleFlowTest {
 
     @Test
     fun turnedOffMeansNoCapsule() = runBlocking {
-        settings.setPaymentCapsuleEnabled(false)
+        fixture.settings.setPaymentCapsuleEnabled(false)
         pay()
         assertNull(host.controller)
     }

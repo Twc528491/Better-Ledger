@@ -20,6 +20,8 @@ import io.github.twc528491.betterledger.domain.model.Tag
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.prediction.PredictionReason
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
+import io.github.twc528491.betterledger.sensing.PendingRecord
+import io.github.twc528491.betterledger.sensing.PendingRecordResult
 import io.github.twc528491.betterledger.sensing.toEvent
 import io.github.twc528491.betterledger.ui.transaction.AmountEntry
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
@@ -576,16 +578,16 @@ class QuickAddViewModel(
             return
         }
         viewModelScope.launch {
-            container.sensingCoordinator.handleDismissAction(payment.id)
-            _uiState.value = _uiState.value.copy(finished = true)
+            val dismissed = container.sensingCoordinator.handleDismissAction(payment.id)
+            _uiState.value = _uiState.value.copy(finished = dismissed, alreadyHandled = !dismissed)
         }
     }
 
     /**
      * 确认入库：
-     * - 严格通过 [TransactionRepository.add] 校验并入库；
+     * - 走 [io.github.twc528491.betterledger.sensing.SensingCoordinator.recordPending]，与通知、胶囊共用；
      * - 保留“补记早于账户起始时间”的确认弹窗逻辑；
-     * - 成功后回写 `merchant_alias`、`channel_account_mapping`、标记 `CONFIRMED` 并撤掉通知。
+     * - 已在别处记过或忽略时不再写入。
      */
     override fun save(moveAccountStart: Boolean) {
         val s = _uiState.value
@@ -605,13 +607,6 @@ class QuickAddViewModel(
         _uiState.value = s.copy(isSaving = true, error = null)
         viewModelScope.launch {
             try {
-                val rootCategoryId = if (s.type == TransactionType.TRANSFER) {
-                    null
-                } else {
-                    CategorySelection.merchantRootId(activeCategoriesOf(s), s.categoryId)
-                }
-
-                // 先在不改写商家库前验证基础字段（账户、分类、转账目标账户等），避免失败时残留新建商家。
                 val accountId = s.accountId.orEmpty()
                 if (accountId.isEmpty()) {
                     _uiState.value = _uiState.value.copy(
@@ -655,55 +650,47 @@ class QuickAddViewModel(
 
                 val effectiveMoveStart = moveAccountStart || startingLater.isNotEmpty()
 
-                val resolvedMerchantId = if (s.type == TransactionType.TRANSFER) {
-                    null
-                } else {
-                    container.sensingCoordinator.resolveMerchantForConfirm(
-                        ledgerId = ledgerId,
-                        selectedMerchantId = if (s.blindMode) null else s.merchantId,
+                val isTransfer = s.type == TransactionType.TRANSFER
+                val result = container.sensingCoordinator.recordPending(
+                    payment.id,
+                    PendingRecord(
+                        draft = TransactionDraft(
+                            ledgerId = ledgerId,
+                            type = s.type,
+                            amount = amount,
+                            currency = s.baseCurrency,
+                            accountId = accountId,
+                            targetAccountId = s.targetAccountId.takeIf { isTransfer },
+                            categoryId = s.categoryId.takeIf { !isTransfer },
+                            merchantId = s.merchantId.takeIf { !isTransfer && !s.blindMode },
+                            note = s.note,
+                            transactionTime = billTime,
+                            tagIds = s.selectedTagIds.toList(),
+                        ),
                         merchantText = s.merchantText.trim().takeIf { it.isNotEmpty() },
-                        rootCategoryId = rootCategoryId,
-                    )
-                }
-
-                val draft = TransactionDraft(
-                    ledgerId = ledgerId,
-                    type = s.type,
-                    amount = amount,
-                    currency = s.baseCurrency,
-                    accountId = accountId,
-                    targetAccountId = if (s.type == TransactionType.TRANSFER) s.targetAccountId else null,
-                    categoryId = if (s.type == TransactionType.TRANSFER) null else s.categoryId,
-                    merchantId = resolvedMerchantId,
-                    note = s.note,
-                    transactionTime = billTime,
-                    tagIds = s.selectedTagIds.toList(),
+                        moveAccountStart = effectiveMoveStart,
+                    ),
                 )
-
-                val result = container.transactionRepository.add(draft, moveAccountStart = effectiveMoveStart)
-                result.onSuccess {
-                    container.sensingCoordinator.completePendingConfirmation(
-                        payment = payment,
-                        confirmedLedgerId = draft.ledgerId,
-                        confirmedCurrency = draft.currency,
-                        confirmedAccountId = draft.accountId,
-                        confirmedMerchantId = resolvedMerchantId,
-                        rawMerchantSample = payment.rawMerchant ?: s.merchantText.trim().takeIf { it.isNotEmpty() },
-                    )
-                    _uiState.value = _uiState.value.copy(isSaving = false, finished = true, error = null)
-                }.onFailure { e ->
-                    val toConfirm = if ((e as? UserFacingException)?.messageRes in START_TIME_ERRORS) {
-                        AddTransactionViewModel.startingOnLaterDay(startingLater, billTime)
-                    } else {
-                        emptyList()
-                    }
-                    if (toConfirm.isNotEmpty()) {
-                        askToMoveAccountStart(toConfirm, billTime)
-                    } else {
-                        _uiState.value = _uiState.value.copy(
-                            isSaving = false,
-                            error = e.toUiText(R.string.add_error_save_failed),
-                        )
+                when (result) {
+                    is PendingRecordResult.Recorded ->
+                        _uiState.value = _uiState.value.copy(isSaving = false, finished = true, error = null)
+                    PendingRecordResult.AlreadyHandled ->
+                        _uiState.value = _uiState.value.copy(isSaving = false, alreadyHandled = true, error = null)
+                    is PendingRecordResult.Failed -> {
+                        val e = result.error
+                        val toConfirm = if ((e as? UserFacingException)?.messageRes in START_TIME_ERRORS) {
+                            AddTransactionViewModel.startingOnLaterDay(startingLater, billTime)
+                        } else {
+                            emptyList()
+                        }
+                        if (toConfirm.isNotEmpty()) {
+                            askToMoveAccountStart(toConfirm, billTime)
+                        } else {
+                            _uiState.value = _uiState.value.copy(
+                                isSaving = false,
+                                error = e.toUiText(R.string.add_error_save_failed),
+                            )
+                        }
                     }
                 }
             } catch (e: CancellationException) {

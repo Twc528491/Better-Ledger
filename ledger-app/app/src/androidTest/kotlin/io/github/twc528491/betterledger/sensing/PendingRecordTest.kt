@@ -1,0 +1,140 @@
+package io.github.twc528491.betterledger.sensing
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.twc528491.betterledger.data.repository.TransactionDraft
+import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
+import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.domain.sensing.RawPaymentSignal
+import io.github.twc528491.betterledger.util.TimeUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** 同一笔付款不论从哪里、同时点几次，都只留一笔账单；失败时什么都不留。 */
+@RunWith(AndroidJUnit4::class)
+class PendingRecordTest {
+    private val fixture = SensingFixture()
+    private val coordinator get() = fixture.coordinator
+
+    @Before fun setUp() = fixture.setUp()
+
+    @After fun tearDown() = fixture.tearDown()
+
+    private suspend fun draft(categoryId: String = fixture.foodId) = TransactionDraft(
+        fixture.ledgerId, TransactionType.EXPENSE, 2_300, "CNY", fixture.db.accountDao().getAll().first().id,
+        categoryId = categoryId, transactionTime = TimeUtils.now(),
+    )
+
+    private suspend fun bills() =
+        fixture.transactions.observeByLedger(fixture.ledgerId).first().filter { it.amount != SEEDED }
+
+    private suspend fun statusOf(id: String) = fixture.pending.getById(id)!!.status
+
+    @Test
+    fun recordingFromPanelAndNotificationAtOnceLeavesOneBill() = runBlocking {
+        fixture.seedHistory()
+        repeat(5) { round ->
+            // 与种子账单的金额不同，且每轮不同，不会被当成重复付款。
+            val id = fixture.pay("已支付¥${31 + round}.00", key = "k$round")
+            val panel = draft()
+            listOf(
+                async(Dispatchers.IO) { coordinator.recordPending(id, PendingRecord(panel)) },
+                async(Dispatchers.IO) { coordinator.handleQuickConfirmAction(id) },
+                async(Dispatchers.IO) { coordinator.recordPending(id, PendingRecord(panel)) },
+            ).awaitAll()
+            assertEquals(round + 1, bills().size)
+            assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
+        }
+    }
+
+    @Test
+    fun recordingTwiceReportsAlreadyHandled() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay()
+        assertTrue(coordinator.recordPending(id, PendingRecord(draft())) is PendingRecordResult.Recorded)
+        assertEquals(PendingRecordResult.AlreadyHandled, coordinator.recordPending(id, PendingRecord(draft())))
+        assertEquals(QuickConfirmResult.AlreadyHandled, coordinator.handleQuickConfirmAction(id))
+        assertEquals(1, bills().size)
+    }
+
+    @Test
+    fun failingToMarkRollsBackBillMerchantAndAccountStart() = runBlocking {
+        val id = fixture.pay()
+        val account = fixture.db.accountDao().getAll().first()
+        fixture.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER no_mark BEFORE UPDATE OF status ON pending_payment BEGIN SELECT RAISE(ABORT, 'no'); END",
+        )
+        val early = draft().copy(transactionTime = account.initialBalanceTime - 3 * 86_400_000L)
+        val result = coordinator.recordPending(id, PendingRecord(early, merchantText = "小店", moveAccountStart = true))
+        assertTrue(result is PendingRecordResult.Failed)
+        assertEquals(0, bills().size)
+        assertTrue(fixture.db.merchantDao().getByLedger(fixture.ledgerId).isEmpty())
+        assertEquals(account.initialBalanceTime, fixture.db.accountDao().getById(account.id)!!.initialBalanceTime)
+        assertEquals(PendingPaymentStatus.PENDING, statusOf(id))
+    }
+
+    @Test
+    fun aMerchantThatCannotBeLinkedDoesNotBlockTheBill() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay()
+        // 归档后的分类仍可入账，但商家不能再归到它下面。
+        val food = fixture.db.categoryDao().getById(fixture.foodId)!!
+        fixture.db.categoryDao().update(food.copy(isArchived = true))
+        val result = coordinator.recordPending(id, PendingRecord(draft(), merchantText = "小店"))
+        assertTrue(result is PendingRecordResult.Recorded)
+        assertEquals(1, bills().size)
+        assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
+    }
+
+    @Test
+    fun ignoreAndItsUndoCheckTheCurrentStatus() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay()
+        val bill = (coordinator.recordPending(id, PendingRecord(draft())) as PendingRecordResult.Recorded).transactionId
+        assertFalse(coordinator.handleDismissAction(id))
+        assertTrue(coordinator.reopenPending(id).isFailure)
+        assertEquals(0, coordinator.dismissBatch(listOf(id)).getOrThrow())
+        assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
+
+        assertTrue(coordinator.undoConfirmation(id, bill))
+        assertTrue(coordinator.handleDismissAction(id))
+        // 已忽略的付款不能再走“撤销记账”。
+        assertFalse(coordinator.undoConfirmation(id, bill))
+        assertEquals(PendingPaymentStatus.DISMISSED, statusOf(id))
+        assertTrue(coordinator.reopenPending(id).isSuccess)
+        assertEquals(PendingPaymentStatus.PENDING, statusOf(id))
+    }
+
+    @Test
+    fun mergingNeverReopensAConfirmedPayment() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay()
+        val stale = fixture.pending.getById(id)!!
+        coordinator.recordPending(id, PendingRecord(draft()))
+        assertEquals(null, fixture.pending.updateIfPending(stale.copy(channelKey = "bank_card_1234")).getOrThrow())
+        assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
+
+        val outcome = coordinator.processFormalSignal(
+            RawPaymentSignal(
+                packageName = "com.android.mms", title = "95588",
+                text = "您尾号1234卡消费支出人民币22.00元，余额100.00元。【工商银行】",
+                postTime = TimeUtils.now(), notificationKey = "sms",
+            ),
+        )
+        assertTrue("$outcome", outcome is FormalSignalOutcome.Created)
+        assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
+    }
+
+    private companion object {
+        const val SEEDED = 2_200L
+    }
+}

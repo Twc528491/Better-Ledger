@@ -69,8 +69,8 @@ class PendingPaymentsViewModel(
 
     fun dismissSingle(paymentId: String, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            container.sensingCoordinator.handleDismissAction(paymentId)
-            onDone()
+            // 刚好已在别处记账时列表会自己更新，不提示“已忽略”。
+            if (container.sensingCoordinator.handleDismissAction(paymentId)) onDone()
         }
     }
 
