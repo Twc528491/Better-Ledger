@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -77,6 +78,8 @@ internal fun AllCategories(
     selectedId: String?,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** 选中的那一项排在窗口的什么高度，用来滚到它。 */
+    onSelectedPlaced: (Float) -> Unit = {},
 ) {
     val rows = remember(categories) { categoryRows(categories) }
     val measurer = rememberTextMeasurer()
@@ -97,7 +100,7 @@ internal fun AllCategories(
                                 row.children.forEach { child ->
                                     ChoicePill(
                                         child.name, child.id == selectedId, { onPick(child.id) },
-                                        Modifier.testTag(QuickAddTestTags.category(child.id)),
+                                        Modifier.testTag(QuickAddTestTags.category(child.id)).reportWhen(child.id == selectedId, onSelectedPlaced),
                                     )
                                 }
                             }
@@ -120,7 +123,10 @@ internal fun AllCategories(
                             packed.forEach { line ->
                                 Row {
                                     line.forEach { (root, span) ->
-                                        RootCategory(root, root.id == selectedId, onPick, Modifier.weight(span.toFloat()))
+                                        RootCategory(
+                                            root, root.id == selectedId, onPick,
+                                            Modifier.weight(span.toFloat()).reportWhen(root.id == selectedId, onSelectedPlaced),
+                                        )
                                     }
                                     val used = line.sumOf { it.second }
                                     if (used < 3) Spacer(Modifier.weight((3 - used).toFloat()))
@@ -133,6 +139,9 @@ internal fun AllCategories(
         }
     }
 }
+
+private fun Modifier.reportWhen(isSelected: Boolean, report: (Float) -> Unit): Modifier =
+    if (isSelected) onGloballyPositioned { report(it.restBounds().center.y) } else this
 
 @Composable
 private fun RootCategory(

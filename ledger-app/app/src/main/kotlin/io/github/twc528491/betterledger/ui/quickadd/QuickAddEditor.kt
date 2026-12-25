@@ -86,6 +86,8 @@ data class QuickAddUiState(
     val secondaryQuickPicks: List<Category> = emptyList(),
     /** 快选行的候选分类（一级或二级，最多 5 个，预测命中的排最前）。 */
     val candidateCategories: List<Category> = emptyList(),
+    /** 从“全部分类”里选过、候选里没有的分类；之后改选别的，它仍排在候选最前。 */
+    val pinnedCategoryId: String? = null,
     /** 当前分类是预测出来的；用户改选任何分类后为 false，界面不再写“预测”。 */
     val isCategoryPredicted: Boolean = false,
     /** 预测依据的类别；与当前分类对不上时为空。 */
@@ -133,6 +135,12 @@ data class QuickAddUiState(
         }
 
     val finished: Boolean get() = outcome != null
+
+    /** 保存时要提前起始日期的账户：账单那天它们还没开始记账。 */
+    val accountsToMoveStart: List<Account>
+        get() = accountsStartingLater.ifEmpty {
+            AddTransactionViewModel.startingOnLaterDay(accounts.filter { it.id in involvedAccountIds }, time)
+        }
 }
 
 /** 这笔付款的处理结果。 */
@@ -200,6 +208,9 @@ class QuickAddEditor internal constructor(
 ) : QuickAddActions {
 
     private enum class Field { LEDGER, TYPE, AMOUNT, ACCOUNT, CATEGORY, MERCHANT, NOTE, TAGS, TIME }
+
+    /** 面板停在哪里，和草稿一起留着。 */
+    val view = PanelView()
 
     private val _uiState = MutableStateFlow(QuickAddUiState())
     val uiState: StateFlow<QuickAddUiState> = _uiState
@@ -299,6 +310,7 @@ class QuickAddEditor internal constructor(
         if (Field.CATEGORY in touched && fresh.categories.any { it.id == old.categoryId }) {
             state = state.copy(
                 categoryId = old.categoryId,
+                pinnedCategoryId = old.pinnedCategoryId,
                 selectedRootId = old.selectedRootId,
                 secondaryQuickPicks = old.secondaryQuickPicks,
                 isCategoryPredicted = false,
@@ -449,6 +461,7 @@ class QuickAddEditor internal constructor(
             )
         }
 
+        val candidates = QuickAddCategories.candidates(activeCatsForType, prediction.candidateCategoryIds)
         return QuickAddUiState(
             loading = false,
             payment = payment,
@@ -466,7 +479,8 @@ class QuickAddEditor internal constructor(
             categoryId = resolvedCategoryId,
             selectedRootId = selectedRootId,
             secondaryQuickPicks = secondaryPicks,
-            candidateCategories = QuickAddCategories.candidates(activeCatsForType, prediction.candidateCategoryIds),
+            candidateCategories = candidates,
+            pinnedCategoryId = resolvedCategoryId?.takeIf { id -> candidates.none { it.id == id } },
             isCategoryPredicted = resolvedCategoryId != null,
             // 预选来自通知当时的预测；之后又记了别的账，重新预测的结果可能已不同，此时不写依据。
             predictionReason = prediction.reason.takeIf {
@@ -512,6 +526,8 @@ class QuickAddEditor internal constructor(
             isCategoryPredicted = kept?.isPredicted == true,
             predictionReason = kept?.reason,
             targetAccountId = null,
+            accountsStartingLater = emptyList(),
+            pinnedCategoryId = null,
             merchantId = if (type == TransactionType.TRANSFER) null else s.merchantId,
             merchantText = if (type == TransactionType.TRANSFER) "" else s.merchantText,
             merchantOptions = emptyList(),
@@ -542,7 +558,10 @@ class QuickAddEditor internal constructor(
         touched += Field.ACCOUNT
         val s = _uiState.value
         val nextTarget = if (s.targetAccountId == id) null else s.targetAccountId
-        _uiState.value = s.copy(accountId = id, isAccountGuessed = false, targetAccountId = nextTarget, error = null)
+        _uiState.value = s.copy(
+            accountId = id, isAccountGuessed = false, targetAccountId = nextTarget,
+            accountsStartingLater = emptyList(), error = null,
+        )
     }
 
     /** 转出与转入对调；转入还没选时不动。 */
@@ -551,13 +570,16 @@ class QuickAddEditor internal constructor(
         val target = s.targetAccountId ?: return
         if (!canEdit) return
         touched += Field.ACCOUNT
-        _uiState.value = s.copy(accountId = target, isAccountGuessed = false, targetAccountId = s.accountId, error = null)
+        _uiState.value = s.copy(
+            accountId = target, isAccountGuessed = false, targetAccountId = s.accountId,
+            accountsStartingLater = emptyList(), error = null,
+        )
     }
 
     override fun setTargetAccountId(id: String?) {
         if (!canEdit) return
         touched += Field.ACCOUNT
-        _uiState.value = _uiState.value.copy(targetAccountId = id, error = null)
+        _uiState.value = _uiState.value.copy(targetAccountId = id, accountsStartingLater = emptyList(), error = null)
     }
 
     override fun selectPrimaryCategory(rootId: String) {
@@ -569,6 +591,7 @@ class QuickAddEditor internal constructor(
         _uiState.value = s.copy(
             selectedRootId = rootId,
             categoryId = rootId,
+            pinnedCategoryId = s.pinned(rootId),
             secondaryQuickPicks = picks,
             isCategoryPredicted = false,
             error = null,
@@ -586,6 +609,7 @@ class QuickAddEditor internal constructor(
         _uiState.value = s.copy(
             selectedRootId = rootId,
             categoryId = categoryId,
+            pinnedCategoryId = s.pinned(categoryId),
             secondaryQuickPicks = if (rootChanged) {
                 buildSecondaryQuickPicks(categories, rootId, predictedSecondaryOrder)
             } else {
@@ -596,6 +620,9 @@ class QuickAddEditor internal constructor(
         )
         if (rootChanged && rootId != null) refreshMerchantOptionsForRoot(rootId)
     }
+
+    private fun QuickAddUiState.pinned(categoryId: String): String? =
+        if (candidateCategories.any { it.id == categoryId }) pinnedCategoryId else categoryId
 
     override fun setMerchantText(text: String) {
         if (!canEdit) return
@@ -696,7 +723,7 @@ class QuickAddEditor internal constructor(
     override fun setTime(ms: Long) {
         if (!canEdit) return
         touched += Field.TIME
-        _uiState.value = _uiState.value.copy(time = ms, error = null)
+        _uiState.value = _uiState.value.copy(time = ms, accountsStartingLater = emptyList(), error = null)
     }
 
     override fun confirmMoveAccountStart() {
@@ -852,7 +879,7 @@ class QuickAddEditor internal constructor(
                         } else {
                             _uiState.value = _uiState.value.copy(
                                 isSaving = false,
-                                error = e.toUiText(R.string.add_error_save_failed),
+                                error = e.toUiText(R.string.panel_not_saved),
                             )
                         }
                     }
@@ -862,7 +889,7 @@ class QuickAddEditor internal constructor(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
-                    error = e.toUiText(R.string.add_error_save_failed),
+                    error = e.toUiText(R.string.panel_not_saved),
                 )
             }
         }

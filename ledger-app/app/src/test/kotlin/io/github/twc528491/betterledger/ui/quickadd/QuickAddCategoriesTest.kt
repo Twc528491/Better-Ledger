@@ -18,8 +18,8 @@ class QuickAddCategoriesTest {
     private val roots = (3..8).map { category("r$it", "分类$it", order = it) }
     private val all = listOf(food, lunch, dinner, travel, travelLunch) + roots
 
-    private fun labels(candidates: List<Category>, picks: List<Category>, selected: String?) =
-        QuickAddCategories.firstRow(all, candidates, picks, selected).map { it.label }
+    private fun labels(candidates: List<Category>, pinned: String?, selected: String?) =
+        QuickAddCategories.firstRow(all, candidates, pinned, selected).map { it.label }
 
     @Test
     fun `候选按预测顺序，最多五个，失效的跳过`() {
@@ -37,25 +37,28 @@ class QuickAddCategoriesTest {
 
     @Test
     fun `只写末级名称，重名时写出父级`() {
-        assertEquals(listOf("午餐", "餐饮"), labels(listOf(lunch, food), emptyList(), "lunch"))
+        assertEquals(listOf("午餐", "餐饮"), labels(listOf(lunch, food), null, "lunch"))
         assertEquals(
             listOf("餐饮 / 午餐", "旅行 / 午餐", "餐饮"),
-            labels(listOf(lunch, travelLunch, food), emptyList(), "lunch"),
+            labels(listOf(lunch, travelLunch, food), null, "lunch"),
         )
     }
 
     @Test
-    fun `选中的分类两行都没有时补到最前面`() {
+    fun `从全部分类里选的排到最前面，改选别的之后也留着`() {
         val candidates = listOf(food, travel, roots[0], roots[1], roots[2])
-        assertEquals(listOf("分类8", "餐饮", "旅行", "分类3", "分类4"), labels(candidates, emptyList(), "r8"))
-        // 二级行里已经能看到选中的分类，第一行不变
-        assertEquals("餐饮", labels(candidates, listOf(lunch, dinner), "lunch").first())
-        // 选中的一级分类由二级行的“直接记入”表示
-        assertEquals("旅行", labels(listOf(travel), listOf(lunch, dinner), "food").first())
+        val withPicked = listOf("分类8", "餐饮", "旅行", "分类3", "分类4")
+        assertEquals(withPicked, labels(candidates, null, "r8"))
+        assertEquals(withPicked, labels(candidates, "r8", "r8"))
+        assertEquals(withPicked, labels(candidates, "r8", "food"))
+        // 又选了一个候选里没有的：换成新的那个，不会越排越多。
+        assertEquals("晚餐", labels(candidates, "r8", "dinner").first())
+        assertEquals(5, labels(candidates, "r8", "dinner").size)
     }
 
     @Test
-    fun `二级行不重复第一行已有的分类`() {
-        assertEquals(listOf(dinner), QuickAddCategories.secondRow(listOf(food, lunch), listOf(lunch, dinner)))
+    fun `选中的已在候选里时顺序不变`() {
+        assertEquals(listOf("餐饮", "旅行"), labels(listOf(food, travel), null, "travel"))
+        assertEquals(listOf("餐饮", "旅行"), labels(listOf(food, travel), "travel", null))
     }
 }

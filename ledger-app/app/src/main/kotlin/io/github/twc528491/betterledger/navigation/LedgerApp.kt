@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,6 +121,15 @@ fun LedgerApp(container: AppContainer) {
     LaunchedEffect(Unit) {
         container.ledgerRepository.ensureDefaultLedger()
         container.ledgerRepository.fallbackCurrentLedgerIfInvalid()
+    }
+
+    // 从记账小窗过来新建账户。
+    val requestedPage by container.requestedPage.collectAsState()
+    LaunchedEffect(requestedPage) {
+        val page = requestedPage ?: return@LaunchedEffect
+        navController.popBackStack(Routes.MAIN, inclusive = false)
+        mainPager.goTo(page)
+        container.requestedPage.value = null
     }
 
     // “面”风格的首页，状态栏后面是大块主题色。

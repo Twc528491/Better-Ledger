@@ -38,6 +38,8 @@ object LedgerIcons {
     val ChevronRight by lazy { stroke("ChevronRight", "M10 7l5 5-5 5", autoMirror = true) }
     val Transfer by lazy { stroke("Transfer", "M7 4L3 8l4 4M3 8h18M17 12l4 4-4 4M21 16H3") }
     val TransferBold by lazy { stroke("TransferBold", "M7 4L3 8l4 4M3 8h18M17 12l4 4-4 4M21 16H3", width = 2.2f) }
+    val AllCategories by lazy { stroke("AllCategories", "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z") }
+    val Check by lazy { stroke("Check", "M5 12.5l4.500 4.500L19 7.500") }
     val Swap by lazy { stroke("Swap", "M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4") }
     val Up by lazy { stroke("Up", "M6 18L18 6M8.4 6H18v9.6", width = 2.4f) }
     val Down by lazy { stroke("Down", "M6 6l12 12M18 8.4V18H8.4", width = 2.4f) }

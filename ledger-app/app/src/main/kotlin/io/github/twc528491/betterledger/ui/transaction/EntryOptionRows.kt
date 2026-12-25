@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -56,7 +57,7 @@ import io.github.twc528491.betterledger.util.DateLabels
 import java.time.LocalDate
 
 /** 小标题一列的宽度（含左边距），账户与日期两行的选项因此左对齐。 */
-private val LabelColumn = 69.dp
+internal val LabelColumn = 69.dp
 
 @Composable
 private fun OptionDivider() = Box(Modifier.size(1.dp, 14.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)))
@@ -69,9 +70,12 @@ internal fun AccountOptions(
     selectedId: String?,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** 提示这一行需要核对或补上时用醒目的颜色。 */
+    labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    labelWeight: FontWeight = FontWeight.Normal,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val selectedIndex = accounts.indexOfFirst { it.id == selectedId }
-    val listState = rememberLazyListState()
     LaunchedEffect(selectedIndex, accounts.size) {
         if (selectedIndex < 0) return@LaunchedEffect
         val layout = listState.layoutInfo
@@ -81,7 +85,7 @@ internal fun AccountOptions(
     }
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(LabelColumn).padding(start = PageMargin, end = 4.dp)) {
-            ShrinkingAmount(label, MaterialTheme.colorScheme.onSurfaceVariant, 12.sp, weight = FontWeight.Normal)
+            ShrinkingAmount(label, labelColor, 12.sp, weight = labelWeight)
         }
         OptionDivider()
         LazyRow(

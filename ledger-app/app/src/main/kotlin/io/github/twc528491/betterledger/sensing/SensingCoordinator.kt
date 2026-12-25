@@ -541,7 +541,7 @@ class SensingCoordinator(
             val prediction = predictForEvent(payment.toEvent(), overrideLedgerId = payment.ledgerId)
             val candidates = QuickAddCategories.candidates(categories, prediction.candidateCategoryIds)
             // 付款时的预测排在最前，之后又记了别的账也不变。
-            QuickAddCategories.firstRow(categories, candidates, emptyList(), payment.predictedCategoryId).map {
+            QuickAddCategories.firstRow(categories, candidates, null, payment.predictedCategoryId).map {
                 CapsuleChoice(
                     it.category, it.label,
                     CategorySelection.label(categories, it.category.id) ?: it.category.name,
