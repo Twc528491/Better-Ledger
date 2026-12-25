@@ -161,11 +161,13 @@ class AddTransactionViewModel(
                     editing = editing,
                 )
             } else {
+                // 读完之前就可能已经按了数字、换了类型：接着用，不能清掉。
+                val typed = _uiState.value.takeIf { prefill == null && !hasLoaded }
                 AddTransactionUiState(
                     ledgerId = ledger.id,
                     baseCurrency = ledger.baseCurrency,
-                    type = prefill?.type ?: TransactionType.EXPENSE,
-                    amountText = prefill?.let { Money.formatMinor(it.amount) }.orEmpty(),
+                    type = prefill?.type ?: typed?.type ?: TransactionType.EXPENSE,
+                    amountText = prefill?.let { Money.formatMinor(it.amount) } ?: typed?.amountText.orEmpty(),
                     time = TimeUtils.now(),
                     accountId = accountId,
                     accounts = accounts,

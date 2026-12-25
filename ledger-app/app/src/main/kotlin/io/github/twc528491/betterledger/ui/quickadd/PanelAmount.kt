@@ -270,8 +270,9 @@ internal fun leaveAmount(view: PanelView, actions: QuickAddActions) {
     view.back()
 }
 
-/** 按下数字键盘上的一个键；刚打开时第一个数字替换整个金额。 */
+/** 按下数字键盘上的一个键；刚打开时第一个数字替换整个金额。已经离开键盘、界面还没换过来时按下的不算。 */
 internal fun pressAmount(view: PanelView, actions: QuickAddActions, key: String) {
+    if (view.page != PanelPage.AMOUNT) return
     val next = when {
         !view.isAmountFresh -> AmountEntry.press(actions.current.amountText, key)
         key == AmountEntry.BACKSPACE -> ""

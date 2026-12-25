@@ -489,6 +489,20 @@ class PaymentPanelTest {
         assertEquals(listOf("save"), actions.calls)
     }
 
+    /** 两根手指先后抬起：点了“完成”，键盘还没消失时又按到数字，金额不能被换掉。 */
+    @Test
+    fun aKeyAfterLeavingTheKeypad_isIgnored() {
+        show()
+        tag(QuickAddTestTags.AMOUNT).performClick()
+        composeRule.onNodeWithText("1").performClick()
+        composeRule.onNodeWithText("2").performClick()
+        composeRule.runOnIdle {
+            leaveAmount(view, actions)
+            pressAmount(view, actions, "5")
+        }
+        assertEquals("12.00", state.amountText)
+    }
+
     /** 界面上还写着“记账”，其实刚把金额删空：不能记。 */
     @Test
     fun anAmountEmptiedBeforeRecomposition_isNotRecorded() {
