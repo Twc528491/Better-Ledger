@@ -1,11 +1,6 @@
 package io.github.twc528491.betterledger.data
 
 import android.content.Context
-import io.github.twc528491.betterledger.ui.theme.Appearance
-import io.github.twc528491.betterledger.navigation.MainPage
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import io.github.twc528491.betterledger.data.backup.BackupRepository
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.repository.AccountMergeRepository
@@ -14,10 +9,10 @@ import io.github.twc528491.betterledger.data.repository.BalanceCheckpointReposit
 import io.github.twc528491.betterledger.data.repository.BudgetRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
-import io.github.twc528491.betterledger.data.repository.RecurringChargeRepository
 import io.github.twc528491.betterledger.data.repository.MerchantRepository
 import io.github.twc528491.betterledger.data.repository.PendingPaymentRepository
 import io.github.twc528491.betterledger.data.repository.PurgeRepository
+import io.github.twc528491.betterledger.data.repository.RecurringChargeRepository
 import io.github.twc528491.betterledger.data.repository.TagRepository
 import io.github.twc528491.betterledger.data.repository.TransactionRepository
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
@@ -25,10 +20,15 @@ import io.github.twc528491.betterledger.data.update.UpdateRepository
 import io.github.twc528491.betterledger.domain.prediction.CategoryPredictor
 import io.github.twc528491.betterledger.domain.sensing.PaymentEventMatcher
 import io.github.twc528491.betterledger.domain.sensing.PaymentParser
+import io.github.twc528491.betterledger.navigation.MainPage
 import io.github.twc528491.betterledger.sensing.PaymentNotificationPresenter
 import io.github.twc528491.betterledger.sensing.SampleCollector
 import io.github.twc528491.betterledger.sensing.SensingCoordinator
 import io.github.twc528491.betterledger.sensing.capsule.OverlayCapsuleHost
+import io.github.twc528491.betterledger.ui.theme.Appearance
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 
 /**
  * 手动依赖容器（V1 不引入 Hilt / Dagger）。
@@ -49,6 +49,12 @@ class AppContainer(context: Context) {
 
     /** 其他界面要求主界面打开的页面；打开后清空。 */
     val requestedPage = MutableStateFlow<MainPage?>(null)
+
+    /** 从悬浮窗或记账小窗打开应用的某个主页面。 */
+    fun openMainPage(context: Context, page: MainPage) {
+        requestedPage.value = page
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let(context::startActivity)
+    }
 
     val merchantRepository = MerchantRepository(database)
     val tagRepository = TagRepository(database.tagDao())
@@ -102,6 +108,6 @@ class AppContainer(context: Context) {
         paymentNotificationPresenter = paymentNotificationPresenter,
         tagRepository = tagRepository,
         balanceCheckpointRepository = balanceCheckpointRepository,
-        capsuleHost = OverlayCapsuleHost(context.applicationContext, appearance),
+        capsuleHost = OverlayCapsuleHost(context.applicationContext, appearance) { openMainPage(context.applicationContext, MainPage.ACCOUNTS) },
     )
 }

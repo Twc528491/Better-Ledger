@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,11 +65,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositing
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositing
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -102,10 +101,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
-import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.sensing.PaymentChannelLabels
-import io.github.twc528491.betterledger.sensing.PaymentNotificationPresenter
 import io.github.twc528491.betterledger.ui.common.CategoryDot
 import io.github.twc528491.betterledger.ui.common.CategoryVisuals
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
@@ -423,7 +420,8 @@ private fun ColumnScope.PanelBody(
         else -> R.string.panel_record
     }
     val canPress = !state.isSaving && !state.isSwitchingLedger
-    val look = if (need != null || isSaving || !canPress) ButtonLook.WAITING else ButtonLook.MAIN
+    // 一般几十毫秒就存好：按钮先不变色，免得闪一下。
+    val look = if (need != null || isSaving || state.isSwitchingLedger) ButtonLook.WAITING else ButtonLook.MAIN
     if (page == PanelPage.AMOUNT) {
         Keypad(state, view, actions, stage, stringResource(label), look, canPress, isShort) { record(need) }
     } else {
@@ -534,7 +532,7 @@ private fun PanelHeader(
 }
 
 @StringRes
-private fun typeName(type: TransactionType): Int = when (type) {
+internal fun typeName(type: TransactionType): Int = when (type) {
     TransactionType.EXPENSE -> R.string.type_expense
     TransactionType.INCOME -> R.string.type_income
     TransactionType.TRANSFER -> R.string.type_transfer

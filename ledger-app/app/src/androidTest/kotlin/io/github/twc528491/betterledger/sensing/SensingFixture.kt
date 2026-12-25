@@ -22,6 +22,7 @@ import io.github.twc528491.betterledger.sensing.PaymentNotificationPresenter
 import io.github.twc528491.betterledger.sensing.SampleCollector
 import io.github.twc528491.betterledger.sensing.SensingCoordinator
 import io.github.twc528491.betterledger.sensing.capsule.CapsuleHost
+import io.github.twc528491.betterledger.sensing.capsule.CapsuleScreen
 import io.github.twc528491.betterledger.sensing.capsule.PaymentCapsuleController
 import io.github.twc528491.betterledger.util.TimeUtils
 import kotlinx.coroutines.flow.first
@@ -34,11 +35,11 @@ class SensingFixture {
         var showable = true
         var controller: PaymentCapsuleController? = null
         override fun canShow() = showable
-        override fun attach(controller: PaymentCapsuleController): Boolean {
+        override fun attach(controller: PaymentCapsuleController, from: CapsuleScreen?): Boolean {
             this.controller = controller
             return true
         }
-        override fun detach() = Unit
+        override fun detach(isImmediate: Boolean) = Unit
     }
 
     lateinit var db: AppDatabase

@@ -28,6 +28,7 @@ import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
 import io.github.twc528491.betterledger.sensing.PendingRecord
 import io.github.twc528491.betterledger.sensing.PendingRecordResult
 import io.github.twc528491.betterledger.sensing.SensingCoordinator
+import io.github.twc528491.betterledger.sensing.capsule.CapsulePayment
 import io.github.twc528491.betterledger.sensing.toEvent
 import io.github.twc528491.betterledger.ui.transaction.AmountEntry
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
@@ -201,19 +202,20 @@ class QuickAddDeps(
  * 换窗口、旋转、收起后再打开，改过的内容都在。只在主线程使用。
  */
 class QuickAddEditor internal constructor(
-    val paymentId: String,
+    override val paymentId: String,
     private val deps: QuickAddDeps,
     private val coordinator: SensingCoordinator,
     private val scope: CoroutineScope,
-) : QuickAddActions {
+) : QuickAddActions, CapsulePayment {
 
     private enum class Field { LEDGER, TYPE, AMOUNT, ACCOUNT, CATEGORY, MERCHANT, NOTE, TAGS, TIME }
 
     /** 面板停在哪里，和草稿一起留着。 */
-    val view = PanelView()
+    override val view = PanelView()
+    override val actions: QuickAddActions get() = this
 
     private val _uiState = MutableStateFlow(QuickAddUiState())
-    val uiState: StateFlow<QuickAddUiState> = _uiState
+    override val uiState: StateFlow<QuickAddUiState> = _uiState
 
     /** 用户改过的内容；付款有新信息（与银行短信合并）时不覆盖。 */
     private val touched = mutableSetOf<Field>()
@@ -237,11 +239,10 @@ class QuickAddEditor internal constructor(
 
     /**
      * 读取付款并预测；已经有草稿时重新读取，只更新用户没有改过的内容。
-     * [chosenCategoryId] 为用户在悬浮胶囊里已经改选的分类，打开后保持选中。
      */
-    fun load(chosenCategoryId: String? = null): Job = scope.launch { loadNow(chosenCategoryId) }
+    fun load(): Job = scope.launch { loadNow() }
 
-    suspend fun loadNow(chosenCategoryId: String? = null) {
+    suspend fun loadNow() {
         val before = _uiState.value
         if (before.isSaving || before.outcome != null) return
         val generation = ++loadGeneration
@@ -285,9 +286,6 @@ class QuickAddEditor internal constructor(
             )
             if (generation != loadGeneration) return
             _uiState.value = keepTouched(_uiState.value, fresh)
-            fresh.categories.firstOrNull { it.id == chosenCategoryId }?.let {
-                if (it.parentId == null) selectPrimaryCategory(it.id) else selectSecondaryCategory(it.id)
-            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -749,6 +747,12 @@ class QuickAddEditor internal constructor(
             )
         }
     }
+
+    override fun reload() {
+        load()
+    }
+
+    override fun undo() = if (_uiState.value.outcome == QuickAddOutcome.Ignored) undoDismiss() else undoRecord()
 
     override fun undoRecord() {
         val recorded = _uiState.value.outcome as? QuickAddOutcome.Recorded ?: return

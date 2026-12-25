@@ -192,19 +192,26 @@ internal class ResultFace(
 internal fun QuickAddUiState.needsDecision(): Boolean =
     payment?.isSuspectedDuplicate == true || accountsToMoveStart.isNotEmpty() || (!loading && accounts.isEmpty())
 
+/** 金额后面的字：“午餐？”“选分类”“转账”“待核对”。 */
+@Composable
+internal fun capsuleHint(state: QuickAddUiState): String {
+    val category = state.categories.firstOrNull { it.id == state.categoryId }
+    return when {
+        state.needsDecision() -> stringResource(R.string.capsule_needs_review)
+        state.type == TransactionType.TRANSFER -> stringResource(R.string.type_transfer)
+        category == null -> stringResource(R.string.capsule_choose_category)
+        state.isCategoryPredicted -> stringResource(R.string.capsule_guess, category.name)
+        else -> category.name
+    }
+}
+
 @Composable
 internal fun rememberCapsuleFace(state: QuickAddUiState, waiting: Int, maxWidth: Float): CapsuleFace {
     val colors = MaterialTheme.colorScheme
     val category = state.categories.firstOrNull { it.id == state.categoryId }
     val needsDecision = state.needsDecision()
     val isTransfer = state.type == TransactionType.TRANSFER
-    val hint = when {
-        needsDecision -> stringResource(R.string.capsule_needs_review)
-        isTransfer -> stringResource(R.string.type_transfer)
-        category == null -> stringResource(R.string.capsule_choose_category)
-        state.isCategoryPredicted -> stringResource(R.string.capsule_guess, category.name)
-        else -> category.name
-    }
+    val hint = capsuleHint(state)
     val tone = categoryTone(category?.id)
     val image: ImageVector
     val background: Color
@@ -266,15 +273,22 @@ internal fun rememberCapsuleFace(state: QuickAddUiState, waiting: Int, maxWidth:
     }
 }
 
+private fun resultName(state: QuickAddUiState): String? =
+    if (state.type == TransactionType.TRANSFER) null else state.categories.firstOrNull { it.id == state.categoryId }?.name
+
+/** “已记到 午餐”“已记为转账”“已忽略”。 */
+@Composable
+internal fun resultSentence(state: QuickAddUiState, isIgnored: Boolean, name: String? = resultName(state)): String = when {
+    isIgnored -> stringResource(R.string.panel_ignored)
+    name == null || resultName(state) == null -> stringResource(R.string.panel_recorded_transfer)
+    else -> stringResource(R.string.capsule_recorded_to, name)
+}
+
 @Composable
 internal fun rememberResultFace(state: QuickAddUiState, isIgnored: Boolean, maxWidth: Float): ResultFace {
     val colors = MaterialTheme.colorScheme
-    val name = state.categories.firstOrNull { it.id == state.categoryId }?.name
-    val sentence = when {
-        isIgnored -> stringResource(R.string.panel_ignored)
-        state.type == TransactionType.TRANSFER || name == null -> stringResource(R.string.panel_recorded_transfer)
-        else -> stringResource(R.string.capsule_recorded_to, NAME_MARK)
-    }
+    val name = resultName(state).takeIf { !isIgnored }
+    val sentence = resultSentence(state, isIgnored, NAME_MARK)
     val undo = stringResource(R.string.action_undo)
     val density = cappedDensity()
     val measurer = rememberTextMeasurer(cacheSize = 0)

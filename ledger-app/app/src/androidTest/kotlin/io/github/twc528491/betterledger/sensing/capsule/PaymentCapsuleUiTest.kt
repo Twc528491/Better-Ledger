@@ -1,40 +1,47 @@
 package io.github.twc528491.betterledger.sensing.capsule
 
-import androidx.compose.runtime.collectAsState
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionContains
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.activity.ComponentActivity
 import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.domain.model.Account
+import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
-import io.github.twc528491.betterledger.domain.model.TransactionType
-import io.github.twc528491.betterledger.sensing.PaymentNotificationKind
+import io.github.twc528491.betterledger.ui.quickadd.CapsuleTestTags
+import io.github.twc528491.betterledger.ui.quickadd.CapsuleWindow
+import io.github.twc528491.betterledger.ui.quickadd.PanelStage
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddUiState
+import io.github.twc528491.betterledger.ui.quickadd.StageCover
+import io.github.twc528491.betterledger.ui.quickadd.StageGestures
+import io.github.twc528491.betterledger.ui.quickadd.StageRoute
+import io.github.twc528491.betterledger.ui.quickadd.StageTouchLayout
+import io.github.twc528491.betterledger.ui.quickadd.TouchGuard
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** 小窗：胶囊与结果胶囊的样子、手势和读屏内容。 */
 @RunWith(AndroidJUnit4::class)
 class PaymentCapsuleUiTest {
 
@@ -42,103 +49,122 @@ class PaymentCapsuleUiTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val log = mutableListOf<String>()
-    private val host = object : CapsuleHost {
-        override fun canShow() = true
-        override fun attach(controller: PaymentCapsuleController) = true
-        override fun detach() = Unit
-        override fun timeoutMs(baseMs: Long) = 60_000L
-    }
-    private val controller = PaymentCapsuleController(
-        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), host,
-        object : CapsuleActions {
-            override suspend fun record(paymentId: String, categoryId: String?): CapsuleRecordResult {
-                log += "record $categoryId"
-                return CapsuleRecordResult.Recorded("t")
-            }
-            override suspend fun undo(paymentId: String, transactionId: String): Boolean {
-                log += "undo"
-                return true
-            }
-            override suspend fun leaveNotification(paymentId: String, silent: Boolean) { log += "notify" }
-            override fun openDetails(paymentId: String, chosenCategoryId: String?) { log += "open" }
-        },
+    private var clock = 10_000L
+    private lateinit var stage: PanelStage
+    private lateinit var touches: StageTouchLayout
+    private var isResult by mutableStateOf(false)
+
+    private val lunch = Category("lunch", "l", "午餐", CategoryType.EXPENSE, null, 0, false)
+    private val state = QuickAddUiState(
+        loading = false, amountText = "22.00", categoryId = lunch.id, expenseCategories = listOf(lunch), isCategoryPredicted = true,
+        accounts = listOf(Account("w", "零钱", AccountType.WECHAT, "CNY", 0L, 0L, 0L, 0L, false)), accountId = "w",
     )
 
     private fun text(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
-    private fun choice(id: String) =
-        CapsuleChoice(Category(id, "l", id, CategoryType.EXPENSE, null, 0, false), id, "餐饮 / $id")
-
-    private fun show(kind: PaymentNotificationKind = PaymentNotificationKind.CONFIRM, predicted: String? = "午餐") {
-        val item = CapsuleItem(
-            "p", kind, TransactionType.EXPENSE, "¥22.00", "支出 · 微信支付", null,
-            listOf("午餐", "咖啡", "晚餐", "地铁", "日用").map(::choice), predicted,
-        )
-        rule.runOnUiThread { controller.offer(item) }
-        rule.setContent {
-            val state by controller.state.collectAsState()
-            LedgerTheme { state?.let { PaymentCapsule(it, controller) } }
+    private fun show(shown: QuickAddUiState = state, waiting: Int = 0) {
+        rule.runOnUiThread {
+            val activity = rule.activity
+            stage = PanelStage(activity.resources.displayMetrics.density)
+            stage.jumpTo(StageRoute.CAPSULE, isOpen = false)
+            touches = StageTouchLayout(
+                activity, stage, TouchGuard { clock },
+                object : StageGestures {
+                    override fun onCapsule(velocity: Float?) { log += "expand" }
+                    override fun onSwipeAway() { log += "away" }
+                    override fun onUndo() { log += "undo" }
+                },
+            )
+            touches.addView(
+                ComposeView(activity).apply {
+                    setContent {
+                        LedgerTheme {
+                            CapsuleWindow(
+                                stage, StageCover(), shown, waiting, shown.takeIf { isResult }, isIgnored = false, isResult = isResult,
+                                screenWidth = activity.resources.displayMetrics.widthPixels,
+                                onExpand = { log += "read expand" }, onDismiss = { log += "read away" },
+                                onUndo = { log += "read undo" }, onUndoLeft = { touches.undoLeft = it },
+                            )
+                        }
+                    }
+                },
+            )
+            activity.setContentView(FrameLayout(activity).apply { addView(touches, FrameLayout.LayoutParams(-2, -2)) })
         }
+        rule.waitForIdle()
     }
 
-    private fun expand() = rule.onNodeWithTag(CapsuleTestTags.CAPSULE).performClick()
+    /** 手指经过这些点；坐标为窗口像素。 */
+    private fun touch(points: List<Offset>) = rule.runOnUiThread {
+        val start = SystemClock.uptimeMillis()
+        fun send(action: Int, point: Offset, index: Int) {
+            val event = MotionEvent.obtain(start, start + index * 40L, action, point.x, point.y, 0)
+            touches.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, points.first(), 0)
+        points.drop(1).forEachIndexed { i, point -> send(MotionEvent.ACTION_MOVE, point, i + 1) }
+        send(MotionEvent.ACTION_UP, points.last(), points.size)
+    }
+
+    private val center get() = stage.capsuleRect.center
+    private fun down(dp: Int) = Offset(0f, dp * stage.density)
 
     @Test
-    fun capsuleIsSmallAndShowsNoDetails() {
-        show()
+    fun capsuleIsSmallAndIsReadOut() {
+        show(waiting = 2)
         val capsule = rule.onNodeWithTag(CapsuleTestTags.CAPSULE)
-        capsule.assertIsDisplayed().assertContentDescriptionContains("¥22.00", substring = true)
+        capsule.assertIsDisplayed()
+            .assertContentDescriptionContains("¥22.00", substring = true)
+            .assertContentDescriptionContains(text(R.string.capsule_guess, "午餐"), substring = true)
         val height = capsule.getUnclippedBoundsInRoot().height
         assertTrue("高 $height", height in 47.dp..50.dp)
-        rule.onNodeWithText(text(R.string.capsule_action_record)).assertDoesNotExist()
+        capsule.performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("read expand"), log)
     }
 
     @Test
-    fun pickingOnlySelects_thenRecordAndUndo() {
+    fun tappingOrPushingUpExpands() {
         show()
-        expand()
-        rule.onNodeWithText(text(R.string.prediction_category, "餐饮 / 午餐")).assertIsDisplayed()
-        listOf("午餐", "咖啡", "晚餐", "地铁", "日用").forEach {
-            rule.onNodeWithTag(CapsuleTestTags.choice(it)).assertIsDisplayed()
+        touch(listOf(center))
+        touch(listOf(center, center - down(10), center - down(20)))
+        assertEquals(listOf("expand", "expand"), log)
+    }
+
+    @Test
+    fun swipingDownDismisses_smallOrSidewaysMovesDoNothing() {
+        show()
+        touch(listOf(center, center + down(9), center + down(10)))
+        touch(listOf(center, center + Offset(60f, 0f), center + Offset(120f, 0f)))
+        assertTrue(log.toString(), log.isEmpty())
+        touch(listOf(center, center + down(12), center + down(30)))
+        assertEquals(listOf("away"), log)
+    }
+
+    /** 画阴影用的边距不响应，底下的“完成”附近不会误触。 */
+    @Test
+    fun marginsIgnoreTouches() {
+        show()
+        touch(listOf(Offset(center.x, stage.capsuleRect.bottom + down(12).y)))
+        touch(listOf(Offset(center.x, stage.capsuleRect.top - down(12).y)))
+        touch(listOf(Offset(stage.capsuleRect.left - down(8).y, center.y)))
+        assertTrue(log.toString(), log.isEmpty())
+    }
+
+    @Test
+    fun resultSaysWhereItWent_andOnlyUndoReacts() {
+        show()
+        rule.runOnUiThread {
+            isResult = true
+            stage.jumpTo(StageRoute.RESULT, isOpen = false)
         }
-        rule.onNodeWithTag(CapsuleTestTags.choice("晚餐")).performClick()
-        rule.onNodeWithText("餐饮 / 晚餐").assertIsDisplayed()
-        assertTrue(log.isEmpty())
-
-        rule.onNodeWithText(text(R.string.capsule_action_record)).performClick()
-        rule.onNodeWithText(text(R.string.capsule_recorded_to, "晚餐")).assertIsDisplayed()
-        rule.onNodeWithText(text(R.string.action_undo)).performClick()
-        rule.onNodeWithTag(CapsuleTestTags.CAPSULE).assertIsDisplayed()
-        assertEquals(listOf("record 晚餐", "undo"), log)
-    }
-
-    @Test
-    fun withoutPrediction_recordWaitsForAChoice() {
-        show(PaymentNotificationKind.CHOOSE_CATEGORY, predicted = null)
-        expand()
-        rule.onNodeWithText(text(R.string.prediction_none)).assertIsDisplayed()
-        rule.onNodeWithText(text(R.string.capsule_action_record)).assertIsNotEnabled()
-        rule.onNodeWithTag(CapsuleTestTags.choice("咖啡")).performClick()
-        rule.onNodeWithText(text(R.string.capsule_action_record)).assertIsEnabled()
-    }
-
-    @Test
-    fun review_offersOnlyReview() {
-        show(PaymentNotificationKind.REVIEW)
-        expand()
-        rule.onAllNodesWithText(text(R.string.capsule_action_record)).assertCountEquals(0)
-        rule.onNodeWithTag(CapsuleTestTags.choice("午餐")).assertDoesNotExist()
-        rule.onNodeWithText(text(R.string.capsule_action_review)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("open", "notify"), log)
-    }
-
-    @Test
-    fun swipingUpDismisses() {
-        show()
-        rule.onNodeWithTag(CapsuleTestTags.CAPSULE).performTouchInput { swipeUp() }
-        rule.waitForIdle()
-        assertNull(controller.state.value)
-        assertEquals(listOf("notify"), log)
+        rule.onNodeWithTag(CapsuleTestTags.UNDO).assertContentDescriptionEquals(text(R.string.action_undo))
+        val rect = stage.resultRect
+        touch(listOf(Offset(rect.left + 20f, rect.center.y)))
+        touch(listOf(Offset(rect.right - 40f, rect.center.y)))
+        assertEquals("左边的字不响应", listOf("undo"), log.filter { it == "undo" })
+        rule.onNodeWithTag(CapsuleTestTags.UNDO).performSemanticsAction(SemanticsActions.OnClick)
+        assertTrue("read undo" in log)
     }
 }

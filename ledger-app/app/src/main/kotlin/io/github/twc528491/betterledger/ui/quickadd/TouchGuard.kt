@@ -65,6 +65,9 @@ class TouchGuard(private val clock: () -> Long = SystemClock::uptimeMillis) {
     private fun Offset?.isNear(point: Offset, near: Float) = this != null && (this - point).getDistance() < near
 
     companion object {
+        /** 悬浮窗与记账页共用，换窗口不丢。 */
+        val shared = TouchGuard()
+
         const val OPEN_MS = 460L
         const val RESIZE_MS = 560L
         const val REPEAT_MS = 400L

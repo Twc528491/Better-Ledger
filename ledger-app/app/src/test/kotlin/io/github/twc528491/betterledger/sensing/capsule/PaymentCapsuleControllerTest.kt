@@ -1,18 +1,23 @@
 package io.github.twc528491.betterledger.sensing.capsule
 
-import io.github.twc528491.betterledger.domain.model.Category
-import io.github.twc528491.betterledger.domain.model.CategoryType
-import io.github.twc528491.betterledger.domain.model.TransactionType
-import io.github.twc528491.betterledger.sensing.PaymentNotificationKind
-import kotlinx.coroutines.CompletableDeferred
+import io.github.twc528491.betterledger.ui.quickadd.PanelView
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddActions
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddOutcome
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddUiState
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,59 +28,78 @@ class PaymentCapsuleControllerTest {
         var showable = true
         var attachWorks = true
         var attached = false
+        var from: CapsuleScreen? = null
         override fun canShow() = showable
-        override fun attach(controller: PaymentCapsuleController) = attachWorks.also { attached = it }
-        override fun detach() { attached = false }
+        override fun attach(controller: PaymentCapsuleController, from: CapsuleScreen?): Boolean {
+            this.from = from
+            return attachWorks.also { attached = it }
+        }
+        override fun detach(isImmediate: Boolean) { attached = false }
     }
 
     private class FakeActions : CapsuleActions {
         val log = mutableListOf<String>()
-        var result: CapsuleRecordResult = CapsuleRecordResult.Recorded("t1")
-        var undoWorks = true
-        var gate: CompletableDeferred<Unit>? = null
-        override suspend fun record(paymentId: String, categoryId: String?): CapsuleRecordResult {
-            log += "record $paymentId $categoryId"
-            gate?.await()
-            return result
-        }
-        override suspend fun undo(paymentId: String, transactionId: String): Boolean {
-            log += "undo $paymentId $transactionId"
-            gate?.await()
-            return undoWorks
-        }
+        val released = mutableListOf<String>()
         override suspend fun leaveNotification(paymentId: String, silent: Boolean) {
             log += "notify $paymentId ${if (silent) "silent" else "alert"}"
         }
-        override fun openDetails(paymentId: String, chosenCategoryId: String?) { log += "open $paymentId $chosenCategoryId" }
+        override fun openScreen(paymentId: String) { log += "open $paymentId" }
+        override fun onReleased(paymentId: String) { released += paymentId }
+    }
+
+    private class FakePayment(override val paymentId: String) : CapsulePayment {
+        override val uiState = MutableStateFlow(QuickAddUiState(loading = false))
+        override val view = PanelView()
+        override val actions = Proxy.newProxyInstance(
+            QuickAddActions::class.java.classLoader, arrayOf(QuickAddActions::class.java),
+        ) { _, _, _ -> null } as QuickAddActions
+        var reloads = 0
+        var undoWorks = true
+        override fun reload() { reloads++ }
+        override fun undo() { uiState.update { it.copy(isSaving = true) } }
+        fun save() = uiState.update { it.copy(isSaving = true) }
+        fun recorded() = uiState.update { it.copy(isSaving = false, outcome = QuickAddOutcome.Recorded("t1")) }
+        fun ignored() = uiState.update { it.copy(isSaving = false, outcome = QuickAddOutcome.Ignored) }
+        fun undone() = uiState.update { it.copy(isSaving = false, outcome = it.outcome.takeIf { !undoWorks }) }
+    }
+
+    private class FakeScreen : CapsuleScreen {
+        var vanished = 0
+        override fun vanish() { vanished++ }
     }
 
     private val host = FakeHost()
     private val actions = FakeActions()
+    private val a = FakePayment("a")
+    private val b = FakePayment("b")
 
-    private fun choice(id: String) =
-        CapsuleChoice(Category(id, "l", id, CategoryType.EXPENSE, null, 0, false), id, "餐饮 / $id")
-
-    private fun item(
-        id: String,
-        kind: PaymentNotificationKind = PaymentNotificationKind.CONFIRM,
-        predicted: String? = "午餐",
-    ) = CapsuleItem(
-        id, kind, TransactionType.EXPENSE, "¥22.00", "支出 · 微信支付", null,
-        listOf(choice("午餐"), choice("晚餐")), predicted,
-    )
-
-    private fun TestScope.controller() = PaymentCapsuleController(backgroundScope, host, actions)
+    private fun TestScope.controller() =
+        PaymentCapsuleController(backgroundScope + UnconfinedTestDispatcher(testScheduler), host, actions)
 
     private fun TestScope.wait(ms: Long) { advanceTimeBy(ms); runCurrent() }
+
+    private val PaymentCapsuleController.place get() = state.value?.place
+    private val PaymentCapsuleController.shownId get() = state.value?.payment?.paymentId
+
+    /** 从胶囊展开到全版，由记账页接着显示。 */
+    private fun PaymentCapsuleController.toScreen(payment: CapsulePayment): FakeScreen {
+        val screen = FakeScreen()
+        expand()
+        requestScreen()
+        assertTrue(onScreenOpened(payment, screen))
+        onScreenReady(screen)
+        assertSame(screen, state.value?.screen)
+        return screen
+    }
 
     @Test
     fun `不能显示或窗口被拒绝时不接手，由通知负责`() = runTest {
         val c = controller()
         host.showable = false
-        assertFalse(c.offer(item("a")))
+        assertFalse(c.offer(a))
         host.showable = true
         host.attachWorks = false
-        assertFalse(c.offer(item("a")))
+        assertFalse(c.offer(a))
         assertNull(c.state.value)
         assertTrue(actions.log.isEmpty())
     }
@@ -83,20 +107,38 @@ class PaymentCapsuleControllerTest {
     @Test
     fun `8 秒没有操作就消失，不算忽略，补一条静音通知`() = runTest {
         val c = controller()
-        assertTrue(c.offer(item("a")))
+        assertTrue(c.offer(a))
         assertTrue(host.attached)
         wait(7_999)
-        assertEquals(CapsulePhase.Collapsed, c.state.value?.phase)
+        assertEquals(CapsulePlace.CAPSULE, c.place)
         wait(1)
         assertNull(c.state.value)
         assertFalse(host.attached)
         assertEquals(listOf("notify a silent"), actions.log)
+        assertEquals(listOf("a"), actions.released)
     }
 
     @Test
-    fun `上滑立即收起`() = runTest {
+    fun `停稳后才开始算 8 秒，手指按着时不计时`() = runTest {
         val c = controller()
-        c.offer(item("a"))
+        c.offer(a)
+        wait(5_000)
+        c.onSettled()
+        wait(5_000)
+        c.hold(true)
+        wait(30_000)
+        assertEquals(CapsulePlace.CAPSULE, c.place)
+        c.hold(false)
+        wait(7_999)
+        assertEquals(CapsulePlace.CAPSULE, c.place)
+        wait(1)
+        assertNull(c.state.value)
+    }
+
+    @Test
+    fun `往下拨走立即收起`() = runTest {
+        val c = controller()
+        c.offer(a)
         c.swipeAway()
         runCurrent()
         assertNull(c.state.value)
@@ -104,139 +146,90 @@ class PaymentCapsuleControllerTest {
     }
 
     @Test
-    fun `展开期间不计时，点外面缩回后重新计时`() = runTest {
+    fun `展开期间不计时，关掉后缩回胶囊重新计时`() = runTest {
         val c = controller()
-        c.offer(item("a"))
+        c.offer(a)
         wait(7_000)
         c.expand()
         wait(60_000)
-        assertEquals(CapsulePhase.Expanded(), c.state.value?.phase)
-        c.collapse()
+        assertEquals(CapsulePlace.PANEL, c.place)
+        c.close()
         wait(7_999)
-        assertEquals(CapsulePhase.Collapsed, c.state.value?.phase)
+        assertEquals(CapsulePlace.CAPSULE, c.place)
         wait(1)
         assertNull(c.state.value)
     }
 
     @Test
-    fun `点候选只切换选中，记账用选中的分类`() = runTest {
+    fun `记账后显示结果 3 秒，不再提醒`() = runTest {
         val c = controller()
-        c.offer(item("a"))
+        c.offer(a)
         c.expand()
-        assertTrue(c.state.value!!.isPredicted)
-        c.select("晚餐")
-        runCurrent()
-        assertTrue(actions.log.isEmpty())
-        assertFalse(c.state.value!!.isPredicted)
-        c.record()
-        c.record()
-        runCurrent()
-        assertEquals(listOf("record a 晚餐"), actions.log)
-        assertEquals(CapsulePhase.Recorded("t1"), c.state.value?.phase)
+        a.save()
+        c.close()
+        assertEquals("正在保存时关不掉", CapsulePlace.PANEL, c.place)
+        a.recorded()
         // 记账引起的“已处理”回调不会提前关掉撤销提示
         c.onHandled("a")
+        assertEquals(CapsulePlace.RESULT, c.place)
         wait(2_999)
         assertTrue(host.attached)
         wait(1)
         assertNull(c.state.value)
-        assertEquals(1, actions.log.size)
-    }
-
-    @Test
-    fun `没有选中分类时不能记账`() = runTest {
-        val c = controller()
-        c.offer(item("a", PaymentNotificationKind.CHOOSE_CATEGORY, predicted = null))
-        c.expand()
-        c.record()
-        runCurrent()
         assertTrue(actions.log.isEmpty())
-        c.select("午餐")
-        assertTrue(c.state.value!!.canRecord)
-        assertFalse(c.state.value!!.isPredicted)
+        assertEquals(0, a.reloads)
     }
 
     @Test
-    fun `需要核对的付款不能直接记账，只能打开小窗`() = runTest {
-        val c = controller()
-        c.offer(item("a", PaymentNotificationKind.REVIEW))
-        c.expand()
-        c.select("晚餐")
-        c.record()
-        assertEquals("午餐", c.state.value?.selectedId)
-        c.openDetails()
-        runCurrent()
-        assertEquals(listOf("open a null", "notify a silent"), actions.log)
-        assertNull(c.state.value)
-    }
-
-    @Test
-    fun `打开小窗时带上改选的分类，排队的付款静音改留通知`() = runTest {
-        val c = controller()
-        c.offer(item("a"))
-        c.offer(item("b"))
-        c.expand()
-        c.select("晚餐")
-        c.openDetails()
-        runCurrent()
-        assertNull(c.state.value)
-        assertEquals(listOf("open a 晚餐", "notify a silent", "notify b silent"), actions.log)
-    }
-
-    @Test
-    fun `记账时发现需要核对，就地改为核对状态`() = runTest {
-        val c = controller()
-        actions.result = CapsuleRecordResult.NeedsReview
-        c.offer(item("a"))
-        c.expand()
-        c.record()
-        runCurrent()
-        assertTrue(c.state.value!!.needsReview)
-        assertEquals(CapsulePhase.Expanded(), c.state.value?.phase)
-    }
-
-    @Test
-    fun `撤销后回到胶囊，超时仍留通知`() = runTest {
-        val c = controller()
-        c.offer(item("a"))
-        c.expand()
-        c.record()
-        runCurrent()
-        c.undo()
-        runCurrent()
-        assertEquals(CapsulePhase.Collapsed, c.state.value?.phase)
-        wait(8_000)
-        assertEquals(listOf("record a 午餐", "undo a t1", "notify a silent"), actions.log)
-        assertNull(c.state.value)
+    fun `记账和忽略撤销后都回到面板，关掉仍留通知`() = runTest {
+        for (finish in listOf(FakePayment::recorded, FakePayment::ignored)) {
+            actions.log.clear()
+            val p = FakePayment("a")
+            val c = controller()
+            c.offer(p)
+            c.expand()
+            finish(p)
+            c.undo()
+            wait(10_000)
+            assertEquals("撤销途中不会自己消失", CapsulePlace.RESULT, c.place)
+            p.undone()
+            assertEquals(CapsulePlace.PANEL, c.place)
+            wait(60_000)
+            assertEquals(CapsulePlace.PANEL, c.place)
+            c.close()
+            wait(8_000)
+            assertNull(c.state.value)
+            assertEquals(listOf("notify a silent"), actions.log)
+        }
     }
 
     @Test
     fun `撤销失败仍显示已记账`() = runTest {
         val c = controller()
-        actions.undoWorks = false
-        c.offer(item("a"))
+        a.undoWorks = false
+        c.offer(a)
         c.expand()
-        c.record()
-        runCurrent()
+        a.recorded()
         c.undo()
-        runCurrent()
-        assertEquals(CapsulePhase.Recorded("t1"), c.state.value?.phase)
+        a.undone()
+        assertEquals(CapsulePlace.RESULT, c.place)
         wait(3_000)
         assertNull(c.state.value)
-        assertFalse(actions.log.any { it.startsWith("notify") })
+        assertTrue(actions.log.isEmpty())
     }
 
     @Test
     fun `多笔依次显示，并写明剩余笔数`() = runTest {
         val c = controller()
-        c.offer(item("a"))
-        c.offer(item("b"))
-        c.offer(item("c"))
-        c.offer(item("b"))
+        c.offer(a)
+        c.offer(b)
+        c.offer(FakePayment("c"))
+        c.offer(b)
         assertEquals(2, c.state.value?.waiting)
         c.onHandled("c")
         assertEquals(1, c.state.value?.waiting)
         c.onHandled("a")
-        assertEquals("b", c.state.value?.item?.paymentId)
+        assertEquals("b", c.shownId)
         assertEquals(0, c.state.value?.waiting)
         wait(8_000)
         assertNull(c.state.value)
@@ -245,56 +238,177 @@ class PaymentCapsuleControllerTest {
     }
 
     @Test
+    fun `面板开着时新付款只排队，记完再显示`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.expand()
+        assertTrue(c.offer(b))
+        wait(60_000)
+        assertEquals("a", c.shownId)
+        a.recorded()
+        wait(3_000)
+        assertEquals("b", c.shownId)
+        assertEquals(CapsulePlace.CAPSULE, c.place)
+        assertTrue(actions.log.isEmpty())
+    }
+
+    @Test
     fun `锁屏或横屏时全部改用通知，没显示过的正常提醒`() = runTest {
         val c = controller()
-        c.offer(item("a"))
-        c.offer(item("b"))
+        c.offer(a)
+        c.offer(b)
         c.interrupt()
         runCurrent()
         assertNull(c.state.value)
         assertFalse(host.attached)
-        assertEquals(listOf("notify a silent", "notify b alert"), actions.log)
+        assertEquals(setOf("notify a silent", "notify b alert"), actions.log.toSet())
         wait(20_000)
         assertEquals(2, actions.log.size)
     }
 
     @Test
-    fun `记账途中被打断，成功则不提醒，需核对则留通知`() = runTest {
-        for ((result, expected) in listOf(
-            CapsuleRecordResult.Recorded("t1") to listOf("record a 午餐"),
-            CapsuleRecordResult.NeedsReview to listOf("record a 午餐", "notify a silent"),
-        )) {
+    fun `轮到下一笔时已经不能显示，后面的都改用通知`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.offer(b)
+        host.showable = false
+        host.attachWorks = false
+        host.attached = false
+        c.interrupt()
+        runCurrent()
+        assertNull(c.state.value)
+        assertTrue("notify b alert" in actions.log)
+    }
+
+    @Test
+    fun `记完账被打断不再提醒`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.expand()
+        a.recorded()
+        c.interrupt()
+        runCurrent()
+        assertNull(c.state.value)
+        assertTrue(actions.log.isEmpty())
+    }
+
+    @Test
+    fun `同一笔付款有新信息时原地更新，不排第二次`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.expand()
+        assertTrue(c.offer(a))
+        assertEquals(CapsulePlace.PANEL, c.place)
+        assertEquals(0, c.state.value?.waiting)
+    }
+
+    @Test
+    fun `面板开着时在别处处理掉，面板改为说明，不突然消失`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.expand()
+        c.onHandled("a")
+        assertEquals(1, a.reloads)
+        assertEquals(CapsulePlace.PANEL, c.place)
+        a.uiState.update { it.copy(alreadyHandled = true) }
+        c.close()
+        assertNull(c.state.value)
+        assertTrue(actions.log.isEmpty())
+    }
+
+    // ---- 记账页 ----
+
+    @Test
+    fun `全版交给记账页，收起后回到胶囊并计时`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.offer(b)
+        val screen = c.toScreen(a)
+        wait(60_000)
+        assertEquals("a", c.shownId)
+        assertEquals("队伍还在", 1, c.state.value?.waiting)
+        c.onScreenCollapsed(screen, CapsulePlace.CAPSULE)
+        assertEquals(CapsulePlace.CAPSULE, c.place)
+        assertNull(c.state.value?.screen)
+        wait(8_000)
+        assertEquals("b", c.shownId)
+        assertEquals(listOf("open a", "notify a silent"), actions.log)
+    }
+
+    @Test
+    fun `记账页里记账，结果由胶囊显示`() = runTest {
+        val c = controller()
+        c.offer(a)
+        val screen = c.toScreen(a)
+        a.recorded()
+        assertEquals("记账页自己收起", CapsulePlace.PANEL, c.place)
+        c.onScreenCollapsed(screen, CapsulePlace.RESULT)
+        assertEquals(CapsulePlace.RESULT, c.place)
+        wait(3_000)
+        assertNull(c.state.value)
+        assertEquals(listOf("open a"), actions.log)
+    }
+
+    @Test
+    fun `记账页被切走，付款留通知，记完的不留`() = runTest {
+        for (isRecorded in listOf(false, true)) {
             actions.log.clear()
-            actions.result = result
-            val gate = CompletableDeferred<Unit>().also { actions.gate = it }
+            val p = FakePayment("a")
             val c = controller()
-            c.offer(item("a"))
-            c.expand()
-            c.record()
+            c.offer(p)
+            val screen = c.toScreen(p)
+            if (isRecorded) p.recorded()
+            c.onScreenClosed(screen)
+            c.onScreenClosed(screen)
             runCurrent()
-            c.interrupt()
-            gate.complete(Unit)
-            runCurrent()
-            assertEquals(expected, actions.log)
             assertNull(c.state.value)
+            assertEquals(if (isRecorded) listOf("open a") else listOf("open a", "notify a silent"), actions.log)
         }
     }
 
     @Test
-    fun `同一笔付款有新信息时原地更新，保留用户的选择`() = runTest {
+    fun `从通知打开另一笔时，正在显示的胶囊排到后面`() = runTest {
         val c = controller()
-        c.offer(item("a"))
-        c.expand()
-        c.offer(item("a", PaymentNotificationKind.REVIEW, predicted = "晚餐"))
-        assertTrue(c.state.value!!.needsReview)
-        assertEquals("晚餐", c.state.value?.selectedId)
-        assertEquals(CapsulePhase.Expanded(), c.state.value?.phase)
+        c.offer(a)
+        val screen = FakeScreen()
+        assertFalse(c.onScreenOpened(b, screen))
+        assertEquals("b", c.shownId)
+        assertEquals(1, c.state.value?.waiting)
+        assertFalse(host.attached)
+        c.onScreenClosed(screen)
+        runCurrent()
+        assertEquals("a", c.shownId)
+        assertTrue(host.attached)
+        // b 是从通知打开的，通知还在，不重复发
+        assertTrue(actions.log.isEmpty())
+    }
 
-        c.offer(item("a"))
-        c.select("晚餐")
-        c.offer(item("a"))
-        assertEquals("晚餐", c.state.value?.selectedId)
-        assertFalse(c.state.value!!.isPredicted)
-        assertEquals(0, c.state.value?.waiting)
+    @Test
+    fun `从通知打开并记账，结果胶囊接在记账页的位置上`() = runTest {
+        val c = controller()
+        val screen = FakeScreen()
+        assertFalse(c.onScreenOpened(b, screen))
+        b.recorded()
+        c.onScreenCollapsed(screen, CapsulePlace.RESULT)
+        assertSame(screen, host.from)
+        assertEquals(CapsulePlace.RESULT, c.place)
+    }
+
+    @Test
+    fun `记账页开着时锁屏，排队的付款改用通知`() = runTest {
+        val c = controller()
+        c.offer(a)
+        c.offer(b)
+        val screen = c.toScreen(a)
+        c.interrupt()
+        runCurrent()
+        assertSame(screen, c.state.value?.screen)
+        assertEquals(listOf("open a", "notify b alert"), actions.log)
+        host.showable = false
+        c.onScreenCollapsed(screen, CapsulePlace.CAPSULE)
+        runCurrent()
+        assertEquals(1, screen.vanished)
+        assertNull(c.state.value)
+        assertEquals("notify a silent", actions.log.last())
     }
 }

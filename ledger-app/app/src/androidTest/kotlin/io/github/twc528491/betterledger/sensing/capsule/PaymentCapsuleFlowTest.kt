@@ -2,8 +2,9 @@ package io.github.twc528491.betterledger.sensing.capsule
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
-import io.github.twc528491.betterledger.sensing.PaymentNotificationKind
+import io.github.twc528491.betterledger.sensing.QuickConfirmResult
 import io.github.twc528491.betterledger.sensing.SensingFixture
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -11,7 +12,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -49,28 +49,68 @@ class PaymentCapsuleFlowTest {
     fun recordingAndUndoingFromTheCapsule() = runBlocking {
         seedHistory()
         val id = pay()
-        val shown = awaitState { it != null }!!
-        assertEquals(PaymentNotificationKind.CONFIRM, shown.item.kind)
-        assertEquals(foodId, shown.selectedId)
-        assertTrue(shown.isPredicted)
+        val payment = awaitState { it != null }!!.payment
+        val shown = payment.uiState.value
+        assertEquals(foodId, shown.categoryId)
+        assertTrue(shown.isCategoryPredicted)
 
-        val other = shown.item.choices.first { it.category.id != foodId }.category.id
-        onMain { expand(); select(other); record() }
-        val recorded = awaitState { it?.phase is CapsulePhase.Recorded }!!
-        val transactionId = (recorded.phase as CapsulePhase.Recorded).transactionId
-        assertEquals(other, transactions.getById(transactionId)!!.categoryId)
+        val other = shown.candidateCategories.first { it.id != foodId }
+        onMain {
+            expand()
+            if (other.parentId == null) payment.actions.selectPrimaryCategory(other.id)
+                else payment.actions.selectSecondaryCategory(other.id)
+            payment.actions.save()
+        }
+        awaitState { it?.place == CapsulePlace.RESULT }
+        val transactionId = (payment.uiState.value.outcome as QuickAddOutcome.Recorded).transactionId
+        assertEquals(other.id, transactions.getById(transactionId)!!.categoryId)
         assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
 
         onMain { undo() }
-        awaitState { it?.phase == CapsulePhase.Collapsed }
+        awaitState { it?.place == CapsulePlace.PANEL }
         assertTrue(transactions.getById(transactionId)!!.isDeleted)
         assertEquals(PendingPaymentStatus.PENDING, statusOf(id))
+        assertEquals("改过的分类还在", other.id, payment.uiState.value.categoryId)
 
         // 撤销后可以重新记账，且只留下一笔正常账单
-        onMain { expand(); record() }
-        awaitState { it?.phase is CapsulePhase.Recorded }
+        onMain { payment.actions.save() }
+        awaitState { it?.place == CapsulePlace.RESULT }
         assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
         assertEquals(4, transactions.observeByLedger(ledgerId).first().count { !it.isDeleted })
+    }
+
+    @Test
+    fun ignoringFromThePanelCanBeUndone() = runBlocking {
+        seedHistory()
+        val id = pay()
+        val payment = awaitState { it != null }!!.payment
+        onMain {
+            expand()
+            payment.actions.dismissPayment()
+        }
+        awaitState { it?.place == CapsulePlace.RESULT }
+        assertEquals(PendingPaymentStatus.DISMISSED, statusOf(id))
+        onMain { undo() }
+        awaitState { it?.place == CapsulePlace.PANEL }
+        assertEquals(PendingPaymentStatus.PENDING, statusOf(id))
+        assertEquals(3, transactions.observeByLedger(ledgerId).first().size)
+    }
+
+    /** 结果通知里的“撤销”与胶囊上的一样。 */
+    @Test
+    fun undoingFromTheResultNotification() = runBlocking {
+        seedHistory()
+        val id = pay()
+        val payment = awaitState { it != null }!!.payment
+        onMain {
+            expand()
+            payment.actions.save()
+        }
+        awaitState { it?.place == CapsulePlace.RESULT }
+        val transactionId = (payment.uiState.value.outcome as QuickAddOutcome.Recorded).transactionId
+        coordinator.handleUndoAction(id, transactionId)
+        assertTrue(transactions.getById(transactionId)!!.isDeleted)
+        assertEquals(PendingPaymentStatus.PENDING, statusOf(id))
     }
 
     @Test
@@ -94,18 +134,24 @@ class PaymentCapsuleFlowTest {
         assertEquals(PendingPaymentStatus.DISMISSED, statusOf(id))
     }
 
+    /** 可能重复的付款：胶囊上写待核对，通知按钮不能直接记，用户在面板里看过说明后可以记。 */
     @Test
-    fun suspectedDuplicateCannotBeRecordedDirectly() = runBlocking {
+    fun suspectedDuplicateNeedsADecision() = runBlocking {
         seedHistory()
         pay(key = "k1")
         awaitState { it != null }
         onMain { swipeAway() }
         val second = pay(key = "k2")
-        val shown = awaitState { it?.item?.paymentId == second }!!
-        assertTrue(shown.needsReview)
-        assertFalse(shown.canRecord)
-        onMain { expand(); record() }
+        val payment = awaitState { it?.payment?.paymentId == second }!!.payment
+        assertTrue(payment.uiState.value.payment!!.isSuspectedDuplicate)
+        assertEquals(QuickConfirmResult.RequiresManualReview, coordinator.handleQuickConfirmAction(second))
         assertEquals(PendingPaymentStatus.PENDING, statusOf(second))
+        onMain {
+            expand()
+            payment.actions.save()
+        }
+        awaitState { it?.place == CapsulePlace.RESULT }
+        assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(second))
     }
 
     @Test

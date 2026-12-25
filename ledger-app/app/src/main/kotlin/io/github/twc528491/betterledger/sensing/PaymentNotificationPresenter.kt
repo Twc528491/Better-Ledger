@@ -17,6 +17,7 @@ import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddActivity
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddOutcome
 import io.github.twc528491.betterledger.util.LocaleContext
 import io.github.twc528491.betterledger.util.Money
 
@@ -184,6 +185,41 @@ class PaymentNotificationPresenter(context: Context) {
         }.getOrDefault(false)
     }
 
+    /** “已记到 午餐”或“已忽略”，带“撤销”；几分钟后自己消失。 */
+    @SuppressLint("MissingPermission")
+    fun showResult(paymentId: String, categoryName: String?, isTransfer: Boolean, outcome: QuickAddOutcome): Boolean {
+        if (!SensingPermissions.hasPostNotificationsPermission(appContext)) return false
+        ensureQuietChannel()
+        val localized = LocaleContext.of(appContext)
+        val title = when {
+            outcome == QuickAddOutcome.Ignored -> localized.getString(R.string.panel_ignored)
+            isTransfer || categoryName == null -> localized.getString(R.string.panel_recorded_transfer)
+            else -> localized.getString(R.string.capsule_recorded_to, categoryName)
+        }
+        val notificationId = notificationIdFor(paymentId)
+        val undo = buildActionPendingIntent(
+            NotificationActionReceiver.ACTION_UNDO, paymentId, requestCodeFor(notificationId, REQUEST_OFFSET_UNDO),
+            transactionId = (outcome as? QuickAddOutcome.Recorded)?.transactionId,
+        )
+        val hidden = NotificationCompat.Builder(appContext, QUIET_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(localized.getString(R.string.app_name))
+            .build()
+        val notification = NotificationCompat.Builder(appContext, QUIET_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(title)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(hidden)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setTimeoutAfter(RESULT_TIMEOUT_MS)
+            .addAction(action(localized.getString(R.string.action_undo), undo))
+            .build()
+        return runCatching {
+            NotificationManagerCompat.from(appContext).notify(notificationId, notification)
+            true
+        }.getOrDefault(false)
+    }
+
     /** 所有按钮都要求先解锁（Android 12+）。 */
     private fun action(title: String, intent: PendingIntent): NotificationCompat.Action =
         NotificationCompat.Action.Builder(0, title, intent).setAuthenticationRequired(true).build()
@@ -262,10 +298,12 @@ class PaymentNotificationPresenter(context: Context) {
         action: String,
         paymentId: String,
         requestCode: Int,
+        transactionId: String? = null,
     ): PendingIntent {
         val intent = Intent(appContext, NotificationActionReceiver::class.java).apply {
             this.action = action
             putExtra(NotificationActionReceiver.EXTRA_PAYMENT_ID, paymentId)
+            putExtra(NotificationActionReceiver.EXTRA_TRANSACTION_ID, transactionId)
         }
         return PendingIntent.getBroadcast(
             appContext,
@@ -284,6 +322,8 @@ class PaymentNotificationPresenter(context: Context) {
         private const val REQUEST_OFFSET_CONTENT = 0
         private const val REQUEST_OFFSET_CONFIRM = 1
         private const val REQUEST_OFFSET_DISMISS = 2
+        private const val REQUEST_OFFSET_UNDO = 3
+        private const val RESULT_TIMEOUT_MS = 5 * 60_000L
         private const val MAX_NOTIFICATION_AGE_MS = 12L * 60L * 60L * 1000L
         private const val MAX_FUTURE_SKEW_MS = 5L * 60L * 1000L
 

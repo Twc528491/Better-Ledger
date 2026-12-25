@@ -55,7 +55,6 @@ internal class PanelStage(val density: Float) {
     /** 所在窗口的图层工厂；没有时（单元测试）离开的块直接消失。 */
     var graphics: GraphicsContext? = null
 
-
     val open = Track()
     val capsule = Track()
     val result = Track()
@@ -211,6 +210,9 @@ internal class PanelStage(val density: Float) {
         started()
     }
 
+    /** 刚跳到某个状态：背景变暗也直接到位，不再渐变一次。 */
+    private var isDimPending = false
+
     /** 不经动画直接处于某个状态：建窗口、旋转、换窗口时。 */
     fun jumpTo(route: StageRoute, isOpen: Boolean, isIgnored: Boolean = false) {
         this.isOpen = isOpen
@@ -223,6 +225,7 @@ internal class PanelStage(val density: Float) {
         capsule.put(if (route == StageRoute.RESULT) 0f else 1f)
         result.put(if (route == StageRoute.RESULT) 1f else 0f)
         pull.put(0f)
+        isDimPending = true
         started()
     }
 
@@ -288,6 +291,11 @@ internal class PanelStage(val density: Float) {
 
     /** 背景变暗的目标值。 */
     fun dimTo(target: Float) {
+        if (isDimPending) {
+            isDimPending = false
+            dim.put(target)
+            return
+        }
         if (dim.target == target) return
         if (isOpen && q > 0f) {
             tween(dim, target, 220, PanelMotion.Out)

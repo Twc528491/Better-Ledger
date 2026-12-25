@@ -27,7 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.twc528491.betterledger.LedgerApplication
+import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.navigation.MainPage
+import io.github.twc528491.betterledger.sensing.capsule.CapsulePlace
+import io.github.twc528491.betterledger.sensing.capsule.CapsuleScreen
+import io.github.twc528491.betterledger.sensing.capsule.PaymentCapsuleController
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
 import io.github.twc528491.betterledger.util.AppLanguage
@@ -52,10 +56,23 @@ class QuickAddActivity : ComponentActivity() {
     private lateinit var editors: QuickAddEditors
     private lateinit var stage: PanelStage
     private val cover = StageCover()
-    private val guard = TouchGuard()
+    private val guard = TouchGuard.shared
     private val activePaymentId = mutableStateOf<String?>(null)
     private val reloadNonce = mutableIntStateOf(0)
     private var closing: Job? = null
+    private lateinit var controller: PaymentCapsuleController
+
+    /** 从胶囊展开来的：收起时缩回胶囊；否则整块沉到屏幕下面。 */
+    private var isFromCapsule = false
+    private val screen = object : CapsuleScreen {
+        override fun vanish() {
+            cover.isDrawn = false
+            lifecycleScope.launch {
+                window.decorView.awaitCommit()
+                finish()
+            }
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -78,6 +95,7 @@ class QuickAddActivity : ComponentActivity() {
 
         val container = (application as LedgerApplication).container
         editors = container.sensingCoordinator.quickAddEditors
+        controller = container.sensingCoordinator.capsule
 
         // 安全锁开启时同步阻止系统截取小窗缩略图/截屏（与 MainActivity 策略一致）。
         lifecycleScope.launch {
@@ -92,11 +110,11 @@ class QuickAddActivity : ComponentActivity() {
         stage = PanelStage(resources.displayMetrics.density)
         // 旋转、换深色后重建：直接是打开的样子。
         val isRestored = savedInstanceState != null
-        stage.jumpTo(StageRoute.SINK, isOpen = isRestored)
-        editors.of(paymentId).view.run {
-            isFull = true
-            if (!isRestored) openPage(PanelPage.HOME)
-        }
+        val editor = editors.of(paymentId)
+        isFromCapsule = controller.onScreenOpened(editor, screen) || savedInstanceState?.getBoolean(STATE_FROM_CAPSULE) == true
+        stage.jumpTo(if (isFromCapsule) StageRoute.CAPSULE else StageRoute.SINK, isOpen = isRestored || isFromCapsule)
+        editor.view.isFull = true
+        if (!isRestored && !isFromCapsule) editor.view.openPage(PanelPage.HOME)
 
         val touches = StageTouchLayout(
             this, stage, guard,
@@ -128,21 +146,38 @@ class QuickAddActivity : ComponentActivity() {
         val currentReloadNonce by reloadNonce
         val editor = currentPaymentId?.let { remember(it) { editors.of(it) } } ?: return
         LaunchedEffect(editor, currentReloadNonce) {
-            editor.load(chosenCategoryId = intent?.getStringExtra(EXTRA_CATEGORY_ID))
+            // 从胶囊接着显示时内容已经在了，不重新读取。
+            if (editor.uiState.value.loading || !isFromCapsule || currentReloadNonce > 0) editor.load()
+        }
+        val capsule by controller.state.collectAsStateWithLifecycle()
+        LaunchedEffect(capsule, editor) {
+            if (closing == null && !controller.needsScreen(editor, screen)) {
+                cover.isDrawn = false
+                finish()
+            }
         }
         val state by editor.uiState.collectAsStateWithLifecycle()
         val look = currentAppearance ?: return
         LedgerTheme(look) {
             val hapticSave = rememberHapticSave()
             LaunchedEffect(Unit) {
-                if (isRestored) return@LaunchedEffect
-                // 一般几十毫秒就读完；等一下，升起来的就是完整的内容。
-                withTimeoutOrNull(120) { editor.uiState.first { !it.loading } }
-                stage.expand()
+                when {
+                    isFromCapsule -> {
+                        window.decorView.awaitCommit()
+                        controller.onScreenReady(screen)
+                    }
+                    !isRestored -> {
+                        // 一般几十毫秒就读完；等一下，升起来的就是完整的内容。
+                        withTimeoutOrNull(120) { editor.uiState.first { !it.loading } }
+                        stage.expand()
+                    }
+                }
             }
             LaunchedEffect(state.outcome) {
-                if (state.outcome is QuickAddOutcome.Recorded) hapticSave()
-                if (state.outcome != null) close()
+                val outcome = state.outcome ?: return@LaunchedEffect
+                if (capsule?.screen !== screen) return@LaunchedEffect
+                if (outcome is QuickAddOutcome.Recorded) hapticSave()
+                showResult(state, outcome)
             }
             BackHandler {
                 if (editor.view.page == PanelPage.HOME) close() else {
@@ -150,24 +185,54 @@ class QuickAddActivity : ComponentActivity() {
                     if (editor.view.page != PanelPage.HOME) editor.view.back()
                 }
             }
-            QuickAddContent(stage, cover, state, editor.view, editor, ::close, ::openAccounts) { reloadNonce.intValue += 1 }
+            QuickAddContent(
+                stage, cover, state, editor.view, editor, ::close, ::openAccounts, { reloadNonce.intValue += 1 }, capsule?.waiting ?: 0,
+            )
         }
     }
 
-    /** 整块沉到屏幕下面，再结束；付款留在待确认，改过的内容留在草稿里。 */
+    /** 收起：付款留在待确认，改过的内容留在草稿里。 */
     private fun close(velocity: Float? = null) {
+        val state = activePaymentId.value?.let(editors::find)?.uiState?.value
         if (closing?.isActive == true) return
-        stage.collapse(StageRoute.SINK, velocity)
+        if (state?.isSaving == true) return stage.expand()
+        val returns = isFromCapsule && controller.canShowCapsule() && state?.alreadyHandled != true && state?.notFound != true
+        stage.collapse(if (returns) StageRoute.CAPSULE else StageRoute.SINK, velocity)
         closing = lifecycleScope.launch {
             stage.awaitRest()
-            finish()
+            if (returns) controller.onScreenCollapsed(screen, CapsulePlace.CAPSULE) else {
+                controller.onScreenClosed(screen)
+                finish()
+            }
+        }
+    }
+
+    /** 按下的按钮变成结果胶囊，停稳后由悬浮窗接着显示；不能显示悬浮窗时用静音通知代替。 */
+    private fun showResult(state: QuickAddUiState, outcome: QuickAddOutcome) {
+        val payment = state.payment ?: return close()
+        val showsCapsule = controller.canShowCapsule()
+        if (showsCapsule) {
+            guard.holdUndo()
+            stage.finish(isIgnored = outcome == QuickAddOutcome.Ignored)
+        } else {
+            stage.collapse(StageRoute.SINK)
+            (application as LedgerApplication).container.sensingCoordinator.notifyResult(
+                payment.id, state.categories.firstOrNull { it.id == state.categoryId }?.name,
+                state.type == TransactionType.TRANSFER, outcome,
+            )
+        }
+        closing = lifecycleScope.launch {
+            stage.awaitRest()
+            if (showsCapsule) controller.onScreenCollapsed(screen, CapsulePlace.RESULT) else {
+                controller.onScreenClosed(screen)
+                finish()
+            }
         }
     }
 
     /** 还没有账户：打开应用的资产页去建一个。 */
     private fun openAccounts() {
-        (application as LedgerApplication).container.requestedPage.value = MainPage.ACCOUNTS
-        packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
+        (application as LedgerApplication).container.openMainPage(this, MainPage.ACCOUNTS)
         close()
     }
 
@@ -189,18 +254,43 @@ class QuickAddActivity : ComponentActivity() {
         val paymentId = intent.getStringExtra(EXTRA_PAYMENT_ID)?.takeIf { it.isNotBlank() } ?: return
         if (!::stage.isInitialized) return
         closing?.cancel()
-        activePaymentId.value?.takeIf { it != paymentId }?.let(editors::release)
-        editors.of(paymentId).view.run {
-            isFull = true
-            openPage(PanelPage.HOME)
-        }
+        closing = null
+        val editor = editors.of(paymentId)
+        isFromCapsule = controller.onScreenOpened(editor, screen)
+        editor.view.isFull = true
         activePaymentId.value = paymentId
         reloadNonce.intValue += 1
-        stage.expand()
+        cover.isDrawn = true
+        if (isFromCapsule) {
+            stage.jumpTo(StageRoute.CAPSULE, isOpen = true)
+            lifecycleScope.launch {
+                window.decorView.awaitCommit()
+                controller.onScreenReady(screen)
+            }
+        } else {
+            stage.route = StageRoute.SINK
+            stage.expand()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_FROM_CAPSULE, isFromCapsule)
+    }
+
+    /** 回到桌面、熄屏或切到别的应用：不留在后台，草稿还在。 */
+    override fun onStop() {
+        super.onStop()
+        if (isChangingConfigurations || !::controller.isInitialized) return
+        controller.onScreenClosed(screen)
+        finish()
     }
 
     override fun onDestroy() {
-        if (isFinishing && ::editors.isInitialized) activePaymentId.value?.let(editors::release)
+        if (isFinishing && ::controller.isInitialized) {
+            controller.onScreenClosed(screen)
+            activePaymentId.value?.takeUnless(controller::isShowing)?.let(editors::release)
+        }
         super.onDestroy()
     }
 
@@ -228,13 +318,12 @@ class QuickAddActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PAYMENT_ID = "extra_payment_id"
-        private const val EXTRA_CATEGORY_ID = "extra_category_id"
+        private const val STATE_FROM_CAPSULE = "from_capsule"
 
-        fun createIntent(context: Context, paymentId: String, chosenCategoryId: String? = null): Intent =
+        fun createIntent(context: Context, paymentId: String): Intent =
             Intent(context, QuickAddActivity::class.java).apply {
                 putExtra(EXTRA_PAYMENT_ID, paymentId)
-                putExtra(EXTRA_CATEGORY_ID, chosenCategoryId)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
     }
 }
@@ -251,13 +340,14 @@ internal fun QuickAddContent(
     onClose: () -> Unit,
     onAddAccount: () -> Unit = {},
     onReload: () -> Unit = {},
+    waiting: Int = 0,
 ) {
     val density = LocalDensity.current
     val navigationBar = WindowInsets.navigationBarsIgnoringVisibility.getBottom(density)
     val keyboard = keyboardHeight(view)
     PanelWindow(
         stage, cover, state, view, actions,
-        isIgnored = state.outcome == QuickAddOutcome.Ignored, navigationBar = navigationBar, waiting = 0,
+        isIgnored = state.outcome == QuickAddOutcome.Ignored, navigationBar = navigationBar, waiting = waiting,
     ) { width, height ->
         PanelSurroundings(
             width = width, screenHeight = height,

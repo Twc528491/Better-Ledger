@@ -1,6 +1,7 @@
 package io.github.twc528491.betterledger.sensing
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
@@ -51,19 +52,15 @@ import io.github.twc528491.betterledger.domain.sensing.PaymentParser
 import io.github.twc528491.betterledger.domain.sensing.RawPaymentSignal
 import io.github.twc528491.betterledger.domain.sensing.RecentPaymentCandidate
 import io.github.twc528491.betterledger.sensing.capsule.CapsuleActions
-import io.github.twc528491.betterledger.sensing.capsule.CapsuleChoice
 import io.github.twc528491.betterledger.sensing.capsule.CapsuleHost
-import io.github.twc528491.betterledger.sensing.capsule.CapsuleItem
-import io.github.twc528491.betterledger.sensing.capsule.CapsuleRecordResult
 import io.github.twc528491.betterledger.sensing.capsule.NoCapsuleHost
 import io.github.twc528491.betterledger.sensing.capsule.PaymentCapsuleController
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddActivity
-import io.github.twc528491.betterledger.ui.quickadd.QuickAddCategories
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddDeps
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddEditor
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddEditors
+import io.github.twc528491.betterledger.ui.quickadd.QuickAddOutcome
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
-import io.github.twc528491.betterledger.util.Money
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -196,29 +193,38 @@ class SensingCoordinator(
 
     /** 悬浮胶囊；只在主线程使用。 */
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val capsule = PaymentCapsuleController(
+    internal val capsule = PaymentCapsuleController(
         scope = mainScope,
         host = capsuleHost,
         actions = object : CapsuleActions {
-            override suspend fun record(paymentId: String, categoryId: String?): CapsuleRecordResult =
-                withContext(Dispatchers.IO) { recordFromCapsule(paymentId, categoryId) }
-
-            override suspend fun undo(paymentId: String, transactionId: String): Boolean =
-                withContext(Dispatchers.IO) { undoConfirmation(paymentId, transactionId) }
-
             override suspend fun leaveNotification(paymentId: String, silent: Boolean) {
                 withContext(Dispatchers.IO) {
                     diagnostics.guard { notifyIfStillPending(paymentId, silent) }
                 }
             }
 
-            override fun openDetails(paymentId: String, chosenCategoryId: String?) {
+            override fun openScreen(paymentId: String) {
                 diagnostics.guard {
-                    appContext.startActivity(QuickAddActivity.createIntent(appContext, paymentId, chosenCategoryId))
+                    val noAnimation = ActivityOptions.makeCustomAnimation(appContext, 0, 0).toBundle()
+                    appContext.startActivity(QuickAddActivity.createIntent(appContext, paymentId), noAnimation)
                 }
             }
+
+            override fun onReleased(paymentId: String) = quickAddEditors.release(paymentId)
         },
     )
+
+    /** 记账页记完账而悬浮窗不能显示结果时，用静音通知代替，同样可以撤销。 */
+    fun notifyResult(paymentId: String, categoryName: String?, isTransfer: Boolean, outcome: QuickAddOutcome) {
+        diagnostics.guard { paymentNotificationPresenter.showResult(paymentId, categoryName, isTransfer, outcome) }
+    }
+
+    /** 点了结果通知里的“撤销”：账单或忽略撤回，付款重新留通知。 */
+    suspend fun handleUndoAction(paymentId: String, transactionId: String?) {
+        val isUndone = if (transactionId != null) undoConfirmation(paymentId, transactionId) else reopenPending(paymentId).isSuccess
+        paymentNotificationPresenter.cancel(paymentId)
+        if (isUndone) notifyIfStillPending(paymentId, silent = true)
+    }
 
     /** 正在处理的付款草稿，悬浮窗与小窗共用。 */
     val quickAddEditors: QuickAddEditors = run {
@@ -520,57 +526,19 @@ class SensingCoordinator(
 
     /** @return 胶囊是否接手；false 时（没有权限、锁屏、横屏、窗口被拒绝、记录已处理）由通知负责。 */
     private suspend fun offerToCapsule(paymentId: String): Boolean {
-        val validation = validatePending(paymentId) ?: return false
-        val item = buildCapsuleItem(validation)
-        val accepted = withContext(Dispatchers.Main) { capsule.offer(item) }
+        if (validatePending(paymentId) == null) return false
+        val accepted = withContext(Dispatchers.Main) {
+            val editor = quickAddEditors.of(paymentId)
+            editor.loadNow()
+            val shown = editor.uiState.value
+            val isReady = shown.payment != null && !shown.alreadyHandled
+            (isReady && capsule.offer(editor)).also { if (!it && !capsule.isShowing(paymentId)) quickAddEditors.release(paymentId) }
+        }
         if (!accepted) return false
         // 同一笔付款可能已有通知（例如之后又与银行短信合并）；胶囊接手后撤掉。
         paymentNotificationPresenter.cancel(paymentId)
         if (!isStillPending(paymentId)) withContext(Dispatchers.Main) { capsule.onHandled(paymentId) }
         return true
-    }
-
-    private suspend fun buildCapsuleItem(validation: PendingPaymentValidation): CapsuleItem {
-        val payment = validation.payment
-        val kind = PaymentNotificationKind.of(validation)
-        val choices = if (payment.predictedType == TransactionType.TRANSFER) {
-            emptyList()
-        } else {
-            val categories = categoryRepository.getByLedger(payment.ledgerId)
-                .filter { !it.isArchived && it.type.name == payment.predictedType.name }
-            val prediction = predictForEvent(payment.toEvent(), overrideLedgerId = payment.ledgerId)
-            val candidates = QuickAddCategories.candidates(categories, prediction.candidateCategoryIds)
-            // 付款时的预测排在最前，之后又记了别的账也不变。
-            QuickAddCategories.firstRow(categories, candidates, null, payment.predictedCategoryId).map {
-                CapsuleChoice(
-                    it.category, it.label,
-                    CategorySelection.label(categories, it.category.id) ?: it.category.name,
-                )
-            }
-        }
-        return CapsuleItem(
-            paymentId = payment.id,
-            kind = kind,
-            type = payment.predictedType,
-            amountText = Money.formatWithCurrency(payment.amount, payment.currency),
-            sourceText = listOfNotNull(
-                paymentNotificationPresenter.typeLabel(payment.predictedType),
-                paymentNotificationPresenter.channelLabel(payment.channelKey),
-                PaymentNotificationPresenter.merchantDisplay(payment),
-            ).joinToString(" · "),
-            reviewReason = paymentNotificationPresenter.reviewReason(payment),
-            choices = choices,
-            predictedCategoryId = payment.predictedCategoryId,
-        )
-    }
-
-    private suspend fun recordFromCapsule(paymentId: String, categoryId: String?): CapsuleRecordResult {
-        val result = diagnostics.guard { confirmPending(paymentId, categoryId) { _, _ -> } }
-        return when (result) {
-            is QuickConfirmResult.Confirmed -> CapsuleRecordResult.Recorded(result.transactionId)
-            QuickConfirmResult.AlreadyHandled -> CapsuleRecordResult.AlreadyHandled
-            QuickConfirmResult.RequiresManualReview, null -> CapsuleRecordResult.NeedsReview
-        }
     }
 
     /**
@@ -704,28 +672,12 @@ class SensingCoordinator(
      * - 严格走 [TransactionRepository.add] (`moveAccountStart = false`) 入库，回写记忆后立即撤掉通知。
      */
     suspend fun handleQuickConfirmAction(paymentId: String): QuickConfirmResult =
-        confirmPending(paymentId, chosenCategoryId = null) { payment, kind ->
-            showNotification(payment, kind, alertAgain = false)
-        }
-
-    /**
-     * 通知按钮与悬浮胶囊共用的入账。
-     *
-     * @param chosenCategoryId 用户在胶囊里选中的分类；为 null 时用预测的分类。同样要通过有效性校验。
-     * @param onNeedsReview 不能直接入账时如何告诉用户。
-     */
-    private suspend fun confirmPending(
-        paymentId: String,
-        chosenCategoryId: String?,
-        onNeedsReview: suspend (PendingPayment, PaymentNotificationKind) -> Unit,
-    ): QuickConfirmResult =
         actionMutex.withLock {
-            val validation = pendingPaymentRepository.getById(paymentId)?.let {
-                pendingPaymentRepository.validate(
-                    it.copy(predictedCategoryId = chosenCategoryId ?: it.predictedCategoryId),
-                    settings.lastUsedAccountId.first(),
-                )
-            }
+            // 不能直接入账时，通知改为引导打开小窗。
+            suspend fun askForReview(payment: PendingPayment, kind: PaymentNotificationKind) =
+                showNotification(payment, kind, alertAgain = false)
+
+            val validation = pendingPaymentRepository.validateForReview(paymentId, settings.lastUsedAccountId.first())
             if (validation == null || validation.payment.status != PendingPaymentStatus.PENDING) {
                 cancelBanner(paymentId)
                 return@withLock QuickConfirmResult.AlreadyHandled
@@ -733,13 +685,13 @@ class SensingCoordinator(
 
             val payment = validation.payment
             if (!validation.canAutoConfirm) {
-                onNeedsReview(payment, PaymentNotificationKind.of(validation))
+                askForReview(payment, PaymentNotificationKind.of(validation))
                 return@withLock QuickConfirmResult.RequiresManualReview
             }
 
             val accountId = payment.predictedAccountId
             if (accountId.isNullOrBlank()) {
-                onNeedsReview(payment, PaymentNotificationKind.REVIEW)
+                askForReview(payment, PaymentNotificationKind.REVIEW)
                 return@withLock QuickConfirmResult.RequiresManualReview
             }
 
@@ -768,7 +720,7 @@ class SensingCoordinator(
                 is PendingRecordResult.Recorded -> QuickConfirmResult.Confirmed(result.transactionId)
                 PendingRecordResult.AlreadyHandled -> QuickConfirmResult.AlreadyHandled
                 is PendingRecordResult.Failed -> {
-                    onNeedsReview(payment, PaymentNotificationKind.REVIEW)
+                    askForReview(payment, PaymentNotificationKind.REVIEW)
                     QuickConfirmResult.RequiresManualReview
                 }
             }
