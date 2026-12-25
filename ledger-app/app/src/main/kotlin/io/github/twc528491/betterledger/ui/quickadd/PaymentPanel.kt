@@ -346,6 +346,8 @@ private fun ColumnScope.PanelBody(
 
     val form = rememberScrollState(view.formScroll)
     val other = remember(page) { ScrollState(view.pageScroll) }
+    // 每个窗口各滚一次；换窗口后接着显示的不再滚。
+    val isSelectionShown = remember(page) { booleanArrayOf(view.isSelectedShown) }
     val scroll = if (isForm) form else other
     LaunchedEffect(form) { snapshotFlow { form.value }.collect { view.formScroll = it } }
     LaunchedEffect(other) { snapshotFlow { other.value }.collect { if (view.page == page) view.pageScroll = it } }
@@ -404,7 +406,8 @@ private fun ColumnScope.PanelBody(
                         },
                         onSelectedPlaced = { center ->
                             // 选中的分类在下面时，打开就滚到它；只滚一次，之后由用户自己滑。
-                            if (view.isSelectedShown) return@AllCategories
+                            if (isSelectionShown[0]) return@AllCategories
+                            isSelectionShown[0] = true
                             view.isSelectedShown = true
                             val visible = stage.middleRect
                             if (center > visible.bottom - 52 * stage.density) {
@@ -431,7 +434,8 @@ private fun ColumnScope.PanelBody(
     val message = when {
         view.newTagError != null -> view.newTagError?.asString()
         state.error != null -> state.error.asString()
-        toMove.isNotEmpty() -> startsLaterText(state)
+        // 横屏打字或按数字时没有地方写，按钮上仍写着“提前并记账”，回到主面板再说明。
+        toMove.isNotEmpty() && !(around.isTiny && (page == PanelPage.AMOUNT || isWritingOnly)) -> startsLaterText(state)
         else -> null
     }
     if (message != null) {

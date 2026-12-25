@@ -221,7 +221,8 @@ internal class CapsuleWindows(
             }
             state.place == CapsulePlace.PANEL -> {
                 // 收回的路上被手指按住：面板跟着手指，松手时才决定展开还是收回。
-                val isCaught = active == Active.BIG && isPressed
+                // 快收完时按到的已经是胶囊，往上推照常展开。
+                val isCaught = active == Active.BIG && isPressed && big?.stage?.isOpen == true
                 if (active != Active.BIG) {
                     // 悬浮窗不能打字；上次停在打字的地方时回到主面板。
                     if (state.payment.view.page == PanelPage.TEXT) state.payment.view.openPage(PanelPage.HOME)

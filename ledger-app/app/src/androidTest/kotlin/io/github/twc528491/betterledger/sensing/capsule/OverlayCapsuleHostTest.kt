@@ -202,4 +202,41 @@ class OverlayCapsuleHostTest {
         assertEquals("10", controller.state.value!!.payment.uiState.value.amountText)
         assertEquals(CapsulePlace.PANEL, controller.state.value!!.place)
     }
+
+    /** 面板快收完时又把胶囊往上推，手指还没抬起：必须照常展开，不能留下挡住屏幕的空窗口。 */
+    @Test
+    fun pullingUpWhileThePanelIsStillClosingOpensItAgain() = runBlocking {
+        fixture.seedHistory()
+        fixture.pay()
+        awaitPlace(CapsulePlace.CAPSULE)
+        val density = context.resources.displayMetrics.density
+        val screen = automation.takeScreenshot()
+        val x = screen.width / 2f
+        val y = screen.height - (24 + 160) * density
+        delay(900)
+        var opened = 0
+        for (wait in listOf(120L, 180L, 240L, 300L, 380L)) {
+            withContext(Dispatchers.Main) { controller.expand() }
+            delay(1_000)
+            withContext(Dispatchers.Main) { controller.close() }
+            delay(wait)
+            val started = SystemClock.uptimeMillis()
+            fun send(action: Int, up: Int) {
+                val event = MotionEvent.obtain(started, SystemClock.uptimeMillis(), action, x, y - up * density, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                automation.injectInputEvent(event, true)
+                event.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, 0)
+            for (up in listOf(10, 20, 30, 40)) send(MotionEvent.ACTION_MOVE, up)
+            delay(150)
+            send(MotionEvent.ACTION_UP, 40)
+            delay(1_000)
+            // 按得早时抓住的是半收的面板，停住再松手就收回胶囊；无论哪种，画面都要和状态一致。
+            val isOpen = controller.state.value?.place == CapsulePlace.PANEL
+            assertEquals("间隔 $wait", isOpen, isWhite(xDp = 8, fromBottom = 60))
+            if (isOpen) opened++
+        }
+        assertTrue("一次都没有展开", opened > 0)
+    }
 }

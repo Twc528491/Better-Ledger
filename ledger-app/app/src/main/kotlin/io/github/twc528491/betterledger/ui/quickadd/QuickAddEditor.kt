@@ -457,9 +457,8 @@ class QuickAddEditor internal constructor(
             null
         }
 
-        val candidateMerchantId = if (type == TransactionType.TRANSFER) {
-            null
-        } else {
+        // 转账不记商家，但仍读出来：换回支出时还在。
+        val candidateMerchantId = run {
             val fromPayment = payment.predictedMerchantId.takeIf { preserveExistingIds && ledger.id == payment.ledgerId }
             val validFromPayment = fromPayment?.takeIf { id -> allMerchants.any { it.id == id } }
             val predicted = prediction.predictedMerchantId?.takeIf { id -> allMerchants.any { it.id == id } }
@@ -476,15 +475,11 @@ class QuickAddEditor internal constructor(
         }
 
         val matchedMerchantName = allMerchants.firstOrNull { it.id == candidateMerchantId }?.name
-        val initialMerchantText = if (type == TransactionType.TRANSFER) {
-            ""
-        } else {
-            QuickAddBlindPolicy.initialMerchantText(
-                blindMode = blindMode,
-                rawMerchant = payment.rawMerchant,
-                matchedMerchantName = matchedMerchantName,
-            )
-        }
+        val initialMerchantText = QuickAddBlindPolicy.initialMerchantText(
+            blindMode = blindMode,
+            rawMerchant = payment.rawMerchant,
+            matchedMerchantName = matchedMerchantName,
+        )
 
         val candidates = QuickAddCategories.candidates(activeCatsForType, prediction.candidateCategoryIds)
         return QuickAddUiState(
@@ -736,6 +731,8 @@ class QuickAddEditor internal constructor(
                             selectedTagIds = if (selects) current.selectedTagIds + tag.id else current.selectedTagIds,
                         )
                     }
+                    // 正在重新读取的那份可能还没有这个标签。
+                    if (loadsRunning > 0) load()
                     onDone(Result.success(Unit))
                 }
                 .onFailure { onDone(Result.failure(it)) }

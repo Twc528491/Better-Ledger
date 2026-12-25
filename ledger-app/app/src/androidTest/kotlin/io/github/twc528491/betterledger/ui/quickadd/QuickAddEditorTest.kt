@@ -200,6 +200,19 @@ class QuickAddEditorTest {
         assertEquals("街角小店", editor.uiState.value.merchantText)
     }
 
+    @Test
+    fun theRecognisedMerchantSurvivesARereadWhileInTransfer() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay()
+        fixture.pending.updateIfPending(fixture.pending.getById(id)!!.copy(rawMerchant = "街角小店")).getOrThrow()
+        val editor = open(id)
+        editor.edit { setType(TransactionType.TRANSFER) }
+        withContext(Dispatchers.Main) { editor.loadNow() }
+        assertEquals(TransactionType.TRANSFER, editor.uiState.value.type)
+        editor.edit { setType(TransactionType.EXPENSE) }
+        assertEquals("街角小店", editor.uiState.value.merchantText)
+    }
+
     /** 与银行短信合并时会重新读取；读取途中改的内容和刚记好的结果都不能被盖掉。 */
     @Test
     fun reloadingNeverOverwritesWhatHappenedMeanwhile() = runBlocking {

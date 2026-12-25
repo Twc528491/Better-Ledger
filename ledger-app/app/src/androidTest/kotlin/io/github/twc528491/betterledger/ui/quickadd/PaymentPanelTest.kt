@@ -383,7 +383,8 @@ class PaymentPanelTest {
     }
 
     private fun showLandscape(keyboard: Int, open: PanelView.() -> Unit) {
-        state = baseState()
+        // 账单早于账户初始时间：主面板上有一行说明，不能挤掉按键和输入栏。
+        state = baseState().copy(accounts = listOf(account.copy(initialBalanceTime = 1_700_600_000_000L)))
         view = PanelView().apply { isFull = true; open() }
         actions = FakeActions { update -> state = update(state) }
         composeRule.setContent {
