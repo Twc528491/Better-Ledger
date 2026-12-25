@@ -12,7 +12,6 @@
     <string name="add_error_resolving_merchant">Checking merchants for this category. Please wait a moment, then save.</string>
     <string name="add_error_invalid_amount">Enter a valid amount (up to 2 decimal places)</string>
     <string name="add_error_save_failed">Couldn\'t save</string>
-    <string name="add_choose_root_category">Choose a category</string>
     <string name="add_back_to_root_categories">Back to categories</string>
     <string name="add_root_categories">Categories</string>
     <string name="add_category">Category</string>
@@ -26,19 +25,12 @@
     <string name="add_field_merchant">Merchant</string>
     <string name="add_field_note">Note</string>
     <string name="add_field_tags">Tags</string>
-    <string name="add_field_from_account">From account</string>
-    <string name="add_field_to_account">To account</string>
     <string name="add_swap_accounts">Swap</string>
     <string name="add_transfer_from">From</string>
     <string name="add_transfer_to">To</string>
     <string name="add_amount_cd">Amount %1$s</string>
-    <string name="add_placeholder_choose">Choose</string>
     <string name="add_placeholder_optional">Optional</string>
     <string name="add_field_click_label">Choose %1$s</string>
-    <string name="add_choose_to_account">Choose destination account</string>
-    <string name="add_choose_from_account">Choose source account</string>
-    <string name="add_choose_account">Choose account</string>
-    <string name="add_accounts_must_differ">Source and destination accounts must be different</string>
     <string name="add_choose_merchant">Choose merchant</string>
     <string name="add_merchants_in_category">Frequent merchants in %1$s</string>
     <string name="add_merchant_hint_choose_category">Choose a category first, then pick or add a merchant for it</string>
@@ -402,31 +394,14 @@
     <string name="capsule_guess">%1$s?</string>
     <string name="capsule_choose_category">Pick category</string>
     <string name="capsule_needs_review">Needs review</string>
-    <plurals name="capsule_waiting">
-        <item quantity="one">%1$d more</item>
-        <item quantity="other">%1$d more</item>
-    </plurals>
     <string name="capsule_action_expand">Expand</string>
     <string name="capsule_action_dismiss">Dismiss for now</string>
-    <string name="capsule_action_record">Record</string>
-    <string name="capsule_action_review">Review</string>
-    <string name="capsule_review_text">Check it before recording</string>
     <string name="capsule_recorded_to">Recorded to %1$s</string>
-    <string name="capsule_recorded">Recorded</string>
     <string name="panel_ignored">Ignored</string>
     <string name="panel_recorded_transfer">Recorded as a transfer</string>
     <string name="prediction_category">Predicted: %1$s</string>
     <string name="prediction_none">No category predicted</string>
-    <string name="prediction_reason_merchant">From how this merchant was categorized before</string>
-    <string name="prediction_reason_keyword">From keywords in the payment</string>
-    <string name="prediction_reason_amount_time">From similar amounts and times of day</string>
-    <string name="prediction_reason_time">From similar times of day</string>
-    <string name="prediction_reason_amount">From similar amounts</string>
-    <string name="prediction_reason_recent">From categories used recently</string>
-    <string name="prediction_reason_refund">Recognized as a refund</string>
 
-    <string name="quick_add_more">More</string>
-    <string name="quick_add_less">Less</string>
     <string name="quick_add_all_categories">All categories</string>
     <string name="quick_add_cd_record_to_root">Record to %1$s</string>
 
@@ -489,19 +464,8 @@
         <item quantity="other">%1$d more</item>
     </plurals>
     <string name="quick_add_ledger_label">Ledger</string>
-    <string name="quick_add_title">Quick Add</string>
-    <string name="quick_add_source_channel">Source: %1$s</string>
     <string name="quick_add_already_handled">This pending bill has already been handled.</string>
-    <string name="quick_add_not_found">Pending bill not found.</string>
-    <string name="quick_add_banner_duplicate">A similar payment with the same amount was detected recently. Please check before confirming.</string>
-    <string name="quick_add_banner_merged">Merged cues from payment app and bank alert. Please review before confirming.</string>
-    <string name="quick_add_banner_merged_with_summary">Cross-source merge: %1$s</string>
-    <string name="quick_add_banner_refund">Detected as a refund. Please verify the transaction type and category before saving.</string>
-    <string name="quick_add_pick_existing_merchant">Pick existing</string>
-    <string name="quick_add_merchant_placeholder">Optional, edit or keep detected merchant</string>
     <string name="quick_add_blind_mode_merchant_hint">App lock is enabled: existing merchant list and autocomplete are hidden for privacy and will be linked silently on save.</string>
-    <string name="quick_add_action_dismiss">Dismiss</string>
-    <string name="quick_add_action_confirm">Confirm &amp; Save</string>
 
     <string name="pending_title">Pending Bills</string>
     <plurals name="pending_banner_title">

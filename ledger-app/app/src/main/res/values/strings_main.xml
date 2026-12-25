@@ -12,7 +12,6 @@
     <string name="add_error_resolving_merchant">正在检查此分类的商家，请稍候保存</string>
     <string name="add_error_invalid_amount">请输入有效金额（最多两位小数）</string>
     <string name="add_error_save_failed">保存失败</string>
-    <string name="add_choose_root_category">选择一级分类</string>
     <string name="add_back_to_root_categories">返回一级分类</string>
     <string name="add_root_categories">一级分类</string>
     <string name="add_category">分类</string>
@@ -26,19 +25,12 @@
     <string name="add_field_merchant">商家</string>
     <string name="add_field_note">备注</string>
     <string name="add_field_tags">标签</string>
-    <string name="add_field_from_account">转出账户</string>
-    <string name="add_field_to_account">转入账户</string>
     <string name="add_swap_accounts">对调</string>
     <string name="add_transfer_from">转出</string>
     <string name="add_transfer_to">转入</string>
     <string name="add_amount_cd">金额 %1$s</string>
-    <string name="add_placeholder_choose">选择</string>
     <string name="add_placeholder_optional">可选</string>
     <string name="add_field_click_label">选择%1$s</string>
-    <string name="add_choose_to_account">选择转入账户</string>
-    <string name="add_choose_from_account">选择转出账户</string>
-    <string name="add_choose_account">选择账户</string>
-    <string name="add_accounts_must_differ">转出与转入账户必须不同</string>
     <string name="add_choose_merchant">选择商家</string>
     <string name="add_merchants_in_category">%1$s分类下的常用商家</string>
     <string name="add_merchant_hint_choose_category">请先选择分类，再选择或新建该分类的商家</string>
@@ -382,31 +374,14 @@
     <string name="capsule_guess">%1$s？</string>
     <string name="capsule_choose_category">选分类</string>
     <string name="capsule_needs_review">待核对</string>
-    <plurals name="capsule_waiting">
-        <item quantity="other">还有 %1$d 笔</item>
-    </plurals>
     <string name="capsule_action_expand">展开</string>
     <string name="capsule_action_dismiss">收起，稍后处理</string>
-    <string name="capsule_action_record">记账</string>
-    <string name="capsule_action_review">去核对</string>
-    <string name="capsule_review_text">需要核对后再记账</string>
     <string name="capsule_recorded_to">已记到 %1$s</string>
-    <string name="capsule_recorded">已记账</string>
     <string name="panel_ignored">已忽略</string>
     <string name="panel_recorded_transfer">已记为转账</string>
     <string name="prediction_category">预测：%1$s</string>
     <string name="prediction_none">未能预测分类</string>
-    <string name="prediction_reason_merchant">根据这个商户以前的分类</string>
-    <string name="prediction_reason_keyword">根据付款信息里的关键词</string>
-    <string name="prediction_reason_amount_time">根据相近金额和时段</string>
-    <string name="prediction_reason_time">根据相近时段</string>
-    <string name="prediction_reason_amount">根据相近金额</string>
-    <string name="prediction_reason_recent">根据近期常用分类</string>
-    <string name="prediction_reason_refund">识别为退款</string>
 
-    <string name="quick_add_title">快速记账</string>
-    <string name="quick_add_more">更多</string>
-    <string name="quick_add_less">收起</string>
     <string name="quick_add_all_categories">全部分类</string>
     <string name="quick_add_cd_record_to_root">直接记到%1$s</string>
 
@@ -468,18 +443,8 @@
         <item quantity="other">还有 %1$d 笔</item>
     </plurals>
     <string name="quick_add_ledger_label">账本</string>
-    <string name="quick_add_source_channel">来源：%1$s</string>
     <string name="quick_add_already_handled">该笔待确认账单已处理完成。</string>
-    <string name="quick_add_not_found">未找到对应的待确认记录。</string>
-    <string name="quick_add_banner_duplicate">短时间内检测到相同金额的相近账单，请核对是否为重复扣款后再确认。</string>
-    <string name="quick_add_banner_merged">已自动合并支付通知与银行动账线索，请核对后确认入账。</string>
-    <string name="quick_add_banner_merged_with_summary">跨源合并：%1$s</string>
-    <string name="quick_add_banner_refund">识别为退款/退货通知，请确认收支类型与分类无误后再入账。</string>
-    <string name="quick_add_pick_existing_merchant">选择已有商家</string>
-    <string name="quick_add_merchant_placeholder">可选，输入或保留识别到的商户名</string>
     <string name="quick_add_blind_mode_merchant_hint">已开启应用安全锁：为保护隐私已隐藏历史商家列表与自动补全，保存时将静默关联。</string>
-    <string name="quick_add_action_dismiss">忽略</string>
-    <string name="quick_add_action_confirm">确认记账</string>
 
     <string name="pending_title">待确认账单</string>
     <plurals name="pending_banner_title">

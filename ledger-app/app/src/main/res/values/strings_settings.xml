@@ -477,11 +477,11 @@
     <string name="set_auto_bookkeeping_banner_delay_instant">立即</string>
     <string name="set_auto_bookkeeping_banner_delay_seconds">%1$d 秒</string>
     <string name="set_capsule_title">悬浮胶囊</string>
-    <string name="set_capsule_subtitle">付款后在屏幕顶部弹出小胶囊，点一下选分类记账</string>
+    <string name="set_capsule_subtitle">付款后在屏幕下方弹出小胶囊，点一下展开记账</string>
     <string name="set_capsule_permission_text">还没有“显示悬浮窗”权限，现在仍用通知提醒。</string>
     <string name="set_capsule_permission_action">去开启“显示悬浮窗”</string>
     <string name="set_capsule_fallback_text">8 秒没有操作就消失，账单留在待确认收件箱。锁屏、横屏或无法显示时自动改用通知。</string>
-    <string name="set_capsule_xiaomi_text">小米 / HyperOS：如果点胶囊里的“更多”没有打开记账小窗，请在权限设置里允许“后台弹出界面”。</string>
+    <string name="set_capsule_xiaomi_text">小米 / HyperOS：写备注、商家要用键盘。如果提示不能打字，请在权限设置里允许“后台弹出界面”。</string>
     <string name="set_capsule_xiaomi_action">打开权限设置</string>
     <string name="set_auto_bookkeeping_issue_channel_blocked">「自动记账提醒」通知被关闭了，识别到付款后不会有任何提醒。</string>
     <string name="set_auto_bookkeeping_issue_banner_disabled">「自动记账提醒」通知没有开启悬浮横幅，只会静静躺在通知栏。请在通知设置里把它设为「重要」并打开悬浮通知。</string>
