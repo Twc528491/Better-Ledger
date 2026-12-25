@@ -229,8 +229,17 @@ class SensingCoordinator(
             quickAddEditors.find(paymentId)?.takeIf { it.uiState.value.outcome == outcome }?.undoNow()
                 .also { if (!capsule.isShowing(paymentId)) quickAddEditors.release(paymentId) }
         } ?: if (transactionId != null) undoConfirmation(paymentId, transactionId) else reopenPending(paymentId).isSuccess
+        // 没撤成、账单或忽略也还在：通知和“撤销”留着，不能让人以为已经撤了。
+        if (!isUndone && canStillUndo(paymentId, transactionId)) return
         paymentNotificationPresenter.cancel(paymentId)
-        if (isUndone) notifyIfStillPending(paymentId, silent = true)
+        // 胶囊或面板正显示着这一笔时，由它离开时补通知。
+        if (!withContext(Dispatchers.Main) { capsule.isShowing(paymentId) }) notifyIfStillPending(paymentId, silent = true)
+    }
+
+    private suspend fun canStillUndo(paymentId: String, transactionId: String?): Boolean {
+        val status = pendingPaymentRepository.getById(paymentId)?.status
+        return if (transactionId == null) status == PendingPaymentStatus.DISMISSED
+            else status == PendingPaymentStatus.CONFIRMED && transactionRepository.getById(transactionId)?.isDeleted == false
     }
 
     /** 正在处理的付款草稿，悬浮窗与小窗共用。 */

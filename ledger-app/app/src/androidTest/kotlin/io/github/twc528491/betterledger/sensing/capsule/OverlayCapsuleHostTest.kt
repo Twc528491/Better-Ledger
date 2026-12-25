@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.sensing.capsule
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.UiAutomation
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
@@ -9,10 +10,12 @@ import android.view.MotionEvent
 import android.view.MotionEvent.PointerCoords
 import android.view.MotionEvent.PointerProperties
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.ThemeMode
 import io.github.twc528491.betterledger.data.settings.UiStyle
@@ -20,6 +23,7 @@ import io.github.twc528491.betterledger.sensing.SensingFixture
 import io.github.twc528491.betterledger.ui.quickadd.PanelPage
 import io.github.twc528491.betterledger.ui.quickadd.QuickAddOutcome
 import io.github.twc528491.betterledger.ui.theme.Appearance
+import io.github.twc528491.betterledger.util.LocaleContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -262,5 +266,37 @@ class OverlayCapsuleHostTest {
         delay(500)
         assertEquals(CapsulePlace.RESULT, controller.state.value?.place)
         assertFalse(isPanelWindowVisible())
+    }
+
+    /** 展开、收回的几帧里又来了一笔：面板和胶囊上都要写出来。 */
+    @Test
+    fun aPaymentArrivingWhileTheWindowsSwapIsCounted() = runBlocking {
+        fixture.seedHistory()
+        automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        fixture.pay()
+        awaitPlace(CapsulePlace.CAPSULE)
+        val other = fixture.pay(text = "已支付¥31.00", key = "k2")
+        val second = withTimeout(5_000) {
+            controller.state.first { it?.waiting == 1 }
+            withContext(Dispatchers.Main) { fixture.coordinator.quickAddEditors.find(other)!! }
+        }
+        val waiting = LocaleContext.of(context).resources.getQuantityString(R.plurals.panel_waiting, 1, 1)
+        fun texts(node: AccessibilityNodeInfo?): List<String> = if (node == null) emptyList() else
+            listOfNotNull(node.text?.toString(), node.contentDescription?.toString()) + (0 until node.childCount).flatMap { texts(node.getChild(it)) }
+        fun written() = automation.windows.flatMap { texts(it.root) }
+        for (gap in listOf(0L, 8L, 16L, 30L, 50L, 80L)) {
+            for (opens in listOf(true, false)) {
+                withContext(Dispatchers.Main) { controller.onHandled(other) }
+                assertEquals(0, controller.state.value?.waiting)
+                delay(700)
+                withContext(Dispatchers.Main) { if (opens) controller.expand() else controller.close() }
+                // 收回时等面板停稳、快要换窗口的时候。
+                delay(gap * if (opens) 1 else 6)
+                withContext(Dispatchers.Main) { assertTrue(controller.offer(second)) }
+                delay(900)
+                val all = written()
+                assertTrue("间隔 $gap，${if (opens) "展开" else "收回"}：没有写“$waiting”，只有 $all", all.any { waiting in it })
+            }
+        }
     }
 }

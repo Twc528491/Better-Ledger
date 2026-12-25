@@ -91,15 +91,15 @@ class QuickAddActivity : ComponentActivity() {
 
         // 锁屏禁弹：锁屏状态下立刻关闭，绝不展示记账小窗。
         val paymentId = intent?.getStringExtra(EXTRA_PAYMENT_ID)?.takeIf { it.isNotBlank() }
+        val container = (application as LedgerApplication).container
+        editors = container.sensingCoordinator.quickAddEditors
+        controller = container.sensingCoordinator.capsule
         if (isDeviceLocked() || paymentId == null) {
+            paymentId?.let(controller::onScreenLost)
             finish()
             return
         }
         activePaymentId.value = paymentId
-
-        val container = (application as LedgerApplication).container
-        editors = container.sensingCoordinator.quickAddEditors
-        controller = container.sensingCoordinator.capsule
 
         // 安全锁开启时同步阻止系统截取小窗缩略图/截屏（与 MainActivity 策略一致）。
         lifecycleScope.launch {
@@ -197,7 +197,7 @@ class QuickAddActivity : ComponentActivity() {
             }
             BackHandler {
                 if (editor.view.page == PanelPage.HOME) close() else {
-                    leaveAmount(state, editor.view, editor)
+                    leaveAmount(editor.view, editor)
                     if (editor.view.page != PanelPage.HOME) editor.view.back()
                 }
             }
@@ -213,7 +213,7 @@ class QuickAddActivity : ComponentActivity() {
         val state = editor?.uiState?.value
         if (closing?.isActive == true) return
         if (state?.isSaving == true) return stage.expand()
-        editor?.let { settleAmount(it.uiState.value, it.view, it) }
+        editor?.let { settleAmount(it.view, it) }
         val returns = isFromCapsule && controller.canShowCapsule() && state?.alreadyHandled != true && state?.notFound != true
         stage.collapse(if (returns) StageRoute.CAPSULE else StageRoute.SINK, velocity)
         closing = lifecycleScope.launch {

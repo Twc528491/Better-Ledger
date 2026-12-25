@@ -134,10 +134,7 @@ internal fun PanelAmountRow(state: QuickAddUiState, view: PanelView, actions: Qu
                 .stageBlock(stage, "amount", BlockArea.TOP)
                 .testTag(QuickAddTestTags.AMOUNT)
                 .clickable(remember { MutableInteractionSource() }, null, role = Role.Button) {
-                    if (isEditing) leaveAmount(state, view, actions) else {
-                        leaveAmount(state, view, actions)
-                        view.openPage(PanelPage.AMOUNT)
-                    }
+                    if (view.page == PanelPage.AMOUNT) leaveAmount(view, actions) else view.openPage(PanelPage.AMOUNT)
                 }
                 .semantics { contentDescription = described }
                 .width(with(density) { figureWidth.toDp() })
@@ -179,7 +176,7 @@ internal fun PanelAmountRow(state: QuickAddUiState, view: PanelView, actions: Qu
         )
         Spacer(Modifier.weight(1f))
         if (isChanged && limits.level < 2) {
-            RestoreButton(originalText, restoreText, limits.level == 1, actions, view, stage, Modifier.stageBlock(stage, "restore", BlockArea.TOP).height(56.dp))
+            RestoreButton(Money.formatMinor(original), originalText, restoreText, limits.level == 1, actions, view, stage, Modifier.stageBlock(stage, "restore", BlockArea.TOP).height(56.dp))
         }
         if (showLedger) {
             val label = stringResource(R.string.panel_ledger_cd, ledger!!.name)
@@ -207,7 +204,7 @@ internal fun PanelAmountRow(state: QuickAddUiState, view: PanelView, actions: Qu
     }
     if (isChanged && limits.level == 2 && view.page != PanelPage.TEXT) {
         RestoreButton(
-            originalText, restoreText, false, actions, view, stage,
+            Money.formatMinor(original), originalText, restoreText, false, actions, view, stage,
             Modifier.stageBlock(stage, "restore-below", BlockArea.TOP).height(36.dp).padding(horizontal = 24.dp),
         )
     }
@@ -220,6 +217,7 @@ private class AmountLimits {
 
 @Composable
 private fun RestoreButton(
+    amount: String,
     original: String,
     restore: String,
     isStacked: Boolean,
@@ -228,7 +226,7 @@ private fun RestoreButton(
     stage: PanelStage,
     modifier: Modifier,
 ) {
-    val described = stringResource(R.string.panel_restore_cd, original)
+    val described = stringResource(R.string.panel_restore_cd, amount)
     val muted = panelText(13, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val accent = panelText(13, FontWeight.SemiBold, MaterialTheme.colorScheme.primary)
     val click = modifier
@@ -266,15 +264,27 @@ private fun typedParts(raw: String, currency: String): List<String> {
 }
 
 /** 离开键盘：补齐两位小数；清空或为 0 时恢复原来的金额。 */
-internal fun leaveAmount(state: QuickAddUiState, view: PanelView, actions: QuickAddActions) {
+internal fun leaveAmount(view: PanelView, actions: QuickAddActions) {
     if (view.page != PanelPage.AMOUNT) return
-    settleAmount(state, view, actions)
+    settleAmount(view, actions)
     view.back()
 }
 
+/** 按下数字键盘上的一个键；刚打开时第一个数字替换整个金额。 */
+internal fun pressAmount(view: PanelView, actions: QuickAddActions, key: String) {
+    val next = when {
+        !view.isAmountFresh -> AmountEntry.press(actions.current.amountText, key)
+        key == AmountEntry.BACKSPACE -> ""
+        else -> AmountEntry.press("", key)
+    }
+    view.isAmountFresh = false
+    actions.setAmountText(next)
+}
+
 /** 只整理金额，不换页：收起面板时用，免得边缩边换内容。再展开时重新输入，见 [PanelView.isAmountFresh]。 */
-internal fun settleAmount(state: QuickAddUiState, view: PanelView, actions: QuickAddActions) {
+internal fun settleAmount(view: PanelView, actions: QuickAddActions) {
     if (view.page != PanelPage.AMOUNT || view.isAmountFresh) return
+    val state = actions.current
     val minor = Money.parseToMinor(AmountEntry.forSaving(state.amountText))
     when {
         minor == null || minor <= 0L || minor == state.payment?.amount -> actions.restoreAmount()

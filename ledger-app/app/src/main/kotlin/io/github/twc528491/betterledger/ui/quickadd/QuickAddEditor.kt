@@ -156,6 +156,12 @@ sealed interface QuickAddOutcome {
  * 小窗界面需要的全部操作（由 [QuickAddEditor] 实现）。界面只依赖该接口，便于用假实现做 Compose 界面测试。
  */
 interface QuickAddActions {
+    /**
+     * 现在的内容。界面拿到的状态是上次重组时的，可能还没有刚按下的那一下；
+     * 要在原来内容上改、或者决定能不能记账时，都以这里为准。
+     */
+    val current: QuickAddUiState
+
     fun selectLedger(newLedgerId: String)
     fun setType(type: TransactionType)
     fun setAmountText(raw: String)
@@ -218,6 +224,7 @@ class QuickAddEditor internal constructor(
 
     private val _uiState = MutableStateFlow(QuickAddUiState())
     override val uiState: StateFlow<QuickAddUiState> = _uiState
+    override val current: QuickAddUiState get() = _uiState.value
 
     /** 用户改过的内容；付款有新信息（与银行短信合并）时不覆盖。 */
     private val touched = mutableSetOf<Field>()

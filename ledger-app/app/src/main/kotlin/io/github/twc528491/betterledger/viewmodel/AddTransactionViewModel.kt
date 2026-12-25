@@ -212,6 +212,10 @@ class AddTransactionViewModel(
         )
     }
 
+    /** 按下数字键盘上的一个键；在现在的金额上接着输，连按时不会丢数字。 */
+    internal fun pressAmount(key: String) =
+        setAmountText(io.github.twc528491.betterledger.ui.transaction.AmountEntry.press(_uiState.value.amountText, key))
+
     fun setAmountText(text: String) {
         _uiState.value = _uiState.value.copy(amountText = text, error = null)
     }

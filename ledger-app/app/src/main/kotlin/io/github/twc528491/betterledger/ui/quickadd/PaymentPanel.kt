@@ -91,12 +91,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,7 +114,6 @@ import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.incomeColor
 import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.transaction.AccountOptions
-import io.github.twc528491.betterledger.ui.transaction.AmountEntry
 import io.github.twc528491.betterledger.ui.transaction.AmountKeypad
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
 import io.github.twc528491.betterledger.ui.transaction.DateOptions
@@ -311,7 +313,7 @@ private fun ColumnScope.PanelBody(
     val today = LocalDate.now()
 
     fun enlarge() {
-        leaveAmount(state, view, actions)
+        leaveAmount(view, actions)
         view.isFull = true
         around.onNeedsWindow()
     }
@@ -326,10 +328,10 @@ private fun ColumnScope.PanelBody(
     fun commitTag(then: () -> Unit) {
         val name = view.newTag.trim()
         if (view.isAddingTag) return
-        if (page != PanelPage.TEXT || view.text != PanelText.NEW_TAG || name.isEmpty()) return then()
-        val existing = state.tags.firstOrNull { it.name == name }
+        if (view.page != PanelPage.TEXT || view.text != PanelText.NEW_TAG || name.isEmpty()) return then()
+        val existing = actions.current.tags.firstOrNull { it.name == name }
         if (existing != null) {
-            actions.setSelectedTagIds(state.selectedTagIds + existing.id)
+            actions.setSelectedTagIds(actions.current.selectedTagIds + existing.id)
             return then()
         }
         view.isAddingTag = true
@@ -352,10 +354,12 @@ private fun ColumnScope.PanelBody(
     LaunchedEffect(form) { snapshotFlow { form.value }.collect { view.formScroll = it } }
     LaunchedEffect(other) { snapshotFlow { other.value }.collect { if (view.page == page) view.pageScroll = it } }
 
-    fun record(need: PanelNeed?) {
+    fun record() {
+        // 按键之后可能还没重新组合，缺不缺内容以现在的为准。
+        val need = PanelNeed.of(actions.current)
         if (need != null) {
-            if (page != PanelPage.HOME && need != PanelNeed.AMOUNT) {
-                leaveAmount(state, view, actions)
+            if (view.page != PanelPage.HOME && need != PanelNeed.AMOUNT) {
+                leaveAmount(view, actions)
                 view.openPage(PanelPage.HOME)
             }
             stage.blink(need.block)
@@ -366,8 +370,12 @@ private fun ColumnScope.PanelBody(
             return
         }
         commitTag {
-            leaveAmount(state, view, actions)
-            actions.save(moveAccountStart = state.accountsToMoveStart.isNotEmpty())
+            leaveAmount(view, actions)
+            // 只有按下时写着的账户和日期没有再变，才算同意提前起始日期；变了就由编辑器重新问。
+            val now = actions.current
+            val isAgreed = state.accountsToMoveStart.isNotEmpty() && now.time == state.time &&
+                now.accountsToMoveStart.map { it.id } == state.accountsToMoveStart.map { it.id }
+            actions.save(moveAccountStart = isAgreed)
         }
     }
 
@@ -378,7 +386,7 @@ private fun ColumnScope.PanelBody(
     PanelNotice.of(state)?.takeIf { !(around.isTiny && page == PanelPage.AMOUNT) && state.error == null && !(page == PanelPage.TEXT && (isShort || LocalDensity.current.fontScale > 1.1f)) }
         ?.let { NoticeRow(it, isShortText = !isForm || page == PanelPage.AMOUNT, stage) }
     if (!isForm && !(page == PanelPage.TEXT && view.text != PanelText.NEW_TAG)) {
-        PageTitle(state, view, actions, stage, today, onBack = ::leavePage)
+        PageTitle(state, view, actions, stage, around.width, today, onBack = ::leavePage)
     }
 
     Box(
@@ -418,7 +426,7 @@ private fun ColumnScope.PanelBody(
                 }
                 PanelPage.CALENDAR -> Column(Modifier.stageBlock(stage, "page-calendar", BlockArea.MIDDLE)) {
                     MonthCalendar(view.month, TimeUtils.localDateOf(state.time), today, onPick = { date ->
-                        actions.setTime(withDate(state.time, date))
+                        actions.setTime(withDate(actions.current.time, date))
                         view.back()
                     })
                 }
@@ -429,7 +437,7 @@ private fun ColumnScope.PanelBody(
         }
     }
 
-    val need = PanelNeed.of(state).takeIf { !(page == PanelPage.TEXT && view.text == PanelText.NEW_TAG && it == null) }
+    val need = PanelNeed.of(state)
     val toMove = state.accountsToMoveStart
     val message = when {
         view.newTagError != null -> view.newTagError?.asString()
@@ -462,9 +470,9 @@ private fun ColumnScope.PanelBody(
     // 一般几十毫秒就存好：按钮先不变色，免得闪一下。
     val look = if (need != null || isSaving || state.isSwitchingLedger) ButtonLook.WAITING else ButtonLook.MAIN
     if (page == PanelPage.AMOUNT) {
-        Keypad(state, view, actions, stage, stringResource(label), look, canPress, around.keyHeight) { record(need) }
+        Keypad(view, actions, stage, stringResource(label), look, canPress, around.keyHeight, ::record)
     } else if (!isWritingOnly) {
-        PanelButtons(state, view, actions, stage, around, label, look, canPress, need) { record(need) }
+        PanelButtons(state, view, actions, stage, around, label, look, canPress, need, ::record)
     }
 }
 
@@ -504,6 +512,7 @@ private fun PanelHeader(
     val merchant = state.merchantText.takeIf { !isFull && it.isNotBlank() && state.type != TransactionType.TRANSFER }
     val wasFull = remember { isFull }
     val firstType = remember { state.type }
+    val fit = if (isFull) typeTabsFit(around.width - (13 + 6 + 48).dp) else 1f
     Row(
         Modifier
             .stageBlock(stage, "header", BlockArea.TOP)
@@ -512,59 +521,65 @@ private fun PanelHeader(
             .padding(start = 13.dp, end = 6.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(if (isFull) Modifier.selectableGroup() else Modifier) {
-            val types = if (isFull) TransactionType.entries else listOf(state.type)
-            types.forEach { type ->
-                val isSelected = type == state.type
-                androidx.compose.runtime.key(type) {
-                    Box(
-                        Modifier
-                            .height(48.dp)
-                            .widthIn(min = 44.dp)
-                            .fadeInWhen(!wasFull && type != firstType)
-                            .then(
-                                if (isFull) {
-                                    Modifier.selectable(isSelected, remember { MutableInteractionSource() }, null, role = Role.Tab) {
-                                        leaveAmount(state, view, actions)
-                                        if (view.page != PanelPage.HOME) view.openPage(PanelPage.HOME)
-                                        actions.setType(type)
-                                    }
-                                } else {
-                                    Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onEnlarge)
-                                },
+        // 先留出关闭按钮的位置，字号再大它也在。
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(if (isFull) Modifier.selectableGroup() else Modifier) {
+                val types = if (isFull) TransactionType.entries else listOf(state.type)
+                types.forEach { type ->
+                    val isSelected = type == state.type
+                    androidx.compose.runtime.key(type) {
+                        Box(
+                            Modifier
+                                .height(48.dp)
+                                .widthIn(min = 44.dp)
+                                .fadeInWhen(!wasFull && type != firstType)
+                                .then(
+                                    if (isFull) {
+                                        Modifier.selectable(isSelected, remember { MutableInteractionSource() }, null, role = Role.Tab) {
+                                            leaveAmount(view, actions)
+                                            if (view.page != PanelPage.HOME) view.openPage(PanelPage.HOME)
+                                            actions.setType(type)
+                                        }
+                                    } else {
+                                        Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onEnlarge)
+                                    },
+                                )
+                                .padding(horizontal = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(typeName(type)), maxLines = 1,
+                                style = panelText(
+                                    16, if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    when {
+                                        !isSelected -> colors.onSurfaceVariant
+                                        type == TransactionType.INCOME -> incomeColor()
+                                        else -> colors.onSurface
+                                    },
+                                ).scaled(fit),
                             )
-                            .padding(horizontal = 11.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(typeName(type)), maxLines = 1,
-                            style = panelText(
-                                16, if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                when {
-                                    !isSelected -> colors.onSurfaceVariant
-                                    type == TransactionType.INCOME -> incomeColor()
-                                    else -> colors.onSurface
-                                },
-                            ),
-                        )
+                        }
                     }
                 }
             }
-        }
-        androidx.compose.runtime.key(isFull) {
-            Text(
-                listOfNotNull(channel, merchant).joinToString(" · "),
-                Modifier.weight(1f).fadeInWhen(isFull != wasFull),
-                style = panelText(14, color = colors.onSurfaceVariant),
-                textAlign = if (isFull) TextAlign.End else TextAlign.Start,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (!isFull && around.waiting > 0) {
-            Text(
-                pluralStringResource(R.plurals.panel_waiting, around.waiting, around.waiting),
-                Modifier.padding(start = 10.dp), maxLines = 1, style = panelText(13, color = colors.onSurfaceVariant),
-            )
+            // 只剩一两个字的位置时不写，免得只看到一个省略号。
+            val isCutShort = remember { booleanArrayOf(false) }
+            androidx.compose.runtime.key(isFull) {
+                Text(
+                    listOfNotNull(channel, merchant).joinToString(" · "),
+                    Modifier.weight(1f).fadeInWhen(isFull != wasFull).drawWithContent { if (!isCutShort[0]) drawContent() },
+                    onTextLayout = { isCutShort[0] = it.hasVisualOverflow && it.size.width < with(it.layoutInput.density) { 42.sp.toPx() } },
+                    style = panelText(14, color = colors.onSurfaceVariant),
+                    textAlign = if (isFull) TextAlign.End else TextAlign.Start,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!isFull && around.waiting > 0) {
+                Text(
+                    pluralStringResource(R.plurals.panel_waiting, around.waiting, around.waiting),
+                    Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = panelText(13, color = colors.onSurfaceVariant),
+                )
+            }
         }
         IconTap(LedgerIcons.Close, stringResource(R.string.panel_close), 48.dp, 22.dp, Modifier.testTag(QuickAddTestTags.CLOSE), around.onClose)
     }
@@ -576,6 +591,34 @@ internal fun typeName(type: TransactionType): Int = when (type) {
     TransactionType.INCOME -> R.string.type_income
     TransactionType.TRANSFER -> R.string.type_transfer
 }
+
+/** 三个类型标签在 [available] 里要把字缩到几成才放得下；放得下时为 1。 */
+@Composable
+private fun typeTabsFit(available: Dp): Float {
+    val names = TransactionType.entries.map { stringResource(typeName(it)) }
+    val style = panelText(16, FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(names, style, density, available) {
+        fitScale(available) { k -> names.fold(0.dp) { sum, name -> sum + (measurer.width(name, style.scaled(k), density) + 22.dp).coerceAtLeast(44.dp) } }
+    }
+}
+
+private fun TextMeasurer.width(text: String, style: TextStyle, density: Density): Dp =
+    with(density) { (measure(text, style, maxLines = 1, softWrap = false, density = density).size.width + 1).toDp() }
+
+/** 字要缩到几成，[widthAt] 才不超过 [available]。系统放大字号时大小字的倍数不同，所以缩完要再量。 */
+private fun fitScale(available: Dp, widthAt: (Float) -> Dp): Float {
+    var k = 1f
+    repeat(8) {
+        val width = widthAt(k)
+        if (width <= available) return k
+        k *= (available / width).coerceIn(0.5f, 0.98f)
+    }
+    return k
+}
+
+private fun TextStyle.scaled(k: Float): TextStyle = if (k == 1f) this else copy(fontSize = fontSize * k, lineHeight = lineHeight * k)
 
 /** 换成全版时才出现的文字淡入；打开时就有的不动。 */
 @Composable
@@ -620,6 +663,7 @@ private fun PageTitle(
     view: PanelView,
     actions: QuickAddActions,
     stage: PanelStage,
+    width: Dp,
     today: LocalDate,
     onBack: () -> Unit,
 ) {
@@ -644,6 +688,7 @@ private fun PageTitle(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val name = stringResource(title)
+        val fit = if (view.page == PanelPage.CALENDAR) calendarTitleFit(name, view.month, width) else TitleFit(true, 1f)
         Row(
             Modifier
                 .offset(x = (-7).dp)
@@ -655,7 +700,7 @@ private fun PageTitle(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Icon(LedgerIcons.ChevronLeft, null, Modifier.size(20.dp))
-            Text(name, Modifier.semantics { heading() }, style = panelText(15, FontWeight.SemiBold), maxLines = 1)
+            if (fit.showsName) Text(name, Modifier.semantics { heading() }, style = panelText(15, FontWeight.SemiBold), maxLines = 1)
         }
         Spacer(Modifier.weight(1f))
         if (view.page == PanelPage.TAGS && state.tags.isNotEmpty()) {
@@ -664,24 +709,52 @@ private fun PageTitle(
         if (view.page == PanelPage.CALENDAR) {
             val locale = LocalConfiguration.current.locales[0]
             if (TimeUtils.localDateOf(state.time) != today || view.month != YearMonth.from(today)) {
-                Text(
-                    stringResource(R.string.label_today),
+                Box(
                     Modifier
                         .height(44.dp)
                         .clickable(remember { MutableInteractionSource() }, null, role = Role.Button) {
-                            actions.setTime(withDate(state.time, today))
+                            actions.setTime(withDate(actions.current.time, today))
                             view.back()
                         }
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                    style = panelText(14, FontWeight.SemiBold, colors.primary),
-                )
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.label_today), maxLines = 1,
+                        style = panelText(14, FontWeight.SemiBold, colors.primary).scaled(fit.scale),
+                    )
+                }
             }
             IconTap(LedgerIcons.ChevronLeft, stringResource(R.string.panel_previous_month), 44.dp, 20.dp) { view.month = view.month.minusMonths(1) }
-            Text(DateLabels.yearMonth(view.month, locale), style = panelText(14), maxLines = 1)
+            Text(DateLabels.yearMonth(view.month, locale), style = panelText(14).scaled(fit.scale), maxLines = 1)
             IconTap(LedgerIcons.ChevronRight, stringResource(R.string.panel_next_month), 44.dp, 20.dp, Modifier.offset(x = 19.dp)) {
                 view.month = view.month.plusMonths(1)
             }
         }
+    }
+}
+
+private class TitleFit(val showsName: Boolean, val scale: Float)
+
+/**
+ * 日期页标题这一行：字号很大时先不写“日期”，只留返回箭头，仍放不下再缩小“今天”和月份；两边的箭头始终是 44dp。
+ * 按一年里最宽的月份算，也总给“今天”留位置，翻月时不会忽大忽小。
+ */
+@Composable
+private fun calendarTitleFit(name: String, month: YearMonth, width: Dp): TitleFit {
+    val locale = LocalConfiguration.current.locales[0]
+    val today = stringResource(R.string.label_today)
+    val titleStyle = panelText(15, FontWeight.SemiBold)
+    val todayStyle = panelText(14, FontWeight.SemiBold)
+    val style = panelText(14)
+    val measurer = rememberTextMeasurer(cacheSize = 32)
+    val density = LocalDensity.current
+    return remember(name, today, month.year, width, locale, titleStyle, todayStyle, style, density) {
+        fun needed(k: Float) = measurer.width(today, todayStyle.scaled(k), density) +
+            (1..12).maxOf { measurer.width(DateLabels.yearMonth(month.withMonth(it), locale), style.scaled(k), density) }
+        // 左右留白 48，返回箭头 34，“今天”左右 20，两个箭头 88；多留 2 给取整。
+        val available = width - (48 + 34 + 20 + 88 + 2).dp
+        TitleFit(measurer.width(name, titleStyle, density) + needed(1f) <= available, fitScale(available, ::needed))
     }
 }
 
@@ -815,7 +888,7 @@ private fun CategoryBlock(state: QuickAddUiState, view: PanelView, actions: Quic
                 stage, 5, LedgerIcons.AllCategories, fillColor(), colors.onSurface, stringResource(R.string.panel_all), null, cell,
                 Modifier.weight(1f).testTag(QuickAddTestTags.ALL_CATEGORIES),
             ) {
-                leaveAmount(state, view, actions)
+                leaveAmount(view, actions)
                 view.openPage(PanelPage.CATEGORIES)
             }
         }
@@ -992,7 +1065,7 @@ private fun DetailsBlock(
         val date = TimeUtils.localDateOf(state.time)
         DateOptions(
             selected = date, today = today,
-            onSelect = { actions.setTime(withDate(state.time, it)) },
+            onSelect = { actions.setTime(withDate(actions.current.time, it)) },
             onOpenPicker = {
                 view.month = YearMonth.from(date)
                 view.openPage(PanelPage.CALENDAR)
@@ -1044,7 +1117,10 @@ private fun TagsPage(state: QuickAddUiState, actions: QuickAddActions, stage: Pa
             val isSelected = tag.id in state.selectedTagIds
             ChoicePill(
                 tag.name, isSelected,
-                { actions.setSelectedTagIds(if (isSelected) state.selectedTagIds - tag.id else state.selectedTagIds + tag.id) },
+                {
+                    val selected = actions.current.selectedTagIds
+                    actions.setSelectedTagIds(if (tag.id in selected) selected - tag.id else selected + tag.id)
+                },
                 padding = 16.dp, filled = true, multiple = true,
             )
         }
@@ -1339,7 +1415,6 @@ private fun PanelButtons(
 
 @Composable
 private fun Keypad(
-    state: QuickAddUiState,
     view: PanelView,
     actions: QuickAddActions,
     stage: PanelStage,
@@ -1354,15 +1429,10 @@ private fun Keypad(
     val lead = with(LocalDensity.current) { (8.dp + keyHeight / 2).toPx() }
     AmountKeypad(
         keyHeight = keyHeight,
-        onKey = { key ->
-            val from = if (view.isAmountFresh && key != AmountEntry.BACKSPACE) "" else state.amountText
-            val next = if (view.isAmountFresh && key == AmountEntry.BACKSPACE) "" else AmountEntry.press(from, key)
-            view.isAmountFresh = false
-            actions.setAmountText(next)
-        },
+        onKey = { pressAmount(view, actions, it) },
         cornerLabel = stringResource(R.string.action_done),
         cornerColor = MaterialTheme.colorScheme.primary,
-        onCorner = { leaveAmount(state, view, actions) },
+        onCorner = { leaveAmount(view, actions) },
         actionLabel = label,
         onAction = onRecord,
         modifier = Modifier

@@ -202,8 +202,13 @@ internal class CapsuleWindows(
 
     // ---- 状态变化 ----
 
+    /** 换窗口要等几帧，等的时候可能又来了付款：排队的笔数以现在的为准。 */
+    private fun latest(state: CapsuleState): CapsuleState =
+        controller.state.value?.takeIf { it.payment === state.payment }
+            ?.let { state.copy(waiting = it.waiting, isBlocked = it.isBlocked) } ?: state
+
     private fun place(state: CapsuleState) {
-        current = state
+        current = latest(state)
         val outcome = state.payment.uiState.value.outcome
         isResult = state.place == CapsulePlace.RESULT
         if (isResult) {
@@ -230,7 +235,7 @@ internal class CapsuleWindows(
                     if (state.payment.view.page == PanelPage.TEXT) state.payment.view.openPage(PanelPage.HOME)
                     growFrom(state)
                 }
-                current = state
+                current = latest(state)
                 if (!isCaught) big?.stage?.expand(takeVelocity())
                 if (state.payment.view.isFull) requestScreenWhenStill()
             }
@@ -337,7 +342,7 @@ internal class CapsuleWindows(
         val pane = prepareBig() ?: return@withContext controller.interrupt()
         isSwapping = true
         pane.cover.isDrawn = false
-        if (!state.payment.uiState.value.finished) current = state
+        if (!state.payment.uiState.value.finished) current = latest(state)
         pane.view.visibility = View.VISIBLE
         // 不接触摸的悬浮窗会被系统降到八成不透明，所以画内容之前就要先接触摸。
         pane.setTouchable(true)

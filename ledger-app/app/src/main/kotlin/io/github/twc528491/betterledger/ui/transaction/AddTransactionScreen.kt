@@ -213,10 +213,10 @@ fun AddTransactionScreen(
               val saving = state.isSaving || state.isResolvingMerchant
               AmountKeypad(
                 keyHeight = keyboardKeyHeight,
-                onKey = { vm.setAmountText(AmountEntry.press(state.amountText, it)) },
+                onKey = { vm.pressAmount(it) },
                 cornerLabel = stringResource(R.string.add_key_clear),
                 cornerColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                onCorner = { vm.setAmountText(AmountEntry.press(state.amountText, AmountEntry.CLEAR)) },
+                onCorner = { vm.pressAmount(AmountEntry.CLEAR) },
                 actionLabel = stringResource(if (saving) R.string.add_saving else R.string.action_save),
                 actionEnabled = !saving,
                 modifier = Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),

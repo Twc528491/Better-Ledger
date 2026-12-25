@@ -192,7 +192,7 @@ class PaymentCapsuleController(
         if (shown.isSaving) return
         cancelRequest()
         if (shown.alreadyHandled || shown.notFound) return advance()
-        settleAmount(shown, current.payment.view, current.payment.actions)
+        settleAmount(current.payment.view, current.payment.actions)
         _state.value = current.copy(place = CapsulePlace.CAPSULE, isBlocked = false)
         startTimer()
     }
@@ -321,6 +321,12 @@ class PaymentCapsuleController(
         if (request?.screen === screen) cancelRequest()
         val current = _state.value?.takeIf { it.screen === screen } ?: return
         if (current.payment.uiState.value.finished || !owesNotification) advance() else leaveAndAdvance()
+    }
+
+    /** 重建的记账页还没接上就得结束（例如正好锁屏）：原来那个页面不会再来说明，由这里当作关掉。 */
+    fun onScreenLost(paymentId: String) {
+        val current = _state.value?.takeIf { it.payment.paymentId == paymentId } ?: return
+        current.screen?.let(::onScreenClosed)
     }
 
     // ---- 其他 ----

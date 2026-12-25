@@ -1,11 +1,19 @@
 package io.github.twc528491.betterledger.ui.quickadd
 
+import android.app.Notification
+import android.app.NotificationManager
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
 import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.sensing.PaymentNotificationPresenter
 import io.github.twc528491.betterledger.sensing.SensingFixture
+import io.github.twc528491.betterledger.util.LocaleContext
 import io.github.twc528491.betterledger.util.TimeUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -13,6 +21,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -255,5 +264,50 @@ class QuickAddEditorTest {
         assertTrue(fixture.transactions.getById(outcome.transactionId)!!.isDeleted)
         val reopened = withContext(Dispatchers.Main) { own.of(id).also { it.loadNow() }.uiState.value }
         assertEquals(listOf("18", "和同事", null), listOf(reopened.amountText, reopened.note, reopened.outcome))
+    }
+
+    /** 撤销没成功：账单还在，通知和“撤销”也要留着；之后还能再撤一次。 */
+    @Test
+    fun aFailedUndoKeepsTheResultNotification() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        if (Build.VERSION.SDK_INT >= 33) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, "android.permission.POST_NOTIFICATIONS")
+        }
+        val manager = context.getSystemService(NotificationManager::class.java)
+        fixture.seedHistory()
+        for (hasDraft in listOf(true, false)) {
+            val id = fixture.pay(text = if (hasDraft) "已支付¥31.00" else "已支付¥47.00", key = "k$hasDraft")
+            suspend fun title(): String? {
+                delay(400)
+                return manager.activeNotifications.firstOrNull { it.id == PaymentNotificationPresenter.notificationIdFor(id) }
+                    ?.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            }
+            val editor = open(id)
+            editor.edit { selectPrimaryCategory(fixture.foodId); save() }
+            val outcome = editor.await { it.outcome != null && !it.isSaving }.outcome as QuickAddOutcome.Recorded
+            withContext(Dispatchers.Main) {
+                fixture.coordinator.capsule.interrupt()
+                fixture.coordinator.notifyResult(id, "餐饮", false, outcome)
+                if (hasDraft) editors.release(id)
+            }
+            if (!hasDraft) withContext(Dispatchers.Main) { editors.of(id) }
+            val shown = title()
+            assertEquals(LocaleContext.of(context).getString(R.string.capsule_recorded_to, "餐饮"), shown)
+
+            val sql = fixture.db.openHelper.writableDatabase
+            sql.execSQL("CREATE TRIGGER fail_undo BEFORE UPDATE ON `transaction` BEGIN SELECT RAISE(ABORT, 'test'); END")
+            fixture.coordinator.handleUndoAction(id, outcome.transactionId)
+            assertEquals(shown, title())
+            assertFalse(fixture.transactions.getById(outcome.transactionId)!!.isDeleted)
+            assertEquals(PendingPaymentStatus.CONFIRMED, fixture.pending.getById(id)!!.status)
+
+            sql.execSQL("DROP TRIGGER fail_undo")
+            fixture.coordinator.handleUndoAction(id, outcome.transactionId)
+            assertTrue(fixture.transactions.getById(outcome.transactionId)!!.isDeleted)
+            assertEquals(PendingPaymentStatus.PENDING, fixture.pending.getById(id)!!.status)
+            assertNotEquals("撤销后换成待确认的通知", shown, title())
+            manager.cancel(PaymentNotificationPresenter.notificationIdFor(id))
+        }
     }
 }

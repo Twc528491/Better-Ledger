@@ -2,15 +2,22 @@ package io.github.twc528491.betterledger.ui.quickadd
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -26,6 +33,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -46,7 +55,10 @@ import io.github.twc528491.betterledger.domain.sensing.PaymentEventFlag
 import io.github.twc528491.betterledger.ui.theme.LedgerTheme
 import io.github.twc528491.betterledger.util.UiText
 import io.github.twc528491.betterledger.util.UserFacingException
+import java.time.YearMonth
+import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -98,8 +110,12 @@ class PaymentPanelTest {
     private val wallet = Account("acc-bank", "储蓄卡", AccountType.BANK, "CNY", 0L, 1L, 1L, 1L, false)
 
     /** 记录调用并像真实编辑器一样更新状态的假实现。 */
-    private class FakeActions(private val onState: ((QuickAddUiState) -> QuickAddUiState) -> Unit) : QuickAddActions {
+    private class FakeActions(
+        private val read: () -> QuickAddUiState,
+        private val onState: ((QuickAddUiState) -> QuickAddUiState) -> Unit,
+    ) : QuickAddActions {
         val calls = mutableListOf<String>()
+        override val current: QuickAddUiState get() = read()
         override fun selectLedger(newLedgerId: String) { calls += "ledger $newLedgerId" }
         override fun setType(type: TransactionType) {
             calls += "type $type"
@@ -138,15 +154,18 @@ class PaymentPanelTest {
     private var state by mutableStateOf(QuickAddUiState())
     private var closes = 0
 
+    /** 不为空时界面一直拿着这份旧状态，相当于按键之后还没来得及重组。 */
+    private var stale by mutableStateOf<QuickAddUiState?>(null)
+
     private fun show(initial: QuickAddUiState = baseState(), isFull: Boolean = false, mode: ThemeMode = ThemeMode.LIGHT) {
         state = initial
         view = PanelView().apply { this.isFull = isFull }
-        actions = FakeActions { update -> state = update(state) }
+        actions = FakeActions({ state }) { update -> state = update(state) }
         composeRule.setContent {
             val density = LocalDensity.current.density
             val stage = remember { PanelStage(density).apply { jumpTo(StageRoute.SINK, isOpen = true) } }
             LedgerTheme(mode = mode) {
-                QuickAddContent(stage, remember { StageCover() }, state, view, actions, onClose = { closes++ })
+                QuickAddContent(stage, remember { StageCover() }, stale ?: state, view, actions, onClose = { closes++ })
             }
         }
         composeRule.waitForIdle()
@@ -386,7 +405,7 @@ class PaymentPanelTest {
         // 账单早于账户初始时间：主面板上有一行说明，不能挤掉按键和输入栏。
         state = baseState().copy(accounts = listOf(account.copy(initialBalanceTime = 1_700_600_000_000L)))
         view = PanelView().apply { isFull = true; open() }
-        actions = FakeActions { update -> state = update(state) }
+        actions = FakeActions({ state }) { update -> state = update(state) }
         composeRule.setContent {
             val density = LocalDensity.current.density
             val stage = remember { PanelStage(density).apply { jumpTo(StageRoute.SINK, isOpen = true) } }
@@ -429,7 +448,7 @@ class PaymentPanelTest {
             expenseCategories = many, candidateCategories = many.take(5), categoryId = "m60", time = System.currentTimeMillis(),
         )
         view = PanelView().apply { isFull = true }
-        actions = FakeActions { update -> state = update(state) }
+        actions = FakeActions({ state }) { update -> state = update(state) }
         var window by mutableStateOf(0)
         composeRule.setContent {
             val density = LocalDensity.current.density
@@ -453,5 +472,153 @@ class PaymentPanelTest {
         window++
         composeRule.waitForIdle()
         assertEquals(at, top(), 1f)
+    }
+
+    /** 连按之后马上记账，界面还没重组：数字一个都不能丢，记下的必须是新金额。 */
+    @Test
+    fun keysPressedBeforeRecomposition_areAllRecorded() {
+        show()
+        tag(QuickAddTestTags.AMOUNT).performClick()
+        composeRule.waitForIdle()
+        stale = state
+        composeRule.onNodeWithText("1").performClick()
+        composeRule.onNodeWithText("2").performClick()
+        assertEquals("12", state.amountText)
+        tag(QuickAddTestTags.SAVE).performClick()
+        assertEquals("12.00", state.amountText)
+        assertEquals(listOf("save"), actions.calls)
+    }
+
+    /** 界面上还写着“记账”，其实刚把金额删空：不能记。 */
+    @Test
+    fun anAmountEmptiedBeforeRecomposition_isNotRecorded() {
+        show()
+        tag(QuickAddTestTags.AMOUNT).performClick()
+        composeRule.waitForIdle()
+        stale = state
+        composeRule.onNodeWithText("0").performClick()
+        tag(QuickAddTestTags.SAVE).performClick()
+        assertEquals("0", state.amountText)
+        assertEquals(emptyList<String>(), actions.calls)
+    }
+
+    /** 同意提前的是写在界面上的那几个账户；刚换了账户还没显示出来，不能直接提前。 */
+    @Test
+    fun anAccountChangedBeforeRecomposition_isNotMovedEarly() {
+        val later = account.copy(initialBalanceTime = 1_700_600_000_000L)
+        show(baseState().copy(accounts = listOf(later, wallet.copy(initialBalanceTime = 1_700_600_000_000L))))
+        stale = state
+        state = state.copy(accountId = wallet.id)
+        tag(QuickAddTestTags.SAVE).performClick()
+        assertEquals(listOf("save"), actions.calls)
+    }
+
+    @Test
+    fun tagsPickedBeforeRecomposition_areAllKept() {
+        val tags = listOf("旅行", "公司").map { io.github.twc528491.betterledger.domain.model.Tag(it, "l1", it, 1L, false) }
+        show(baseState().copy(tags = tags), isFull = true)
+        view.openPage(PanelPage.TAGS)
+        composeRule.waitForIdle()
+        stale = state
+        tags.forEach { composeRule.onNodeWithText(it.name).performClick() }
+        assertEquals(setOf("旅行", "公司"), state.selectedTagIds)
+    }
+
+    @Test
+    fun restoring_isReadOutWithTheAmountOnly() {
+        show(baseState().copy(amountText = "30.00"))
+        val described = tag(QuickAddTestTags.RESTORE).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        assertEquals(context.getString(R.string.panel_restore_cd, "25.00"), described)
+        assertFalse(described, context.getString(R.string.panel_original, "") .trim() in described.replace(context.getString(R.string.panel_restore_cd, ""), ""))
+    }
+
+    /** 200% 字号：左右两边的按钮仍有 44dp，文字没有被截断。 */
+    private fun checkLargeText(locale: Locale, width: Int, isFull: Boolean, waiting: Int = 0, open: PanelView.() -> Unit = {}, check: (android.content.Context) -> Unit) {
+        val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(locale); fontScale = 2f }
+        val localized = context.createConfigurationContext(config)
+        composeRule.runOnUiThread {
+            state = baseState()
+            view = PanelView().apply { this.isFull = isFull; open() }
+            actions = FakeActions({ state }) { update -> state = update(state) }
+            large = Large(localized, config, width, waiting)
+        }
+        composeRule.waitForIdle()
+        if (InstrumentationRegistry.getArguments().getString("shots") != null) {
+            val image = tag(QuickAddTestTags.CARD).captureToImage().asAndroidBitmap()
+            java.io.File(context.getExternalFilesDir(null), "large-${locale.language}-$width-${view.page}-$isFull.png").outputStream()
+                .use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        }
+        check(localized)
+        val texts = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()
+        val header = 116 * context.resources.displayMetrics.density
+        val top = tag(QuickAddTestTags.CARD).fetchSemanticsNode().boundsInRoot.top
+        texts.filter { it.boundsInRoot.top < top + header }.forEach { node ->
+            val text = node.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text.orEmpty()
+            val result = ArrayList<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.first()
+            if (text.isNotEmpty() && text !in OPTIONAL) assertEquals("$locale $width：“$text”被截断", text.length, result.getLineEnd(0))
+        }
+    }
+
+    private class Large(val context: android.content.Context, val config: android.content.res.Configuration, val width: Int, val waiting: Int)
+
+    private var large by mutableStateOf<Large?>(null)
+
+    private fun showLargeText() = composeRule.setContent {
+        val now = large ?: return@setContent
+        val density = LocalDensity.current.density
+        CompositionLocalProvider(
+            LocalContext provides now.context, LocalConfiguration provides now.config, LocalDensity provides Density(density, 2f),
+        ) {
+            androidx.compose.runtime.key(now) {
+                val stage = remember { PanelStage(density).apply { jumpTo(StageRoute.SINK, isOpen = true) } }
+                LedgerTheme(mode = ThemeMode.LIGHT) {
+                    Box(Modifier.requiredSize(now.width.dp, 760.dp)) {
+                        PanelWindow(stage, remember { StageCover() }, state, view, actions, isIgnored = false, navigationBar = 0, waiting = 0) { width, height ->
+                            PanelSurroundings(width = width, screenHeight = height, navigationBar = 0.dp, waiting = now.waiting)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun assertWide(node: androidx.compose.ui.test.SemanticsNodeInteraction, what: String) {
+        val bounds = node.fetchSemanticsNode().boundsInRoot
+        val card = tag(QuickAddTestTags.CARD).fetchSemanticsNode().boundsInRoot
+        val density = context.resources.displayMetrics.density
+        assertTrue("$what 宽 ${bounds.width / density}", bounds.width >= 44 * density - 1)
+        assertTrue("$what 超出面板", bounds.left >= card.left - 1 && bounds.right <= card.right + 1)
+    }
+
+    @Test
+    fun largeText_theCloseButtonKeepsItsWidth() {
+        showLargeText()
+        for (locale in listOf(Locale.ENGLISH, Locale.SIMPLIFIED_CHINESE)) for (width in listOf(320, 360, 411)) {
+            checkLargeText(locale, width, isFull = true) { c ->
+                assertWide(tag(QuickAddTestTags.CLOSE), "$locale $width 关闭")
+                listOf(R.string.type_expense, R.string.type_income, R.string.type_transfer).forEach {
+                    composeRule.onNodeWithText(c.getString(it)).assertIsDisplayed()
+                }
+            }
+            checkLargeText(locale, width, isFull = false, waiting = 12) { assertWide(tag(QuickAddTestTags.CLOSE), "$locale $width 简版关闭") }
+        }
+    }
+
+    @Test
+    fun largeText_theMonthArrowsKeepTheirWidth() {
+        showLargeText()
+        for (locale in listOf(Locale.ENGLISH, Locale.SIMPLIFIED_CHINESE)) for (width in listOf(320, 360, 411)) {
+            val open: PanelView.() -> Unit = { openPage(PanelPage.CALENDAR); month = YearMonth.of(2026, 9) }
+            checkLargeText(locale, width, isFull = true, open = open) { c ->
+                assertWide(composeRule.onNodeWithContentDescription(c.getString(R.string.panel_previous_month)), "$locale $width 上个月")
+                assertWide(composeRule.onNodeWithContentDescription(c.getString(R.string.panel_next_month)), "$locale $width 下个月")
+                composeRule.onNodeWithText(c.getString(R.string.label_today)).assertIsDisplayed()
+            }
+        }
+    }
+
+    private companion object {
+        /** 渠道名和排队数放不下时可以省略。 */
+        val OPTIONAL = setOf("微信支付", "WeChat Pay", "还有 12 笔", "12 more")
     }
 }

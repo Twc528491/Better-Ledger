@@ -597,4 +597,31 @@ class PaymentCapsuleControllerTest {
         isOn = true
         assertTrue(c.canShowCapsule())
     }
+
+    /** 旋转或换深色后重建，正好赶上锁屏：新页面直接结束，旧页面也不会再通知。 */
+    @Test
+    fun `记账页没能重建时当作关掉，之后的付款照常显示`() = runTest {
+        val c = controller()
+        c.offer(a)
+        val screen = c.toScreen(a)
+        assertTrue(c.offer(b))
+        c.onScreenLost("b")
+        assertSame(screen, c.state.value?.screen)
+        // 锁屏：悬浮窗先收掉，排队的改用通知；记账页自己那笔还占着。
+        host.showable = false
+        c.interrupt()
+        assertSame(screen, c.state.value?.screen)
+        c.onScreenLost("a")
+        assertNull(c.state.value)
+        assertEquals(setOf("open a", "notify a silent", "notify b alert"), actions.log.toSet())
+        host.showable = true
+        val next = FakePayment("c")
+        assertTrue(c.offer(next))
+        assertEquals("c", c.shownId)
+        assertEquals(CapsulePlace.CAPSULE, c.place)
+        // 悬浮窗里的面板没有记账页，不受影响。
+        c.expand()
+        c.onScreenLost("c")
+        assertEquals(CapsulePlace.PANEL, c.place)
+    }
 }
