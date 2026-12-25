@@ -74,16 +74,14 @@ import io.github.twc528491.betterledger.ui.common.DeltaMeaning
 import io.github.twc528491.betterledger.ui.common.DeltaText
 import io.github.twc528491.betterledger.ui.common.FIGURE_TRANSITION_MS
 import io.github.twc528491.betterledger.ui.common.ListCaption
-import io.github.twc528491.betterledger.ui.common.OtherCategoryColor
 import io.github.twc528491.betterledger.ui.common.SegmentedControl
 import io.github.twc528491.betterledger.ui.common.ShrinkingAmount
 import io.github.twc528491.betterledger.ui.common.SummaryFigure
 import io.github.twc528491.betterledger.ui.common.TonalIconBadge
 import io.github.twc528491.betterledger.ui.common.amountText
 import io.github.twc528491.betterledger.ui.common.animatedMinor
-import io.github.twc528491.betterledger.ui.common.badgeTones
 import io.github.twc528491.betterledger.ui.common.canScrollHorizontally
-import io.github.twc528491.betterledger.ui.common.categoryColor
+import io.github.twc528491.betterledger.ui.common.categoryTone
 import io.github.twc528491.betterledger.ui.common.charts.AxisScale
 import io.github.twc528491.betterledger.ui.common.charts.ChartGeometry
 import io.github.twc528491.betterledger.ui.common.floatingBarClearance
@@ -442,7 +440,7 @@ private fun CategoryTrendRow(
 ) {
     val category = state.names.categories[root]
     val name = category?.name ?: stringResource(R.string.label_uncategorized)
-    val color = if (category == null) OtherCategoryColor else categoryColor(category.id)
+    val tone = categoryTone(category?.id)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = PageMargin).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -450,14 +448,13 @@ private fun CategoryTrendRow(
         if (category != null) {
             CategoryBadge(category.name, category.type, sizeDp = 38, visualKey = category.id, iconKey = category.iconKey)
         } else {
-            val (container, tint) = badgeTones(OtherCategoryColor, LocalLedgerDarkTheme.current)
-            TonalIconBadge(CategoryVisuals.iconFor(name, CategoryType.EXPENSE), container, tint, null, sizeDp = 38)
+            TonalIconBadge(CategoryVisuals.iconFor(name, CategoryType.EXPENSE), tone.badge, tone.icon, null, sizeDp = 38)
         }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             DeltaText(amount, previousAmount, DeltaMeaning.SPENDING, comparedTo, compact = true)
         }
-        Sparkline(values, selected, lastIsPartial, color)
+        Sparkline(values, selected, lastIsPartial, tone.chart)
         Box(Modifier.width(86.dp).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) {
             ShrinkingAmount(amountText(amount), MaterialTheme.colorScheme.onSurface)
         }

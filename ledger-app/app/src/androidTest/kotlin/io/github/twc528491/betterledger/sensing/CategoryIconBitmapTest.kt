@@ -7,7 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.ui.common.CategoryIconLibrary
-import io.github.twc528491.betterledger.ui.common.categoryTones
+import io.github.twc528491.betterledger.ui.common.categoryTone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,11 +29,11 @@ class CategoryIconBitmapTest {
             CategoryIconLibrary.all.forEach { entry ->
                 val category = Category("id-${entry.key}", "l", "x", CategoryType.EXPENSE, null, 0, false, entry.key)
                 val bitmap = CategoryIconBitmap.render(context, category)
-                val (background, tint) = categoryTones(category.id, dark)
+                val tone = categoryTone(category.id, dark, emptyMap())
                 val pixels = IntArray(bitmap.width * bitmap.height)
                 bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                assertEquals(entry.key, background.toArgb(), bitmap.getPixel(bitmap.width / 2, 2))
-                val inked = pixels.count { it == tint.toArgb() }.toFloat() / pixels.size
+                assertEquals(entry.key, tone.badge.toArgb(), bitmap.getPixel(bitmap.width / 2, 2))
+                val inked = pixels.count { it == tone.icon.toArgb() }.toFloat() / pixels.size
                 assertTrue("${entry.key} 图标像素占比 $inked", inked in 0.02f..0.35f)
             }
         }

@@ -56,7 +56,7 @@ object LedgerNumerals {
     fun of(style: TextStyle): TextStyle = style.copy(fontFeatureSettings = FEATURES)
 }
 
-/** 分类 ID → 颜色序号（`CategoryColorSlots`）；不在表中的分类用按 ID 得出的首选颜色。 */
+/** 分类 ID → 颜色序号（`CategoryColorSlots`）；不在表中的分类用“其他”的灰色。 */
 val LocalCategorySlots = staticCompositionLocalOf<Map<String, Int>> { emptyMap() }
 
 /** 当前主题色；少数固定颜色要避开它（如超出收入的红色）。 */

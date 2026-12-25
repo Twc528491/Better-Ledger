@@ -16,6 +16,8 @@ data class TypeSum(
 )
 
 /** 按分类聚合的金额。 */
+data class CategoryFirstUse(val categoryId: String, val firstUsedAt: Long)
+
 data class CategorySum(
     val categoryId: String,
     val total: Long,
@@ -123,9 +125,12 @@ interface TransactionDao {
         endMs: Long,
     ): List<CategorySum>
 
-    /** 记过账的分类（全部账本，含回收站：删除再恢复不影响分类取色）。 */
-    @Query("SELECT DISTINCT categoryId FROM `transaction` WHERE categoryId IS NOT NULL")
-    fun observeUsedCategoryIds(): Flow<List<String>>
+    /** 每个分类第一次记账的时刻（全部账本，含回收站）。用 createdAt 而不是账单日期：补记旧账不影响取色。 */
+    @Query(
+        "SELECT categoryId, MIN(createdAt) AS firstUsedAt FROM `transaction` " +
+            "WHERE categoryId IS NOT NULL GROUP BY categoryId"
+    )
+    fun observeCategoryFirstUse(): Flow<List<CategoryFirstUse>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(transaction: TransactionEntity)

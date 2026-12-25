@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.vector.toPath
 import androidx.core.graphics.createBitmap
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.ui.common.CategoryVisuals
-import io.github.twc528491.betterledger.ui.common.categoryTones
+import io.github.twc528491.betterledger.ui.common.categoryTone
 
 /**
  * 把分类图标画成位图，用作通知右侧的大图标：与应用内分类圆标同一图标、同一色相。
@@ -31,17 +31,17 @@ internal object CategoryIconBitmap {
     fun render(context: Context, category: Category, colorSlots: Map<String, Int> = emptyMap()): Bitmap {
         val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
-        val (background, tint) = categoryTones(category.id, dark, colorSlots)
+        val tone = categoryTone(category.id, dark, colorSlots)
         val size = (SIZE_DP * context.resources.displayMetrics.density).toInt()
         val bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = background.toArgb() }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tone.badge.toArgb() }
         canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * CORNER_FRACTION, size * CORNER_FRACTION, paint)
 
         val icon = CategoryVisuals.iconFor(category.name, category.type, category.iconKey)
         val iconSize = size * ICON_FRACTION
         val offset = (size - iconSize) / 2f
-        paint.color = tint.toArgb()
+        paint.color = tone.icon.toArgb()
         canvas.translate(offset, offset)
         canvas.scale(iconSize / icon.viewportWidth, iconSize / icon.viewportHeight)
         drawPaths(canvas, icon, paint)

@@ -111,6 +111,11 @@ object DefaultSeed {
             ("default-category\u0000" + ledgerId + "\u0000" + type.name + "\u0000" + name)
                 .toByteArray(Charsets.UTF_8),
         ).toString()
+
+    /** 这个账本里预置分类的 ID → 种子键，用来认出改过名的预置分类。 */
+    fun keysById(ledgerId: String): Map<String, String> =
+        EXPENSE_CATEGORIES.associateBy { categoryId(ledgerId, CategoryType.EXPENSE, it) } +
+            INCOME_CATEGORIES.associateBy { categoryId(ledgerId, CategoryType.INCOME, it) }
 }
 
 class LedgerRepository(

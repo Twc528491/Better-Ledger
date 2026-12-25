@@ -59,7 +59,7 @@ import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.ui.common.CategoryVisuals
 import io.github.twc528491.betterledger.ui.common.amountColor
-import io.github.twc528491.betterledger.ui.common.categoryIconColor
+import io.github.twc528491.betterledger.ui.common.categoryTone
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.transactionTypeLabel
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
@@ -281,7 +281,7 @@ private fun CategoryChipIcon(category: Category) {
     Icon(
         CategoryVisuals.iconFor(category.name, category.type, category.iconKey),
         contentDescription = null,
-        tint = categoryIconColor(category.id),
+        tint = categoryTone(category.id).icon,
         modifier = Modifier.size(FilterChipDefaults.IconSize),
     )
 }

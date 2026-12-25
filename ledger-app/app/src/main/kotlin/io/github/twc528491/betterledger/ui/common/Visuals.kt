@@ -34,10 +34,8 @@ import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
 import io.github.twc528491.betterledger.domain.calc.CategoryColorSlots
+import io.github.twc528491.betterledger.domain.calc.CategoryNameKeys
 import io.github.twc528491.betterledger.ui.theme.LocalCategorySlots
-import io.github.twc528491.betterledger.ui.theme.readableOn
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
 
 /**
  * UI 视觉语义（配色 / 分类与账户图标），按主题分支。
@@ -99,205 +97,8 @@ object CategoryVisuals {
         listOf("礼", "红包", "赠", "利息", "股息") to "🎁",
     )
 
-    private val iconKeyByName = mapOf(
-        "餐饮" to "food",
-        "交通" to "transit",
-        "购物" to "shopping",
-        "居住" to "home",
-        "娱乐" to "movie",
-        "医疗" to "medical",
-        "其他" to "other",
-        "工资" to "salary",
-        "其他收入" to "other_income",
-        "日用" to "daily",
-        "服饰" to "clothing",
-        "通讯" to "phone",
-        "教育" to "education",
-        "运动" to "fitness",
-        "旅行" to "travel",
-        "宠物" to "pets",
-        "人情" to "gift",
-        "汽车" to "car",
-        "数码" to "devices",
-        "育儿" to "childcare",
-        "办公" to "office",
-        "水电" to "electric",
-        "美容" to "spa",
-        "保险" to "insurance",
-        "维修" to "repair",
-        "税费" to "tax",
-        "订阅" to "subscription",
-        "生鲜" to "fresh",
-        "零食" to "snack",
-        "咖啡" to "coffee",
-        "家政" to "housekeeping",
-        "快递" to "delivery",
-        "捐赠" to "donation",
-        "烟酒" to "tobacco",
-        "奖金" to "bonus",
-        "兼职" to "work",
-        "经营" to "business",
-        "理财" to "invest",
-        "报销" to "reimburse",
-        "礼金" to "present",
-        "退款" to "refund",
-        "租金" to "rent",
-        "分红" to "dividend",
-        "利息" to "interest",
-        "补贴" to "subsidy",
-        "奖学金" to "scholarship",
-        "稿费" to "royalty",
-        "佣金" to "commission",
-        "二手出售" to "secondhand",
-    )
-
-    private val iconKeywords = listOf(
-        listOf("订阅", "会员", "月费") to "subscription",
-        listOf("生鲜", "蔬菜", "水果") to "fresh",
-        listOf("零食", "甜品", "蛋糕") to "snack",
-        listOf("咖啡", "奶茶", "茶饮") to "coffee",
-        listOf("家政", "保洁", "钟点工") to "housekeeping",
-        listOf("快递", "邮寄", "包裹") to "delivery",
-        listOf("捐赠", "慈善", "公益") to "donation",
-        listOf("烟酒", "香烟", "酒水") to "tobacco",
-        listOf("餐", "饭", "食", "外卖", "早餐", "午餐", "晚餐") to "food",
-        listOf("交通", "公交", "地铁", "打车", "出租", "加油", "停车", "出行") to "transit",
-        listOf("购物", "买", "超市", "商场") to "shopping",
-        listOf("租房", "住房", "家居", "居家", "水电") to "home",
-        listOf("娱乐", "游戏", "电影", "音乐") to "movie",
-        listOf("医", "药", "医院", "健康", "保健") to "medical",
-        listOf("工资", "薪", "奖金", "报销") to "salary",
-        listOf("礼", "红包", "赠", "人情") to "gift",
-    )
-
-    /** 英文预置分类名（values-en/strings_core.xml 中的 seed_cat_*，小写）→ 图标 key。 */
-    private val iconKeyByEnglishName = mapOf(
-        "food" to "food",
-        "transport" to "transit",
-        "shopping" to "shopping",
-        "housing" to "home",
-        "entertainment" to "movie",
-        "medical" to "medical",
-        "other" to "other",
-        "salary" to "salary",
-        "other income" to "other_income",
-        "household" to "daily",
-        "clothing" to "clothing",
-        "phone" to "phone",
-        "education" to "education",
-        "fitness" to "fitness",
-        "travel" to "travel",
-        "pets" to "pets",
-        "gifts" to "gift",
-        "car" to "car",
-        "electronics" to "devices",
-        "childcare" to "childcare",
-        "office" to "office",
-        "utilities" to "electric",
-        "beauty" to "spa",
-        "insurance" to "insurance",
-        "repairs" to "repair",
-        "taxes" to "tax",
-        "subscriptions" to "subscription",
-        "groceries" to "fresh",
-        "snacks" to "snack",
-        "coffee" to "coffee",
-        "housekeeping" to "housekeeping",
-        "shipping" to "delivery",
-        "donations" to "donation",
-        "tobacco & alcohol" to "tobacco",
-        "bonus" to "bonus",
-        "side job" to "work",
-        "business" to "business",
-        "investments" to "invest",
-        "reimbursement" to "reimburse",
-        "gift money" to "present",
-        "refunds" to "refund",
-        "rental income" to "rent",
-        "dividends" to "dividend",
-        "interest" to "interest",
-        "allowances" to "subsidy",
-        "scholarships" to "scholarship",
-        "royalties" to "royalty",
-        "commissions" to "commission",
-        "resale" to "secondhand",
-    )
-
-    /**
-     * 英文关键词（小写词干）：名称中任一单词以词干开头即命中，如 "grocer" 命中 "Groceries"；
-     * 三个字母以内的词干只匹配整词（或加 s 的复数）。
-     * 顺序即优先级：具体的在前、宽泛的在后，与中文关键词表保持一致。
-     */
-    private val englishIconKeywords = listOf(
-        listOf("subscription", "membership", "streaming", "netflix", "spotify") to "subscription",
-        listOf("grocer", "produce", "vegetable", "fruit", "fresh") to "fresh",
-        listOf("snack", "dessert", "cake", "candy", "sweets", "bakery") to "snack",
-        listOf("coffee", "cafe", "latte", "tea", "boba") to "coffee",
-        listOf("housekeep", "cleaning", "cleaner", "maid") to "housekeeping",
-        listOf("shipping", "delivery", "postage", "parcel", "courier") to "delivery",
-        listOf("donat", "charity", "charities") to "donation",
-        listOf("tobacco", "cigar", "alcohol", "liquor", "wine", "beer") to "tobacco",
-        listOf("food", "dining", "dine", "meal", "restaurant", "breakfast", "lunch", "dinner", "takeout", "takeaway", "eat") to "food",
-        listOf("taxi", "uber", "lyft", "cab") to "taxi",
-        listOf("fuel", "gas", "petrol") to "fuel",
-        listOf("parking") to "parking",
-        listOf("transport", "transit", "bus", "subway", "metro", "train", "commut", "fare") to "transit",
-        listOf("travel", "trip", "flight", "hotel", "vacation", "holiday") to "travel",
-        listOf("car", "auto", "vehicle") to "car",
-        listOf("shopping", "shop", "supermarket", "mall", "store") to "shopping",
-        listOf("cloth", "apparel", "fashion", "shoe") to "clothing",
-        listOf("rent", "mortgage", "housing", "home", "furniture", "utilit") to "home",
-        listOf("electric", "water", "power") to "electric",
-        listOf("phone", "mobile", "internet", "wifi", "broadband") to "phone",
-        listOf("electronic", "gadget", "computer", "laptop", "device") to "devices",
-        listOf("entertainment", "game", "gaming", "movie", "cinema", "film", "music", "concert") to "movie",
-        listOf("medical", "medicine", "health", "hospital", "doctor", "pharmac", "dental", "clinic") to "medical",
-        listOf("educat", "tuition", "school", "course", "class", "book") to "education",
-        listOf("gym", "fitness", "sport", "workout") to "fitness",
-        listOf("pet", "vet") to "pets",
-        listOf("child", "baby", "kid") to "childcare",
-        listOf("beauty", "salon", "cosmetic", "spa", "makeup") to "spa",
-        listOf("haircut", "barber", "hair") to "haircut",
-        listOf("insurance") to "insurance",
-        listOf("repair", "maintenance") to "repair",
-        listOf("tax", "taxes", "fee") to "tax",
-        listOf("office", "stationery") to "office",
-        listOf("refund", "cashback") to "refund",
-        listOf("dividend", "invest", "stock", "fund", "crypto") to "invest",
-        listOf("interest") to "interest",
-        listOf("salary", "wage", "payroll", "paycheck", "income", "bonus", "reimburse") to "salary",
-        listOf("gift", "present", "red packet") to "gift",
-    )
-
-    private val wordSeparator = Regex("[^\\p{L}\\p{N}&]+")
-
-    private fun englishIconKey(name: String): String? {
-        val lower = name.lowercase(java.util.Locale.ROOT)
-        iconKeyByEnglishName[lower]?.let { return it }
-        val words = lower.split(wordSeparator).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return null
-        return englishIconKeywords.firstOrNull { (stems, _) ->
-            stems.any { stem ->
-                when {
-                    ' ' in stem -> lower.contains(stem)
-                    // 短词干只做整词（含复数）匹配，避免 "car" 命中 "card"
-                    stem.length <= 3 -> words.any { it == stem || it == stem + "s" }
-                    else -> words.any { it.startsWith(stem) }
-                }
-            }
-        }?.second
-    }
-
-    /** 稳定、纯字符串映射，供图标显示和映射测试共用；中文与英文名称（不区分大小写）均可匹配。 */
-    fun iconKeyFor(name: String, type: CategoryType): String {
-        val normalized = name.trim()
-        iconKeyByName[normalized]?.let { return it }
-        iconKeywords.firstOrNull { (keywords, _) ->
-            keywords.any { normalized.contains(it) }
-        }?.second?.let { return it }
-        englishIconKey(normalized)?.let { return it }
-        return if (type == CategoryType.INCOME) "other_income" else "other"
-    }
+    /** 名称对应的图标 key；规则见 [CategoryNameKeys]。 */
+    fun iconKeyFor(name: String, type: CategoryType): String = CategoryNameKeys.keyFor(name, type)
 
     /** 用户在图标库中选择的 [iconKey] 优先；否则按名称 / 关键词映射。 */
     fun iconFor(name: String, type: CategoryType, iconKey: String? = null): ImageVector =
@@ -316,44 +117,153 @@ object CategoryVisuals {
     }
 }
 
-/**
- * 分类的十二种颜色，由 [CategoryColorSlots] 分配。前五种来自设计稿，其余七种由搜索得出：在正常视觉与
- * 红、绿色盲模拟下，与其他颜色的差别都尽量大。圆标、圆环和走势线都由同一个颜色得出。
- */
+/** 一种分类颜色：图表用的浓色、圆标底色、图标色（也用作图表旁的文字）。直接查表，不再用透明度混合。 */
+internal data class CategoryTone(val chart: Color, val badge: Color, val icon: Color)
+
+internal data class CategoryTones(val light: CategoryTone, val dark: CategoryTone) {
+    fun of(dark: Boolean): CategoryTone = if (dark) this.dark else light
+}
+
+/** 由 [CategoryColorSlots] 分配的 31 种颜色，最后一种是“其他”专用的灰色。注释是固定使用它的预置支出分类。 */
 internal val CategoryPalette = listOf(
-    Color(0xFFF47230), Color(0xFFD6457F), Color(0xFF3B8FE8), Color(0xFF00A88C), Color(0xFF8A5CE0),
-    Color(0xFFEB96D7), Color(0xFF8E2698), Color(0xFFEAA950), Color(0xFF98374A), Color(0xFF0A5E14),
-    Color(0xFF2251C6), Color(0xFF667900),
+    CategoryTones(
+        light = CategoryTone(Color(0xFFEB7535), Color(0xFFFFE7DC), Color(0xFF9F440B)),
+        dark = CategoryTone(Color(0xFFE4762C), Color(0xFF3F210F), Color(0xFFFAA879)),
+    ), // 0 餐饮：橙
+    CategoryTones(
+        light = CategoryTone(Color(0xFF008E7D), Color(0xFFDAF3ED), Color(0xFF005A4F)),
+        dark = CategoryTone(Color(0xFF009584), Color(0xFF0C312B), Color(0xFF83CFC0)),
+    ), // 1 交通：青
+    CategoryTones(
+        light = CategoryTone(Color(0xFFE379AE), Color(0xFFFFE5F0), Color(0xFF983E6E)),
+        dark = CategoryTone(Color(0xFFE47EB2), Color(0xFF3E1E2E), Color(0xFFFDB0D5)),
+    ), // 2 购物：粉
+    CategoryTones(
+        light = CategoryTone(Color(0xFF5E94F8), Color(0xFFE3EDFF), Color(0xFF345FAE)),
+        dark = CategoryTone(Color(0xFF4490F2), Color(0xFF172B45), Color(0xFF93C1FE)),
+    ), // 3 居住：蓝
+    CategoryTones(
+        light = CategoryTone(Color(0xFF9259D1), Color(0xFFF1E8FE), Color(0xFF5D3588)),
+        dark = CategoryTone(Color(0xFF9854DA), Color(0xFF302340), Color(0xFFCEABFA)),
+    ), // 4 娱乐：紫
+    CategoryTones(
+        light = CategoryTone(Color(0xFF9E2B3D), Color(0xFFFEE6E7), Color(0xFF872232)),
+        dark = CategoryTone(Color(0xFFC13F5B), Color(0xFF411E23), Color(0xFFFE9EAB)),
+    ), // 5 医疗：深红
+    CategoryTones(
+        light = CategoryTone(Color(0xFFE6B01E), Color(0xFFF7ECD4), Color(0xFF7E5E00)),
+        dark = CategoryTone(Color(0xFFEFBC3A), Color(0xFF362803), Color(0xFFF7D382)),
+    ), // 6 日用：金
+    CategoryTones(
+        light = CategoryTone(Color(0xFF3F3E7E), Color(0xFFE9EBFE), Color(0xFF454580)),
+        dark = CategoryTone(Color(0xFF4F5C99), Color(0xFF24293E), Color(0xFFAEBBEC)),
+    ), // 7 服饰：靛蓝
+    CategoryTones(
+        light = CategoryTone(Color(0xFF62BFD2), Color(0xFFDBF2F7), Color(0xFF0B6F80)),
+        dark = CategoryTone(Color(0xFF62CFE8), Color(0xFF0C2F37), Color(0xFF9CE5F7)),
+    ), // 8 通讯：天青
+    CategoryTones(
+        light = CategoryTone(Color(0xFF787200), Color(0xFFEFEED8), Color(0xFF544F00)),
+        dark = CategoryTone(Color(0xFF7D7600), Color(0xFF2D2B0D), Color(0xFFC5C181)),
+    ), // 9 教育：橄榄
+    CategoryTones(
+        light = CategoryTone(Color(0xFF597330), Color(0xFFE8F0DE), Color(0xFF3F5618)),
+        dark = CategoryTone(Color(0xFF5E7F3E), Color(0xFF232E19), Color(0xFFADC898)),
+    ), // 10 运动：苔绿
+    CategoryTones(
+        light = CategoryTone(Color(0xFFC09EF0), Color(0xFFF1E8FD), Color(0xFF705393)),
+        dark = CategoryTone(Color(0xFFC3A6F6), Color(0xFF2E253D), Color(0xFFDECEFF)),
+    ), // 11 旅行：淡紫
+    CategoryTones(
+        light = CategoryTone(Color(0xFF897F6B), Color(0xFFF0ECE5), Color(0xFF554C3B)),
+        dark = CategoryTone(Color(0xFFA79D8A), Color(0xFF2E2A22), Color(0xFFCAC3B5)),
+    ), // 12 宠物：灰驼
+    CategoryTones(
+        light = CategoryTone(Color(0xFFFFA2A3), Color(0xFFFEE6E6), Color(0xFF95494C)),
+        dark = CategoryTone(Color(0xFFFCB0AF), Color(0xFF3A2323), Color(0xFFFEC8C7)),
+    ), // 13 人情：珊瑚
+    CategoryTones(
+        light = CategoryTone(Color(0xFF6E451A), Color(0xFFF8EADE), Color(0xFF69441D)),
+        dark = CategoryTone(Color(0xFF86581D), Color(0xFF372715), Color(0xFFDBB68F)),
+    ), // 14 汽车：深棕
+    CategoryTones(
+        light = CategoryTone(Color(0xFF676E84), Color(0xFFEAEDF5), Color(0xFF464C5F)),
+        dark = CategoryTone(Color(0xFF929CC4), Color(0xFF262937), Color(0xFFBBC2E0)),
+    ), // 15 数码：蓝灰
+    CategoryTones(
+        light = CategoryTone(Color(0xFFD0A98C), Color(0xFFF9EADF), Color(0xFF835836)),
+        dark = CategoryTone(Color(0xFFE8BF98), Color(0xFF34271B), Color(0xFFEFD1B5)),
+    ), // 16 育儿：浅驼
+    CategoryTones(
+        light = CategoryTone(Color(0xFF88AAC1), Color(0xFFE4EFF6), Color(0xFF4A677B)),
+        dark = CategoryTone(Color(0xFF8DAFC6), Color(0xFF202C34), Color(0xFFBBD4E5)),
+    ), // 17 办公：雾蓝
+    CategoryTones(
+        light = CategoryTone(Color(0xFF006F97), Color(0xFFDCF1FC), Color(0xFF005474)),
+        dark = CategoryTone(Color(0xFF3F7D90), Color(0xFF192E34), Color(0xFF9AC6D5)),
+    ), // 18 水电：深蓝
+    CategoryTones(
+        light = CategoryTone(Color(0xFFA83072), Color(0xFFFFE5EF), Color(0xFF802456)),
+        dark = CategoryTone(Color(0xFFB6267E), Color(0xFF3E1E2F), Color(0xFFF59FCA)),
+    ), // 19 美容：玫红
+    CategoryTones(
+        light = CategoryTone(Color(0xFF285559), Color(0xFFE2F0F1), Color(0xFF2C5558)),
+        dark = CategoryTone(Color(0xFF366969), Color(0xFF1C2E2E), Color(0xFFA1C6C6)),
+    ), // 20 保险：墨青
+    CategoryTones(
+        light = CategoryTone(Color(0xFF615D49), Color(0xFFEEEDE5), Color(0xFF514D3C)),
+        dark = CategoryTone(Color(0xFF6B6A58), Color(0xFF2B2B23), Color(0xFFBFBFB0)),
+    ), // 21 维修：灰褐
+    CategoryTones(
+        light = CategoryTone(Color(0xFF9977A3), Color(0xFFF3E9F6), Color(0xFF62456B)),
+        dark = CategoryTone(Color(0xFF99849A), Color(0xFF2F272F), Color(0xFFC8B8C8)),
+    ), // 22 税费：灰紫
+    CategoryTones(
+        light = CategoryTone(Color(0xFF8885C3), Color(0xFFEBEBFD), Color(0xFF555186)),
+        dark = CategoryTone(Color(0xFF8E7CB8), Color(0xFF2C263A), Color(0xFFC2B5E3)),
+    ), // 23 订阅：藕荷蓝
+    CategoryTones(
+        light = CategoryTone(Color(0xFF8CB672), Color(0xFFE6F1DF), Color(0xFF4C6F34)),
+        dark = CategoryTone(Color(0xFF93B66E), Color(0xFF232E18), Color(0xFFBFD9A5)),
+    ), // 24 生鲜：嫩绿
+    CategoryTones(
+        light = CategoryTone(Color(0xFFEE545A), Color(0xFFFEE6E5), Color(0xFF9A3538)),
+        dark = CategoryTone(Color(0xFFFF6461), Color(0xFF411E1C), Color(0xFFFEABA5)),
+    ), // 25 零食：番茄红
+    CategoryTones(
+        light = CategoryTone(Color(0xFF906252), Color(0xFFF8E9E4), Color(0xFF694234)),
+        dark = CategoryTone(Color(0xFFA17A6C), Color(0xFF342621), Color(0xFFD5B6AB)),
+    ), // 26 咖啡：赭
+    CategoryTones(
+        light = CategoryTone(Color(0xFF7AC9B2), Color(0xFFDEF2EB), Color(0xFF28725F)),
+        dark = CategoryTone(Color(0xFF7CBA9F), Color(0xFF1B2F26), Color(0xFFB0DDC8)),
+    ), // 27 家政：薄荷
+    CategoryTones(
+        light = CategoryTone(Color(0xFFA07B48), Color(0xFFF6EBDD), Color(0xFF684819)),
+        dark = CategoryTone(Color(0xFFAB9351), Color(0xFF312914), Color(0xFFCEBC8E)),
+    ), // 28 快递：土黄
+    CategoryTones(
+        light = CategoryTone(Color(0xFF9D6E79), Color(0xFFF8E8EB), Color(0xFF67404A)),
+        dark = CategoryTone(Color(0xFFAF6E77), Color(0xFF392326), Color(0xFFE1AEB4)),
+    ), // 29 捐赠：豆沙
+    CategoryTones(
+        light = CategoryTone(Color(0xFF562730), Color(0xFFF9E8EA), Color(0xFF6B3E45)),
+        dark = CategoryTone(Color(0xFF904E43), Color(0xFF3A231F), Color(0xFFE5AFA5)),
+    ), // 30 烟酒：酒红
+    CategoryTones(
+        light = CategoryTone(Color(0xFF9DA1A9), Color(0xFFEAEDF1), Color(0xFF60636A)),
+        dark = CategoryTone(Color(0xFF7D818A), Color(0xFF282A2F), Color(0xFFBBBEC5)),
+    ), // 31 其他：其他灰
 )
 
-/** 图表里并在一起的“其他”专用，不分配给任何分类。 */
-internal val OtherCategoryColor = Color(0xFF8E939C)
+/** 分类的一组颜色；未分类、并入“其他”的扇区和查不到的分类传 null 或未知 ID，得到灰色。 */
+internal fun categoryTone(categoryId: String?, dark: Boolean, slots: Map<String, Int>): CategoryTone =
+    CategoryPalette[slots[categoryId] ?: CategoryColorSlots.OTHER].of(dark)
 
-/** 圆标的底色与图标色。通知图标没有 Compose 主题可用，因此深浅色由调用方给出。 */
-internal fun badgeTones(color: Color, dark: Boolean): Pair<Color, Color> =
-    if (dark) {
-        color.copy(alpha = 0.30f).compositeOver(Color(0xFF0E0F11)) to lerp(color, Color.White, 0.55f)
-    } else {
-        color.copy(alpha = 0.16f).compositeOver(Color.White) to lerp(Color.Black, color, 0.68f)
-    }
-
-internal fun categoryTones(visualKey: String, dark: Boolean, slots: Map<String, Int> = emptyMap()): Pair<Color, Color> =
-    badgeTones(categoryBaseColor(visualKey, slots), dark)
-
-private fun categoryBaseColor(visualKey: String, slots: Map<String, Int>): Color =
-    CategoryPalette[slots[visualKey] ?: CategoryColorSlots.preferred(visualKey)]
-
-/** 分类颜色：圆环、走势线直接使用；深色背景上过暗的几种提亮到看得清。 */
 @Composable
 @ReadOnlyComposable
-fun categoryColor(visualKey: String): Color =
-    categoryBaseColor(visualKey, LocalCategorySlots.current)
-        .let { if (LocalLedgerDarkTheme.current) it.readableOn(MaterialTheme.colorScheme.background, 3.5f) else it }
-
-/** 分类圆标图标色。 */
-@Composable
-fun categoryIconColor(visualKey: String): Color =
-    badgeTones(categoryColor(visualKey), LocalLedgerDarkTheme.current).second
+internal fun categoryTone(categoryId: String?): CategoryTone =
+    categoryTone(categoryId, LocalLedgerDarkTheme.current, LocalCategorySlots.current)
 
 /** 账户类型图标：Material Rounded，统一用中性色。 */
 object AccountVisuals {
@@ -470,11 +380,11 @@ fun CategoryBadge(
     visualKey: String = name,
     iconKey: String? = null,
 ) {
-    val (background, tint) = badgeTones(categoryColor(visualKey), LocalLedgerDarkTheme.current)
+    val tone = categoryTone(visualKey)
     TonalIconBadge(
         icon = CategoryVisuals.iconFor(name, type, iconKey),
-        background = background,
-        tint = tint,
+        background = tone.badge,
+        tint = tone.icon,
         contentDescription = stringResource(R.string.core_cd_category_icon, name),
         modifier = modifier,
         sizeDp = sizeDp,

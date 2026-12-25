@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -72,21 +71,17 @@ import io.github.twc528491.betterledger.ui.common.CategoryVisuals
 import io.github.twc528491.betterledger.ui.common.FIGURE_TRANSITION_MS
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.ListCaption
-import io.github.twc528491.betterledger.ui.common.OtherCategoryColor
 import io.github.twc528491.betterledger.ui.common.ShrinkingAmount
 import io.github.twc528491.betterledger.ui.common.TonalIconBadge
 import io.github.twc528491.betterledger.ui.common.amountText
 import io.github.twc528491.betterledger.ui.common.animatedMinor
-import io.github.twc528491.betterledger.ui.common.badgeTones
-import io.github.twc528491.betterledger.ui.common.categoryColor
+import io.github.twc528491.betterledger.ui.common.categoryTone
 import io.github.twc528491.betterledger.ui.common.floatingBarClearance
 import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
-import io.github.twc528491.betterledger.ui.theme.LocalLedgerDarkTheme
 import io.github.twc528491.betterledger.ui.theme.LocalUiStyle
 import io.github.twc528491.betterledger.ui.theme.PageMargin
-import io.github.twc528491.betterledger.ui.theme.readableOn
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.viewmodel.CategoryGroupStat
 import io.github.twc528491.betterledger.viewmodel.StatisticsUiState
@@ -173,10 +168,6 @@ internal fun BreakdownTab(state: StatisticsUiState) {
 }
 
 @Composable
-private fun sliceColor(slice: BreakdownSlice): Color =
-    if (slice.isOther) OtherCategoryColor else categoryColor(slice.key)
-
-@Composable
 internal fun sliceName(slice: BreakdownSlice): String = when {
     !slice.isOther -> slice.group!!.category.name
     slice.group == null && slice.merged.isEmpty() -> stringResource(R.string.label_uncategorized)
@@ -195,9 +186,8 @@ private fun Ring(
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val background = MaterialTheme.colorScheme.background
     val names = slices.map { sliceName(it) }
-    val colors = slices.map { sliceColor(it) }
+    val tones = slices.map { slice -> categoryTone(slice.key.takeUnless { slice.isOther }) }
     val percents = remember(slices) { RingLayout.percentages(slices.map { it.amount }) }
     val labelStyle = LedgerNumerals.of(MaterialTheme.typography.labelSmall).copy(fontSize = 11.sp, fontWeight = FontWeight.Medium)
     val alphas = slices.map { slice ->
@@ -212,7 +202,7 @@ private fun Ring(
     BoxWithConstraints(modifier.fillMaxWidth().height(258.dp), contentAlignment = Alignment.Center) {
         val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val layout = remember(slices, size) { RingLayout(slices.map { it.amount }, size, density.density) }
-        val labels = remember(names, percents, colors, labelStyle, background) {
+        val labels = remember(names, percents, tones, labelStyle) {
             val maxWidth = with(density) { 96.dp.roundToPx() }
             slices.indices.map { i ->
                 measurer.measure(
@@ -221,7 +211,7 @@ private fun Ring(
                         append(" ")
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("${percents[i]}%") }
                     },
-                    labelStyle.copy(color = colors[i].readableOn(background)),
+                    labelStyle.copy(color = tones[i].icon),
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                     constraints = Constraints(maxWidth = maxWidth),
@@ -252,7 +242,7 @@ private fun Ring(
             val topLeft = layout.center - Offset(layout.radius, layout.radius)
             val arcSize = Size(layout.radius * 2, layout.radius * 2)
             arcs.forEachIndexed { index, arc ->
-                val color = colors.getOrNull(index) ?: return@forEachIndexed
+                val color = tones.getOrNull(index)?.chart ?: return@forEachIndexed
                 val sweep = if (layout.arcs.size > 1) (arc.sweep - layout.gapDegrees).coerceAtLeast(0.6f) else arc.sweep
                 drawArc(
                     color.copy(alpha = 0.18f + 0.82f * alphas[index].value), arc.start + (arc.sweep - sweep) / 2f, sweep,
@@ -333,10 +323,10 @@ private fun SliceRow(slice: BreakdownSlice, expanded: Boolean, onClick: () -> Un
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (slice.isOther) {
-                val (container, tint) = badgeTones(OtherCategoryColor, LocalLedgerDarkTheme.current)
+                val tone = categoryTone(null)
                 TonalIconBadge(
                     CategoryVisuals.iconFor(name, io.github.twc528491.betterledger.domain.model.CategoryType.EXPENSE, slice.group?.category?.iconKey),
-                    container, tint, null, sizeDp = 38,
+                    tone.badge, tone.icon, null, sizeDp = 38,
                 )
             } else {
                 val category = slice.group!!.category

@@ -8,6 +8,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * 分类圆环的布局（纯计算，像素坐标）：各段的角度与环外标注的位置。
@@ -35,22 +36,56 @@ internal class RingLayout(values: List<Long>, val size: Size, private val dp: Fl
 
     /**
      * 标注贴着圆环外侧，放在各段中间的方向上；[labels] 为各段文字的尺寸。
-     * 出界或与更大的一段重叠时，这一段返回 null（不标注，列表里仍有）。
+     *
+     * 左、右两侧各自处理：挨得太近的往下推开，推出下边界时再整体往上收，移动过的重新贴住圆环外沿。
+     * 实在放不下（出界，或与更大的一段相碰）时，这一段返回 null（不标注，列表里仍有）。
      */
     fun labelPositions(labels: List<Size>): List<Offset?> {
-        val placed = ArrayList<Rect>()
-        val distance = radius + stroke / 2f + 10f * dp
-        return arcs.mapIndexed { index, arc ->
+        val spots = arcs.mapIndexedNotNull { index, arc ->
+            if (arc.sweep < MIN_LABEL_DEGREES) return@mapIndexedNotNull null
             val label = labels[index]
             val radians = Math.toRadians(arc.middle.toDouble())
-            val x = center.x + distance * cos(radians).toFloat()
-            val y = center.y + distance * sin(radians).toFloat()
             // 正上、正下方向的标注再往外移，免得文字压到圆环。
             val push = sin(radians).toFloat() * label.height * 0.35f
-            val rect = Rect(Offset(if (cos(radians) >= 0) x else x - label.width, y - label.height / 2f + push), label)
+            val x = center.x + labelDistance * cos(radians).toFloat()
+            val onRight = cos(radians) >= 0
+            Spot(index, label, onRight, if (onRight) x else x - label.width, center.y + labelDistance * sin(radians).toFloat() + push - label.height / 2f)
+        }
+        spots.groupBy { it.onRight }.values.forEach { side -> spread(side.sortedBy { it.top }) }
+
+        val placed = ArrayList<Rect>()
+        val result = arrayOfNulls<Offset>(arcs.size)
+        spots.sortedBy { it.index }.forEach { spot ->
+            val rect = Rect(Offset(spot.left, spot.top), spot.label)
             val fits = rect.left >= 0f && rect.right <= size.width && rect.top >= 0f && rect.bottom <= size.height
-            if (arc.sweep < MIN_LABEL_DEGREES || !fits || placed.any { it.touches(rect.inflate(2f * dp)) }) null
-            else rect.also { placed += it }.topLeft
+            // 推开时正好留到 CLEARANCE，判断时少算一点，免得被浮点误差当成相碰。
+            if (fits && placed.none { it.touches(rect.inflate((CLEARANCE - 0.1f) * dp)) }) {
+                placed += rect
+                result[spot.index] = rect.topLeft
+            }
+        }
+        return result.asList()
+    }
+
+    private val labelDistance = radius + stroke / 2f + 10f * dp
+
+    private class Spot(val index: Int, val label: Size, val onRight: Boolean, var left: Float, var top: Float)
+
+    /** 同一侧的标注，从上往下。 */
+    private fun spread(side: List<Spot>) {
+        val before = side.map { it.top }
+        fun gap(upper: Spot) = maxOf(LABEL_GAP * dp, upper.label.height + CLEARANCE * dp)
+        for (i in 1 until side.size) side[i].top = maxOf(side[i].top, side[i - 1].top + gap(side[i - 1]))
+        var lowest = size.height - side.last().label.height
+        for (i in side.indices.reversed()) {
+            side[i].top = minOf(side[i].top, lowest)
+            if (i > 0) lowest = side[i].top - gap(side[i - 1])
+        }
+        side.forEachIndexed { i, spot ->
+            if (spot.top == before[i]) return@forEachIndexed
+            val dy = spot.top + spot.label.height / 2f - center.y
+            val reach = sqrt((labelDistance * labelDistance - dy * dy).coerceAtLeast(0f))
+            spot.left = if (spot.onRight) center.x + reach else center.x - reach - spot.label.width
         }
     }
 
@@ -66,6 +101,12 @@ internal class RingLayout(values: List<Long>, val size: Size, private val dp: Fl
     companion object {
         /** 占比约 2% 以下不标注。 */
         const val MIN_LABEL_DEGREES = 7f
+
+        /** 同侧两个标注的上沿至少相隔这么多（dp）。 */
+        const val LABEL_GAP = 15f
+
+        /** 两个标注之间至少留的空隙（dp）。 */
+        private const val CLEARANCE = 2f
 
         /** 整数百分比，合计为 100（最大余数法）。 */
         fun percentages(values: List<Long>): List<Int> {

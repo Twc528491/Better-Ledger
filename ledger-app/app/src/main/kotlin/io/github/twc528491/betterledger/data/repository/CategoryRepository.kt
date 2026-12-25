@@ -6,6 +6,7 @@ import io.github.twc528491.betterledger.data.TextResolver
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
 import io.github.twc528491.betterledger.domain.calc.CategoryColorSlots
+import io.github.twc528491.betterledger.domain.calc.CategoryNameKeys
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.util.TimeUtils
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 分类图标 key 的数据层校验。数据层不依赖 UI 图标库：只保证 key 为 null 或简短非空字符串；
@@ -46,11 +48,22 @@ class CategoryRepository(
     fun observeByLedger(ledgerId: String): Flow<List<Category>> =
         categoryDao.observeByLedger(ledgerId).map { list -> list.map { it.toDomain() } }
 
-    /** 全部账本的分类取色；与名称、排序无关，只在增减分类或第一次用到某个分类时变化。 */
+    /** 账本 ID → 该账本的预置分类 ID → 种子键。ID 由账本与种子键算出，算过一次就不再变。 */
+    private val seedKeys = ConcurrentHashMap<String, Map<String, String>>()
+
+    /** 全部账本的分类取色，规则见 [CategoryColorSlots]。 */
     val colorSlots: Flow<Map<String, Int>> = combine(
         categoryDao.observeAll(),
-        database.transactionDao().observeUsedCategoryIds().map { it.toSet() }.distinctUntilChanged(),
-    ) { categories, used -> CategoryColorSlots.assign(categories.map { it.toDomain() }, used) }.distinctUntilChanged()
+        database.transactionDao().observeCategoryFirstUse()
+            .map { rows -> rows.associate { it.categoryId to it.firstUsedAt } }
+            .distinctUntilChanged(),
+    ) { categories, firstUsedAt ->
+        CategoryColorSlots.assign(
+            categories.map { it.toDomain() }, firstUsedAt,
+            seedKeyOf = { seedKeys.getOrPut(it.ledgerId) { DefaultSeed.keysById(it.ledgerId) }[it.id] },
+            nameKeyOf = { CategoryNameKeys.keyFor(it.name, it.type) },
+        )
+    }.distinctUntilChanged()
 
     suspend fun getByLedger(ledgerId: String): List<Category> =
         categoryDao.getByLedger(ledgerId).map { it.toDomain() }

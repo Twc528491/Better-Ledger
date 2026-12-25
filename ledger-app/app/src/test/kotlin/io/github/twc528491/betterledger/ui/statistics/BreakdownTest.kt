@@ -73,6 +73,35 @@ class BreakdownTest {
     }
 
     @Test
+    fun `挨得太近的标注往下让，六段都显示`() {
+        val label = Size(54f, 14f)
+        val layout = RingLayout(listOf(51, 17, 13, 8, 6, 5), size, 1f)
+        val at = layout.labelPositions(List(6) { label })
+        assertTrue("$at", at.all { it != null })
+        at.filterNotNull().groupBy { it.x + label.width / 2 > layout.center.x }.values.forEach { side ->
+            side.map { it.y }.sorted().zipWithNext { a, b -> assertTrue("$side", b - a >= 15f - 0.01f) }
+        }
+    }
+
+    @Test
+    fun `随机金额时标注不重叠也不出界，也不压到圆环`() {
+        val random = java.util.Random(7)
+        repeat(3_000) {
+            val values = List(2 + random.nextInt(5)) { 1L + random.nextInt(100) }.sortedDescending()
+            val labels = values.map { Size(40f + random.nextInt(50), 14f + random.nextInt(4)) }
+            val layout = RingLayout(values, size, 1f)
+            val rects = layout.labelPositions(labels).mapIndexedNotNull { i, at -> at?.let { Rect(it, labels[i]) } }
+            rects.forEachIndexed { i, a ->
+                rects.drop(i + 1).forEach { b -> assertFalse("$values", a.touches(b)) }
+                assertTrue("$values", a.left >= 0 && a.top >= 0 && a.right <= size.width && a.bottom <= size.height)
+                val dx = maxOf(a.left - layout.center.x, 0f, layout.center.x - a.right)
+                val dy = maxOf(a.top - layout.center.y, 0f, layout.center.y - a.bottom)
+                assertTrue("$values", Math.hypot(dx.toDouble(), dy.toDouble()) >= layout.radius + layout.stroke / 2f - 0.01f)
+            }
+        }
+    }
+
+    @Test
     fun `点按落在对应的一段`() {
         val layout = RingLayout(listOf(50, 30, 20), size, 1f)
         layout.arcs.forEachIndexed { i, arc ->

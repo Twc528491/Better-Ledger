@@ -169,6 +169,30 @@ class DataLayerTest {
     }
 
     @Test
+    fun `分类第一次记账的时刻不受补记旧账和回收站影响，换色规则接到数据库`() = runTest {
+        val ledgerId = seededLedgerId()
+        val cashId = db.accountDao().getAll().first().id
+        val food = db.categoryDao().getByLedgerAndType(ledgerId, CategoryType.EXPENSE).first { it.name == "餐饮" }
+        val custom = categoryRepo.addCategory(ledgerId, "手作收藏", CategoryType.EXPENSE).getOrThrow()
+        suspend fun row(id: String) = db.transactionDao().observeCategoryFirstUse().first().first { it.categoryId == id }.firstUsedAt
+        val start = db.accountDao().getAll().first().initialBalanceTime
+        val first = txRepo.add(TransactionDraft(ledgerId, TransactionType.EXPENSE, 100, "CNY", cashId, categoryId = custom.id, transactionTime = TimeUtils.now())).getOrThrow()
+        val usedAt = row(custom.id)
+        txRepo.add(
+            TransactionDraft(ledgerId, TransactionType.EXPENSE, 200, "CNY", cashId, categoryId = custom.id, transactionTime = start - 86_400_000L),
+            moveAccountStart = true,
+        ).getOrThrow()
+        assertEquals(usedAt, row(custom.id))
+        txRepo.softDelete(first.id).getOrThrow()
+        assertEquals(usedAt, row(custom.id))
+
+        categoryRepo.rename(food.id, "吃的").getOrThrow()
+        val slots = categoryRepo.colorSlots.first()
+        assertEquals(0, slots[food.id])
+        assertEquals(28, slots[custom.id])
+    }
+
+    @Test
     fun `交易关联实体必须属于同一账本且失败不留半条交易`() = runTest {
         val ledgerId = seededLedgerId()
         val otherLedger = ledgerRepo.createLedger("其他账本")
