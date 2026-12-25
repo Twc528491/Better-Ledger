@@ -19,7 +19,7 @@ class CategoryColorSlotsTest {
         category(DefaultSeed.categoryId(ledger, type, key), name, ledger, type)
 
     private fun assign(categories: List<Category>, firstUsedAt: Map<String, Long>): Map<String, Int> {
-        val keys = categories.map { it.ledgerId }.distinct().map(DefaultSeed::keysById).fold(emptyMap<String, String>()) { a, b -> a + b }
+        val keys = DefaultSeed.seedKeys(categories)
         return CategoryColorSlots.assign(categories, firstUsedAt, { keys[it.id] }, { CategoryNameKeys.keyFor(it.name, it.type) })
     }
 
@@ -32,6 +32,30 @@ class CategoryColorSlotsTest {
 
     @Test
     fun `预置固定，与先后无关`() = check(listOf(seed("居住"), seed("餐饮"), seed("其他")), 3, 0, 31)
+
+    /** 0.3.0 之前建的账本，预置分类的 ID 是随机的。 */
+    @Test
+    fun `旧账本的预置分类按名称认，其他固定为灰且不占自建的颜色`() {
+        check(listOf(category("r1", "其他"), category("r2", "餐饮"), category("x"), category("y")), 31, 0, 28, 10)
+        check(listOf(category("r1", "其他收入", type = CategoryType.INCOME)), 31)
+        check(listOf(category("r1", "Other"), category("r2", "Other income", type = CategoryType.INCOME), category("x")), 31, 31, 28)
+        // 后来补充的预置分类有固定 ID，和按名称认的互不影响。
+        check(listOf(category("r1", "其他"), seed("快递"), category("x")), 31, 28, 10)
+    }
+
+    @Test
+    fun `按名称认预置分类时，名称要完全相同，只看一级和同一种收支`() {
+        val income = CategoryType.INCOME
+        val child = category("c", "其他", parent = "x")
+        val all = listOf(
+            category("x", "其他开销"), child, category("i", "其他", type = income), category("e", "其他收入"),
+            category("l2", "其他", ledger = "l2"),
+        )
+        assertEquals(mapOf("l2" to "其他"), DefaultSeed.seedKeys(all))
+        // 改过名的预置分类仍按 ID 认；另建的同名分类是自建的。
+        val renamed = seed("其他", name = "杂项")
+        assertEquals(mapOf(renamed.id to "其他"), DefaultSeed.seedKeys(listOf(category("n", "其他"), renamed)))
+    }
 
     @Test
     fun `自建按先后取空闲色`() = check(listOf(seed("餐饮"), category("x"), category("y")), 0, 28, 10)

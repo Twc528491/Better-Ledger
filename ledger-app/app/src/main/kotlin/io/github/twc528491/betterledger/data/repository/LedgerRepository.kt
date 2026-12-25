@@ -11,6 +11,7 @@ import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
 import io.github.twc528491.betterledger.data.local.entity.LedgerEntity
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.domain.model.AccountType
+import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.util.TimeUtils
@@ -116,6 +117,48 @@ object DefaultSeed {
     fun keysById(ledgerId: String): Map<String, String> =
         EXPENSE_CATEGORIES.associateBy { categoryId(ledgerId, CategoryType.EXPENSE, it) } +
             INCOME_CATEGORIES.associateBy { categoryId(ledgerId, CategoryType.INCOME, it) }
+
+    /**
+     * 预置分类 ID → 种子键，[categories] 可以包含多个账本。
+     *
+     * 先按 ID 认，改过名也认得出。0.3.0 之前建的账本，预置分类的 ID 是随机的（从备份恢复后仍是），
+     * 这时按名称认：只看一级分类，名称要与中文或英文预置名完全相同，而且这个账本里没有按 ID 认出的同一项。
+     */
+    fun seedKeys(categories: List<Category>, keysOf: (ledgerId: String) -> Map<String, String> = ::keysById): Map<String, String> {
+        val found = HashMap<String, String>()
+        categories.forEach { c -> keysOf(c.ledgerId)[c.id]?.let { found[c.id] = it } }
+        val taken = categories.mapNotNullTo(HashSet()) { c -> found[c.id]?.let { Triple(c.ledgerId, c.type, it) } }
+        categories.filter { it.parentId == null && it.id !in found }
+            .sortedWith(compareBy({ it.isArchived }, { it.sortOrder }, { it.id }))
+            .forEach { c ->
+                val key = keyByName(c.type, c.name) ?: return@forEach
+                if (taken.add(Triple(c.ledgerId, c.type, key))) found[c.id] = key
+            }
+        return found
+    }
+
+    private fun keyByName(type: CategoryType, name: String): String? {
+        val keys = if (type == CategoryType.EXPENSE) EXPENSE_CATEGORIES else INCOME_CATEGORIES
+        val trimmed = name.trim()
+        return trimmed.takeIf { it in keys } ?: KEY_BY_ENGLISH_NAME[trimmed]?.takeIf { it in keys }
+    }
+
+    /** 英文预置名 → 种子键，与 `values-en` 里的 `seed_cat_*` 一致（有单元测试核对）。 */
+    internal val KEY_BY_ENGLISH_NAME: Map<String, String> = mapOf(
+        "Food" to "餐饮", "Transport" to "交通", "Shopping" to "购物", "Housing" to "居住",
+        "Entertainment" to "娱乐", "Medical" to "医疗", "Household" to "日用", "Clothing" to "服饰",
+        "Phone" to "通讯", "Education" to "教育", "Fitness" to "运动", "Travel" to "旅行",
+        "Pets" to "宠物", "Gifts" to "人情", "Car" to "汽车", "Electronics" to "数码",
+        "Childcare" to "育儿", "Office" to "办公", "Utilities" to "水电", "Beauty" to "美容",
+        "Insurance" to "保险", "Repairs" to "维修", "Taxes" to "税费", "Subscriptions" to "订阅",
+        "Groceries" to "生鲜", "Snacks" to "零食", "Coffee" to "咖啡", "Housekeeping" to "家政",
+        "Shipping" to "快递", "Donations" to "捐赠", "Tobacco & alcohol" to "烟酒", "Other" to "其他",
+        "Salary" to "工资", "Bonus" to "奖金", "Side job" to "兼职", "Business" to "经营",
+        "Investments" to "理财", "Reimbursement" to "报销", "Gift money" to "礼金", "Refunds" to "退款",
+        "Rental income" to "租金", "Dividends" to "分红", "Interest" to "利息", "Allowances" to "补贴",
+        "Scholarships" to "奖学金", "Royalties" to "稿费", "Commissions" to "佣金", "Resale" to "二手出售",
+        "Other income" to "其他收入",
+    )
 }
 
 class LedgerRepository(

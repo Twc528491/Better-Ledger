@@ -156,6 +156,7 @@ class CategoryVisualsTest {
             val iconKey = CategoryVisuals.iconKeyFor(key, type)
             val englishName = english[iconKey] ?: error("缺少英文种子名：seed_cat_$iconKey")
             assertEquals(englishName, iconKey, CategoryVisuals.iconKeyFor(englishName, type))
+            assertEquals(englishName, key, DefaultSeed.KEY_BY_ENGLISH_NAME[englishName])
             assertEquals(englishName, iconKey, CategoryVisuals.iconKeyFor(englishName.uppercase(), type))
         }
     }

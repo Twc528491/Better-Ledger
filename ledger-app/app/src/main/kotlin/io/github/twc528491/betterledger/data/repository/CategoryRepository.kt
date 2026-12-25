@@ -57,10 +57,12 @@ class CategoryRepository(
         database.transactionDao().observeCategoryFirstUse()
             .map { rows -> rows.associate { it.categoryId to it.firstUsedAt } }
             .distinctUntilChanged(),
-    ) { categories, firstUsedAt ->
+    ) { entities, firstUsedAt ->
+        val categories = entities.map { it.toDomain() }
+        val keys = DefaultSeed.seedKeys(categories) { ledgerId -> seedKeys.getOrPut(ledgerId) { DefaultSeed.keysById(ledgerId) } }
         CategoryColorSlots.assign(
-            categories.map { it.toDomain() }, firstUsedAt,
-            seedKeyOf = { seedKeys.getOrPut(it.ledgerId) { DefaultSeed.keysById(it.ledgerId) }[it.id] },
+            categories, firstUsedAt,
+            seedKeyOf = { keys[it.id] },
             nameKeyOf = { CategoryNameKeys.keyFor(it.name, it.type) },
         )
     }.distinctUntilChanged()
