@@ -419,7 +419,7 @@ internal class CapsuleWindows(
                     last = 0L
                 }
                 withFrameNanos { time ->
-                    if (last != 0L) shown += ((time - last) / 1e6f).coerceAtMost(17f) / YIELD_MS
+                    if (last != 0L) shown += ((time - last) / 1e6f).coerceAtMost(YIELD_STEP_MS) / YIELD_MS
                     if (pane.stage.isStill) shown = 1f
                     last = time
                     shown = shown.coerceAtMost(1f)
@@ -575,6 +575,8 @@ internal class CapsuleWindows(
     private companion object {
         const val PREPARE_AFTER_MS = 400L
         const val YIELD_MS = 120f
+        /** 每帧最多走这么多：两个窗口上屏差一帧时，亮度的差别也小到看不出。 */
+        const val YIELD_STEP_MS = 8.5f
         const val SHADOW_STEPS = 6
     }
 }

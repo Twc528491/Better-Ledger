@@ -85,13 +85,29 @@ class PanelMotionTest {
         nextLine = NextLineGeometry("category", 538f, isRowOnly = true), primary = button, secondary = ignore, firstKeyTop = null,
     )
 
-    private fun frame(route: StageRoute, open: Float, result: Float = 0f, isIgnored: Boolean = false) = stageFrame(
+    private fun frame(route: StageRoute, open: Float, result: Float = 0f, isIgnored: Boolean = false, isSimple: Boolean = false) = stageFrame(
         geometry,
         StageValues(
             route, open, capsule = 1f, result = result, pull = 0f, panelHeight = 432f, dim = 0.12f,
-            isIconFlying = true, isIgnored = isIgnored, resultColor = Color.Black,
+            isIconFlying = true, isIgnored = isIgnored, resultColor = Color.Black, isSimple = isSimple,
         ),
     )
+
+    @Test
+    fun `降级时金额随内容一起出现，不会等到停稳才跳出来`() {
+        for (i in 0..999) {
+            val f = frame(StageRoute.CAPSULE, i / 1000f, isSimple = true)
+            val whole = f.amount!![1]
+            val target = if (i < 200) geometry.capsuleAmount!!.whole else geometry.panelAmount!!.whole
+            assertEquals(target.centerX, whole.centerX, 0f)
+            assertEquals(target.fontSize, whole.fontSize, 0f)
+            assertEquals(if (i < 200) 0f else 1f, whole.thinAlpha, 0f)
+            if (i >= 200) assertEquals(0f, whole.boldAlpha, 0f)
+            assertEquals(f.block("buttons").alpha, f.block("amount").alpha, 0f)
+        }
+        assertEquals(1f, frame(StageRoute.CAPSULE, 0.9f, isSimple = true).block("amount").alpha, 0f)
+        assertEquals(1f, frame(StageRoute.CAPSULE, 0f, isSimple = true).amount!![1].boldAlpha, 0f)
+    }
 
     @Test
     fun `两头正好是胶囊和面板`() {

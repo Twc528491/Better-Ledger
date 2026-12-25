@@ -284,9 +284,12 @@ internal fun stageFrame(g: StageGeometry, v: StageValues): StageFrame {
     val amount = if (isCapsule && q < 1f && capsuleAmount != null) {
         List(3) { i ->
             val a = capsuleAmount[i]
-            val b = panelAmount?.get(i)?.takeIf { !v.isSimple }
-            if (b == null) {
+            val b = panelAmount?.get(i)
+            if (b == null || v.isSimple && q < 0.2f) {
                 PieceFrame(a.centerX, a.baseline, a.fontSize, 1f, 1f - window(q, 0f, 0.2f), 0f)
+            } else if (v.isSimple) {
+                // 不飞过去：胶囊上的淡出之后，面板上的在自己的位置随整层内容淡入。
+                PieceFrame(b.centerX, b.baseline, b.fontSize, 1f, 0f, 1f)
             } else {
                 PieceFrame(
                     centerX = lerp(a.centerX, b.centerX, q),
