@@ -26,9 +26,6 @@ interface TagDao {
     @Query("DELETE FROM tag")
     suspend fun deleteAll()
 
-    @Query("SELECT COUNT(*) FROM tag WHERE ledgerId = :ledgerId AND name = :name")
-    suspend fun countSameName(ledgerId: String, name: String): Int
-
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(tag: TagEntity)
 

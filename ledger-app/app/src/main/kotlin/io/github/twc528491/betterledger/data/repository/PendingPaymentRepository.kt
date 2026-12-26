@@ -522,14 +522,6 @@ class PendingPaymentRepository(private val database: AppDatabase) {
         Unit
     }
 
-    private inline fun <T> runRepo(block: () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
-
     companion object {
         const val DEFAULT_RETENTION_DAYS = 7L
         const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L

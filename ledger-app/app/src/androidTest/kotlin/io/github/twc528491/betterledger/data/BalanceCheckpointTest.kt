@@ -56,7 +56,7 @@ class BalanceCheckpointTest {
             .allowMainThreadQueries()
             .build()
         settings = SettingsRepository(context)
-        ledgerRepo = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
+        ledgerRepo = LedgerRepository(db, settings)
         accountRepo = AccountRepository(db)
         txRepo = TransactionRepository(db)
         checkpoints = BalanceCheckpointRepository(db, txRepo)

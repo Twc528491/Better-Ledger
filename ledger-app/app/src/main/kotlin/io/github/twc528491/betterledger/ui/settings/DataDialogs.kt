@@ -2,18 +2,10 @@ package io.github.twc528491.betterledger.ui.settings
 
 import android.net.Uri
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,15 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.backup.BackupRepository
 import io.github.twc528491.betterledger.data.backup.RestoreOutcome
+import io.github.twc528491.betterledger.ui.common.CheckRow
+import io.github.twc528491.betterledger.ui.common.FieldError
+import io.github.twc528491.betterledger.ui.common.LedgerConfirmDialog
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.common.rememberHapticReject
@@ -130,7 +122,6 @@ suspend fun <T> runAfterOptionalBackup(
 
 /** 不可撤销操作确认框的文案（彻底删除 / 合并账户）。 */
 data class IrreversibleActionTexts(
-    @StringRes val backupFirst: Int,
     @StringRes val working: Int,
     @StringRes val workingWithBackup: Int,
     @StringRes val confirm: Int,
@@ -139,15 +130,13 @@ data class IrreversibleActionTexts(
 ) {
     companion object {
         val PURGE = IrreversibleActionTexts(
-            backupFirst = R.string.set_purge_backup_first,
             working = R.string.set_purge_working,
             workingWithBackup = R.string.set_purge_working_backup,
-            confirm = R.string.set_purge_confirm,
+            confirm = R.string.action_purge,
             failed = R.string.set_delete_failed,
             backupFailed = R.string.set_purge_backup_failed,
         )
         val MERGE_ACCOUNT = IrreversibleActionTexts(
-            backupFirst = R.string.account_merge_backup_first,
             working = R.string.account_merge_working,
             workingWithBackup = R.string.account_merge_working_backup,
             confirm = R.string.account_merge_confirm,
@@ -158,124 +147,86 @@ data class IrreversibleActionTexts(
 }
 
 /**
- * 彻底删除确认框（分类 / 商家 / 标签 / 账户 / 账本共用）：
- * 说明影响范围、强调不可撤销，并默认勾选“删除前先立即备份”。
+ * 彻底删除确认框（分类 / 商家 / 标签 / 账户 / 账本共用）：写明影响范围，默认勾选“先备份一次”。
+ * [impact] 为 null 表示还在统计，这时不能确认；[blockedReason] 非空时只显示原因和“好的”。
  */
 @Composable
 fun PurgeDialog(
     container: AppContainer,
-    title: String,
-    impact: String,
+    name: String,
+    impact: String?,
     onDismiss: () -> Unit,
-    onPurged: () -> Unit,
     purge: suspend () -> Result<Unit>,
+    onPurged: () -> Unit = onDismiss,
     confirmEnabled: Boolean = true,
+    blockedReason: String? = null,
     extra: @Composable ColumnScope.() -> Unit = {},
 ) = IrreversibleActionDialog(
     container = container,
-    title = title,
+    title = stringResource(R.string.set_purge_title, name),
     impact = impact,
     texts = IrreversibleActionTexts.PURGE,
     onDismiss = onDismiss,
-    onDone = onPurged,
     action = purge,
+    onDone = onPurged,
     confirmEnabled = confirmEnabled,
+    blockedReason = blockedReason,
     extra = extra,
 )
 
-/**
- * 不可撤销操作的通用确认框：说明影响范围、强调不可撤销，
- * 并默认勾选“先立即备份”（备份失败则不执行）。
- */
+/** 不能恢复的操作的通用确认框，默认先备份一次；备份失败就不执行。完成后关闭。 */
 @Composable
 fun IrreversibleActionDialog(
     container: AppContainer,
     title: String,
-    impact: String,
+    impact: String?,
     texts: IrreversibleActionTexts,
     onDismiss: () -> Unit,
-    onDone: () -> Unit,
     action: suspend () -> Result<Unit>,
+    onDone: () -> Unit = onDismiss,
     confirmEnabled: Boolean = true,
+    blockedReason: String? = null,
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
+    if (blockedReason != null) {
+        LedgerConfirmDialog(title = title, text = blockedReason, onDismiss = onDismiss)
+        return
+    }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val hapticDelete = rememberHapticDelete()
-    val hapticReject = rememberHapticReject()
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var backupFirst by remember { mutableStateOf(true) }
-
-    AlertDialog(
-        onDismissRequest = { if (!working) onDismiss() },
-        title = { Text(title) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 520.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-            ) {
-                Text(impact)
-                extra()
-                Text(
-                    stringResource(R.string.set_purge_irreversible),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !working) { backupFirst = !backupFirst },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = backupFirst, onCheckedChange = null, enabled = !working)
-                    Text(
-                        stringResource(texts.backupFirst),
-                        modifier = Modifier.padding(start = LedgerSpacing.xs),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                if (working) {
-                    Text(
-                        stringResource(if (backupFirst) texts.workingWithBackup else texts.working),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    LedgerConfirmDialog(
+        title = title,
+        text = impact?.let { it + stringResource(R.string.set_sentence_separator) + stringResource(R.string.set_purge_irreversible) }
+            ?: stringResource(R.string.set_purge_counting),
+        confirmLabel = stringResource(texts.confirm),
+        confirmEnabled = confirmEnabled && impact != null,
+        working = working,
+        onDismiss = onDismiss,
+        onConfirm = {
+            hapticDelete()
+            working = true
+            error = null
+            scope.launch {
+                runAfterOptionalBackup(container, backupFirst, texts.backupFailed, action)
+                    .onSuccess { onDone() }
+                    .onFailure { error = it.userMessage(context, texts.failed) }
+                working = false
             }
         },
-        confirmButton = {
-            TextButton(
-                enabled = confirmEnabled && !working,
-                onClick = {
-                    hapticDelete()
-                    working = true
-                    error = null
-                    scope.launch {
-                        runAfterOptionalBackup(container, backupFirst, texts.backupFailed, action)
-                            .onSuccess {
-                                working = false
-                                onDone()
-                            }
-                            .onFailure {
-                                hapticReject()
-                                error = it.userMessage(context, texts.failed)
-                                working = false
-                            }
-                    }
-                },
-            ) {
-                Text(
-                    stringResource(texts.confirm),
-                    color = if (confirmEnabled && !working) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !working, onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
+    ) {
+        extra()
+        CheckRow(stringResource(R.string.set_backup_first), backupFirst, enabled = !working) { backupFirst = it }
+        if (working) {
+            Text(
+                stringResource(if (backupFirst) texts.workingWithBackup else texts.working),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FieldError(error)
+    }
 }

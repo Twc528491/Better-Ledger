@@ -200,7 +200,7 @@
     <string name="account_no_transactions">No transactions in this account yet</string>
     <string name="account_no_transactions_hint">Transactions and transfers will show up here</string>
     <string name="account_purge_calculating">Calculating what will be deleted…</string>
-    <string name="account_purge_impact">This permanently deletes the account “%1$s”, %2$s involving it in all ledgers, and %3$s.</string>
+    <string name="account_purge_impact">This deletes the account along with %1$s and %2$s.</string>
     <plurals name="account_purge_ledgers_note">
         <item quantity="one">These transactions are in %1$d ledger.</item>
         <item quantity="other">These transactions span %1$d ledgers.</item>

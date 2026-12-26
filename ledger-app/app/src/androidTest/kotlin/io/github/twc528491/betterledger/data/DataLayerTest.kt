@@ -61,13 +61,13 @@ class DataLayerTest {
             .allowMainThreadQueries()
             .build()
         settings = SettingsRepository(context)
-        ledgerRepo = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
+        ledgerRepo = LedgerRepository(db, settings)
         accountRepo = AccountRepository(db)
         categoryRepo = CategoryRepository(db)
         txRepo = TransactionRepository(db)
         budgetRepo = BudgetRepository(db, categoryRepo)
         merchantRepo = MerchantRepository(db)
-        tagRepo = TagRepository(db.tagDao())
+        tagRepo = TagRepository(db)
     }
 
     @After
@@ -186,7 +186,7 @@ class DataLayerTest {
         txRepo.softDelete(first.id).getOrThrow()
         assertEquals(usedAt, row(custom.id))
 
-        categoryRepo.rename(food.id, "吃的").getOrThrow()
+        categoryRepo.save(food.id, "吃的", food.iconKey).getOrThrow()
         val slots = categoryRepo.colorSlots.first()
         assertEquals(0, slots[food.id])
         assertEquals(28, slots[custom.id])
@@ -364,7 +364,7 @@ class DataLayerTest {
         budgetRepo.setBudget(ledgerId, "2026-11", null, 100000, "CNY").getOrThrow()
         budgetRepo.setBudget(ledgerId, "2026-11", foodId, 20000, "CNY").getOrThrow()
         budgetRepo.setBudget(ledgerId, "2026-11", otherId, 30000, "CNY").getOrThrow()
-        categoryRepo.setArchived(otherId, true).getOrThrow()
+        categoryRepo.setArchived(listOf(otherId), true).getOrThrow()
 
         assertEquals(2, budgetRepo.carryOver(ledgerId, "2026-12").getOrThrow())
         assertEquals(
@@ -419,7 +419,7 @@ class DataLayerTest {
         val child = categoryRepo.addCategory(ledgerId, "外卖", CategoryType.EXPENSE, db.categoryDao().getByLedger(ledgerId).first { it.name == "餐饮" }.id).getOrThrow()
         assertTrue(categoryRepo.addCategory(ledgerId, "外卖", CategoryType.EXPENSE, child.parentId).isFailure) // 同级同名拒绝
         // 重命名为原名（排除自身）应成功
-        assertTrue(categoryRepo.rename(child.id, "外卖").isSuccess)
+        assertTrue(categoryRepo.save(child.id, "外卖", child.iconKey).isSuccess)
     }
 
     @Test
@@ -432,12 +432,12 @@ class DataLayerTest {
         assertTrue(categoryRepo.addCategory(ledgerId, "空图标", CategoryType.EXPENSE, iconKey = " ").isFailure)
         assertTrue(db.categoryDao().getByLedger(ledgerId).none { it.name == "空图标" })
 
-        categoryRepo.setIconKey(pets.id, "gift").getOrThrow()
+        categoryRepo.save(pets.id, pets.name, "gift").getOrThrow()
         assertEquals("gift", db.categoryDao().getById(pets.id)?.iconKey)
-        categoryRepo.setIconKey(pets.id, null).getOrThrow()
+        categoryRepo.save(pets.id, pets.name, null).getOrThrow()
         assertEquals(null, db.categoryDao().getById(pets.id)?.iconKey)
-        assertTrue(categoryRepo.setIconKey(pets.id, "x".repeat(100)).isFailure)
-        assertTrue(categoryRepo.setIconKey("missing", "pets").isFailure)
+        assertTrue(categoryRepo.save(pets.id, pets.name, "x".repeat(100)).isFailure)
+        assertTrue(categoryRepo.save("missing", "宠物", "pets").isFailure)
         // 更换图标不改变名称与排序。
         val after = db.categoryDao().getById(pets.id)!!
         assertEquals("猫粮", after.name)
@@ -531,7 +531,7 @@ class DataLayerTest {
         val oldCategories = categoryRepo.getByLedger(ledgerId)
         val renamed = oldCategories.first { it.name == "餐饮" }
         val deletedLegacy = oldCategories.first { it.name == "交通" }
-        categoryRepo.rename(renamed.id, "家常菜").getOrThrow()
+        categoryRepo.save(renamed.id, "家常菜", renamed.iconKey).getOrThrow()
         categoryRepo.delete(deletedLegacy.id).getOrThrow()
 
         val deletedAddition = categoryRepo.addCategory(

@@ -1,11 +1,10 @@
 package io.github.twc528491.betterledger.data.repository
 
 import androidx.annotation.StringRes
+import androidx.room.withTransaction
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.TextResolver
-import io.github.twc528491.betterledger.data.local.dao.AccountDao
-import io.github.twc528491.betterledger.data.local.dao.CategoryDao
-import io.github.twc528491.betterledger.data.local.dao.LedgerDao
+import io.github.twc528491.betterledger.data.local.database.AppDatabase
 import io.github.twc528491.betterledger.data.local.entity.AccountEntity
 import io.github.twc528491.betterledger.data.local.entity.CategoryEntity
 import io.github.twc528491.betterledger.data.local.entity.LedgerEntity
@@ -15,11 +14,12 @@ import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.util.TimeUtils
+import io.github.twc528491.betterledger.util.UserFacingException
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.util.UUID
 
 /**
  * 新账本预置的默认分类；既有账本只通过用户主动触发的补充操作添加新增项。
@@ -162,13 +162,14 @@ object DefaultSeed {
 }
 
 class LedgerRepository(
-    private val ledgerDao: LedgerDao,
-    private val accountDao: AccountDao,
-    private val categoryDao: CategoryDao,
+    private val database: AppDatabase,
     private val settings: SettingsRepository,
     /** 预置数据的显示语言；为 null（测试）时使用中文种子键。 */
     private val text: TextResolver? = null,
 ) {
+    private val ledgerDao = database.ledgerDao()
+    private val accountDao = database.accountDao()
+    private val categoryDao = database.categoryDao()
 
     /** 进程内防重入（首次启动初始化只应执行一次）。 */
     private val ensureStarted = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -216,11 +217,14 @@ class LedgerRepository(
         settings.setCurrentLedgerId(ledger.id)
     }
 
-    suspend fun createLedger(name: String, baseCurrency: String = "CNY"): Ledger {
+    /** 新建账本。名称不能与其他账本相同，已归档的也算；以前已经同名的照常使用。 */
+    suspend fun createLedger(name: String, baseCurrency: String = "CNY"): Ledger = database.withTransaction {
+        val trimmed = name.trim()
+        requireFreeName(trimmed, exceptId = null)
         val now = TimeUtils.now()
         val ledger = LedgerEntity(
             id = UUID.randomUUID().toString(),
-            name = name,
+            name = trimmed,
             baseCurrency = baseCurrency,
             createdAt = now,
             updatedAt = now,
@@ -230,7 +234,25 @@ class LedgerRepository(
         // 决策 7：新账本预置少量默认分类（全部可编辑、可归档）；账户全局共享，
         // 仅当没有同币种的可用账户时才补建一个现金账户，保证开箱即记。
         seedLedgerData(ledger)
-        return ledger.toDomain()
+        ledger.toDomain()
+    }
+
+    suspend fun renameLedger(id: String, newName: String): Result<Unit> = runRepo {
+        database.withTransaction {
+            val ledger = ledgerDao.getById(id) ?: throw UserFacingException(R.string.err_ledger_not_found)
+            val trimmed = newName.trim()
+            if (trimmed == ledger.name) return@withTransaction
+            requireFreeName(trimmed, exceptId = id)
+            ledgerDao.update(ledger.copy(name = trimmed, updatedAt = TimeUtils.now()))
+        }
+    }
+
+    private suspend fun requireFreeName(name: String, exceptId: String?) {
+        if (name.isEmpty()) throw UserFacingException(R.string.err_name_empty)
+        val taken = ledgerDao.getAll().filter { it.name.trim() == name && it.id != exceptId }
+        if (taken.isEmpty()) return
+        throw if (taken.all { it.isArchived }) UserFacingException(R.string.err_duplicate_archived, name)
+        else UserFacingException(R.string.err_ledger_duplicate)
     }
 
     /** 为新账本写入默认分类；没有可用的同币种账户时再建一个现金账户（保证开箱即记）。 */
@@ -279,9 +301,11 @@ class LedgerRepository(
         )
     }
 
-    suspend fun setLedgerArchived(id: String, archived: Boolean) {
-        val ledger = ledgerDao.getById(id) ?: return
-        ledgerDao.update(ledger.copy(isArchived = archived, updatedAt = TimeUtils.now()))
+    suspend fun setLedgerArchived(id: String, archived: Boolean): Result<Unit> = runRepo {
+        database.withTransaction {
+            val ledger = ledgerDao.getById(id) ?: throw UserFacingException(R.string.err_ledger_not_found)
+            ledgerDao.update(ledger.copy(isArchived = archived, updatedAt = TimeUtils.now()))
+        }
     }
 
     /** 恢复后当前账本 ID 失效时，自动选择第一个有效账本。 */

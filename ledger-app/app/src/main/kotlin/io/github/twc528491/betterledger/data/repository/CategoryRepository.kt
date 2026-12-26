@@ -9,14 +9,13 @@ import io.github.twc528491.betterledger.domain.calc.CategoryColorSlots
 import io.github.twc528491.betterledger.domain.calc.CategoryNameKeys
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
-import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 分类图标 key 的数据层校验。数据层不依赖 UI 图标库：只保证 key 为 null 或简短非空字符串；
@@ -151,8 +150,7 @@ class CategoryRepository(
                     if (parent.parentId != null) throw UserFacingException(R.string.err_category_max_depth)
                     if (parent.type != type) throw UserFacingException(R.string.err_parent_child_type)
                 }
-                val count = categoryDao.countSameName(ledgerId, type, parentId, trimmed)
-                if (count > 0) throw UserFacingException(R.string.err_category_duplicate)
+                requireFreeName(ledgerId, type, parentId, trimmed, exceptId = null)
                 val maxSort = categoryDao.getByLedgerAndType(ledgerId, type)
                     .filter { it.parentId == parentId }
                     .maxOfOrNull { it.sortOrder } ?: -1
@@ -175,76 +173,55 @@ class CategoryRepository(
         }
     }
 
-    /** 重命名（保持层级与类型不变）。 */
-    suspend fun rename(id: String, newName: String): Result<Unit> {
-        return try {
-            database.withTransaction {
-                val entity = categoryDao.getById(id) ?: throw UserFacingException(R.string.err_category_not_found)
-                val trimmed = newName.trim()
-                if (trimmed.isEmpty()) throw UserFacingException(R.string.err_name_empty)
-                val count = categoryDao.countSameName(
-                    entity.ledgerId,
-                    entity.type,
-                    entity.parentId,
-                    trimmed,
-                    excludeId = entity.id,
-                )
-                if (count > 0) throw UserFacingException(R.string.err_category_duplicate)
-                categoryDao.update(entity.copy(name = trimmed))
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+    /** 保存名称和图标，要么都成功，要么都不变；层级与类型不变。[iconKey] 为 null 时按名称自动匹配图标。 */
+    suspend fun save(id: String, newName: String, iconKey: String?): Result<Unit> = runRepo {
+        val icon = CategoryIconKeys.normalize(iconKey)
+        database.withTransaction {
+            val entity = categoryDao.getById(id) ?: throw UserFacingException(R.string.err_category_not_found)
+            val trimmed = newName.trim()
+            if (trimmed.isEmpty()) throw UserFacingException(R.string.err_name_empty)
+            if (trimmed != entity.name) requireFreeName(entity.ledgerId, entity.type, entity.parentId, trimmed, exceptId = id)
+            categoryDao.update(entity.copy(name = trimmed, iconKey = icon))
         }
     }
 
-    /** 更换分类图标；null 恢复为按名称自动匹配。仅修改图标，不影响名称、层级与排序。 */
-    suspend fun setIconKey(id: String, iconKey: String?): Result<Unit> {
-        return try {
-            val normalized = CategoryIconKeys.normalize(iconKey)
-            database.withTransaction {
-                val entity = categoryDao.getById(id) ?: throw UserFacingException(R.string.err_category_not_found)
-                if (entity.iconKey != normalized) {
-                    categoryDao.update(entity.copy(iconKey = normalized))
-                }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    private suspend fun requireFreeName(ledgerId: String, type: CategoryType, parentId: String?, name: String, exceptId: String?) {
+        val taken = categoryDao.getByLedgerAndType(ledgerId, type)
+            .filter { it.parentId == parentId && it.name == name && it.id != exceptId }
+        if (taken.isEmpty()) return
+        throw if (taken.all { it.isArchived }) UserFacingException(R.string.err_duplicate_deleted, name)
+        else UserFacingException(R.string.err_category_duplicate)
     }
 
-    /** 归档 / 恢复归档。 */
-    suspend fun setArchived(id: String, archived: Boolean): Result<Unit> {
-        val entity = categoryDao.getById(id) ?: return Result.failure(UserFacingException(R.string.err_category_not_found))
-        return try {
-            categoryDao.update(entity.copy(isArchived = archived))
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+    /** 把这几个分类一起归档或恢复，用于撤销 [delete] 和 [restore]；期间被彻底删除的跳过。 */
+    suspend fun setArchived(ids: Collection<String>, archived: Boolean): Result<Unit> = runRepo {
+        database.withTransaction {
+            ids.forEach { id -> categoryDao.getById(id)?.let { categoryDao.update(it.copy(isArchived = archived)) } }
         }
     }
 
     /**
-     * 删除分类采用软归档，保留交易与预算中的 categoryId。
+     * 删除分类采用软归档，保留账单与预算中的 categoryId。
      * 删除一级分类时同步归档其二级分类，避免留下看不见父级的活动子分类。
+     * 返回这次真正改成已删除的 ID：之前就单独删掉的二级不在其中，撤销时也就不会恢复它们。
      */
-    suspend fun delete(id: String): Result<Unit> {
-        return try {
-            database.withTransaction {
-                val entity = categoryDao.getById(id) ?: throw UserFacingException(R.string.err_category_not_found)
-                val all = categoryDao.getByLedger(entity.ledgerId)
-                if (entity.parentId == null) {
-                    all.filter { it.parentId == entity.id && !it.isArchived }
-                        .forEach { categoryDao.update(it.copy(isArchived = true)) }
-                }
-                if (!entity.isArchived) {
-                    categoryDao.update(entity.copy(isArchived = true))
-                }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+    suspend fun delete(id: String): Result<List<String>> = runRepo {
+        database.withTransaction {
+            val entity = categoryDao.getById(id) ?: throw UserFacingException(R.string.err_category_not_found)
+            val children = if (entity.parentId == null) categoryDao.getByLedger(entity.ledgerId).filter { it.parentId == id } else emptyList()
+            (children + entity).filterNot { it.isArchived }
+                .onEach { categoryDao.update(it.copy(isArchived = true)) }
+                .map { it.id }
+        }
+    }
+
+    /** 恢复已删除的分类；它的一级分类也已删除时一起恢复一级。恢复一级只恢复它自己。返回实际恢复的 ID。 */
+    suspend fun restore(id: String): Result<List<String>> = runRepo {
+        database.withTransaction {
+            val entity = categoryDao.getById(id) ?: throw UserFacingException(R.string.err_category_not_found)
+            listOfNotNull(entity.parentId?.let { categoryDao.getById(it) }, entity).filter { it.isArchived }
+                .onEach { categoryDao.update(it.copy(isArchived = false)) }
+                .map { it.id }
         }
     }
 

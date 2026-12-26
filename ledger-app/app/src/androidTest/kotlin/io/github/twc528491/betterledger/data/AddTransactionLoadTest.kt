@@ -33,8 +33,8 @@ class AddTransactionLoadTest {
 
     private fun viewModel() = fixture.db.let { db ->
         AddTransactionViewModel(
-            LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), fixture.settings),
-            AccountRepository(db), CategoryRepository(db), MerchantRepository(db), TagRepository(db.tagDao()),
+            LedgerRepository(db, fixture.settings),
+            AccountRepository(db), CategoryRepository(db), MerchantRepository(db), TagRepository(db),
             fixture.transactions, BalanceCheckpointRepository(db, fixture.transactions), fixture.settings,
         )
     }

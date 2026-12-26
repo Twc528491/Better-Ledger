@@ -61,13 +61,13 @@ class PurgeRepositoryTest {
             .allowMainThreadQueries()
             .build()
         val settings = SettingsRepository(context)
-        ledgerRepo = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
+        ledgerRepo = LedgerRepository(db, settings)
         accountRepo = AccountRepository(db)
         categoryRepo = CategoryRepository(db)
         txRepo = TransactionRepository(db)
         budgetRepo = BudgetRepository(db, categoryRepo)
         merchantRepo = MerchantRepository(db)
-        tagRepo = TagRepository(db.tagDao())
+        tagRepo = TagRepository(db)
         recurringRepo = RecurringChargeRepository(db, txRepo)
         purgeRepo = PurgeRepository(db)
     }
@@ -233,7 +233,7 @@ class PurgeRepositoryTest {
         val ledgerId = seededLedgerId()
         val root = expenseCategory(ledgerId)
         val child = categoryRepo.addCategory(ledgerId, "午餐", CategoryType.EXPENSE, root).getOrThrow().id
-        categoryRepo.setArchived(root, true).getOrThrow()
+        categoryRepo.setArchived(listOf(root), true).getOrThrow()
 
         val plan = purgeRepo.categoryPlan(root)
         assertTrue(plan.blocked)

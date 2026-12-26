@@ -57,7 +57,7 @@ class MerchantCategoryTest {
 
         repo.assignToCategory(shared.id, "travel").getOrThrow()
         assertEquals(listOf(shared.id), repo.observeByCategory("l1", "travel").first().map { it.id })
-        repo.replaceCategories(shared.id, setOf("salary")).getOrThrow()
+        repo.save(shared.id, shared.name, setOf("salary")).getOrThrow()
         assertEquals(setOf("salary"), repo.getCategoryIdsByMerchant(shared.id))
         assertEquals(listOf(foodOnly.id), repo.getByCategory("l1", "food").map { it.id })
     }
@@ -71,7 +71,7 @@ class MerchantCategoryTest {
         db.categoryDao().update(category.copy(isArchived = true))
         assertTrue(repo.getByCategory("l1", "old").isEmpty())
         assertTrue(repo.assignToCategory(merchant.id, "old").isFailure)
-        repo.replaceCategories(merchant.id, emptySet()).getOrThrow()
+        repo.save(merchant.id, merchant.name, emptySet()).getOrThrow()
         assertEquals(setOf("old"), repo.getCategoryIdsByMerchant(merchant.id))
     }
 }

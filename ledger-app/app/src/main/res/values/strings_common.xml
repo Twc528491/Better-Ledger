@@ -45,4 +45,17 @@
     <string name="label_yesterday">昨天</string>
     <string name="label_day_before_yesterday">前天</string>
 
+    <string name="action_create">新建</string>
+    <string name="action_sort">排序</string>
+    <string name="field_name">名称</string>
+    <string name="filter_all">全部</string>
+    <string name="name_deleted">%1$s（已删除）</string>
+    <string name="group_deleted">已删除</string>
+    <string name="group_archived">已归档</string>
+    <string name="undo_deleted">已删除“%1$s”</string>
+    <string name="undo_archived">已归档“%1$s”</string>
+    <string name="undo_restored">已恢复“%1$s”</string>
+    <string name="undo_failed">没有撤销成功，请重试</string>
+    <string name="restore_failed">没有恢复成功，请重试</string>
+    <string name="archive_failed">没有归档成功，请重试</string>
 </resources>

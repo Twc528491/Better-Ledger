@@ -70,7 +70,7 @@ class SensingFixture(private val realHost: CapsuleHost? = null) {
         settings.setPaymentBannerDelaySeconds(0)
         settings.setLastUsedAccountId(null)
 
-        val ledgers = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
+        val ledgers = LedgerRepository(db, settings)
         transactions = TransactionRepository(db)
         pending = PendingPaymentRepository(db)
         ledgers.ensureDefaultLedger()

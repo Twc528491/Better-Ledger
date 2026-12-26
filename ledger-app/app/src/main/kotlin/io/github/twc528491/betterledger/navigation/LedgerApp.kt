@@ -37,6 +37,7 @@ import io.github.twc528491.betterledger.ui.settings.BookkeepingSettingsScreen
 import io.github.twc528491.betterledger.ui.settings.BudgetsScreen
 import io.github.twc528491.betterledger.ui.settings.CategoriesScreen
 import io.github.twc528491.betterledger.ui.settings.DataScreen
+import io.github.twc528491.betterledger.ui.settings.LedgersScreen
 import io.github.twc528491.betterledger.ui.settings.MerchantsScreen
 import io.github.twc528491.betterledger.ui.settings.NotificationSamplesScreen
 import io.github.twc528491.betterledger.ui.settings.RecurringChargesScreen
@@ -73,6 +74,7 @@ object Routes {
     const val BACKUPS = "backups"
     const val MERCHANTS = "merchants"
     const val TAGS = "tags"
+    const val LEDGERS = "ledgers"
     const val RECURRING_CHARGES = "recurring_charges"
     const val AUTO_BOOKKEEPING = "auto_bookkeeping"
     const val NOTIFICATION_SAMPLES = "notification_samples"
@@ -172,6 +174,7 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.DATA) { DataScreen(container, navController) }
             composable(Routes.BACKUPS) { BackupsScreen(container, navController) }
             composable(Routes.MERCHANTS) { MerchantsScreen(container, navController) }
+            composable(Routes.LEDGERS) { LedgersScreen(container, navController) }
             composable(Routes.TAGS) { TagsScreen(container, navController) }
             composable(Routes.CALIBRATION) { CalibrationListScreen(container, navController) }
             composable(Routes.ACCOUNT_DETAIL) { entry ->

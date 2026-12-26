@@ -1,38 +1,27 @@
 package io.github.twc528491.betterledger.ui.settings
 
-import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.res.stringResource
-import io.github.twc528491.betterledger.R
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,45 +33,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
 import io.github.twc528491.betterledger.ui.common.CategoryIconLibrary
 import io.github.twc528491.betterledger.ui.common.CategoryVisuals
 import io.github.twc528491.betterledger.ui.common.LibraryIcon
+import io.github.twc528491.betterledger.ui.common.PairedButtons
+import io.github.twc528491.betterledger.ui.common.PrimaryButton
+import io.github.twc528491.betterledger.ui.common.SecondaryButton
+import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.theme.PageMargin
 
-/**
- * 分类编辑面板：名称（可选）+ 图标库选择。
- * 新建分类与“更换图标”共用；[selectedIconKey] 为 null 表示“自动”（按名称匹配图标）。
- */
+/** 分类图标选择面板：只选图标，选好回到编辑面板，跟着“保存”走。null 表示按名称自动匹配。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CategoryIconSheet(
-    title: String,
+    name: String,
     type: CategoryType,
-    initialName: String,
     initialIconKey: String?,
-    nameEditable: Boolean,
-    confirmLabel: String,
-    error: String?,
+    /** 决定圆标颜色的分类 ID；新建时还没有。 */
+    visualKey: String?,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, iconKey: String?) -> Unit,
-    visualKey: String? = null,
-    subtitle: String? = null,
+    onDone: (String?) -> Unit,
 ) {
-    var name by remember { mutableStateOf(initialName) }
     var selectedIconKey by remember { mutableStateOf(initialIconKey) }
-    val defaultPreviewName = stringResource(R.string.set_category_preview_name)
-    val previewName = name.trim().ifEmpty { defaultPreviewName }
-    val canConfirm = !nameEditable || name.isNotBlank()
+    val previewName = name.trim().ifEmpty { stringResource(R.string.set_category_preview_name) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -99,62 +87,23 @@ internal fun CategoryIconSheet(
             }
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)
-                    .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
+                    .padding(start = PageMargin, end = PageMargin, bottom = 16.dp),
             ) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                subtitle?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
-                Spacer(Modifier.height(LedgerSpacing.sm))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryBadge(
-                        name = previewName,
-                        type = type,
-                        sizeDp = 52,
-                        visualKey = visualKey ?: previewName,
-                        iconKey = selectedIconKey,
-                    )
-                    Spacer(Modifier.width(LedgerSpacing.sm))
-                    if (nameEditable) {
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = { Text(stringResource(R.string.set_category_name)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            modifier = Modifier.weight(1f),
+                Row(Modifier.padding(bottom = LedgerSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    CategoryBadge(previewName, type, sizeDp = 44, visualKey = visualKey ?: previewName, iconKey = selectedIconKey)
+                    Column(Modifier.weight(1f).padding(start = LedgerSpacing.sm)) {
+                        Text(
+                            stringResource(R.string.set_choose_icon),
+                            Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                         )
-                    } else {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                previewName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                CategoryIconLibrary.find(selectedIconKey)?.label ?: stringResource(R.string.set_icon_auto_match),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            CategoryIconLibrary.find(selectedIconKey)?.label ?: stringResource(R.string.set_icon_auto_match),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                error?.let {
-                    Text(
-                        it,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = LedgerSpacing.xs),
-                    )
-                }
-                Spacer(Modifier.height(LedgerSpacing.sm))
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
@@ -189,21 +138,11 @@ internal fun CategoryIconSheet(
                         }
                     }
                 }
-                Spacer(Modifier.height(LedgerSpacing.sm))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.sm, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                    LedgerButton(
-                        onClick = { if (canConfirm) onConfirm(name.trim(), selectedIconKey) },
-                        enabled = canConfirm,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(confirmLabel) }
-                }
+                PairedButtons(
+                    Modifier.padding(top = LedgerSpacing.sm),
+                    secondary = { SecondaryButton(stringResource(R.string.action_cancel), onDismiss) },
+                    primary = { PrimaryButton(stringResource(R.string.action_done), { onDone(selectedIconKey) }) },
+                )
             }
         }
     }

@@ -175,7 +175,7 @@ class SensingCoordinator(
     private val paymentEventMatcher: PaymentEventMatcher,
     private val categoryPredictor: CategoryPredictor,
     val paymentNotificationPresenter: PaymentNotificationPresenter,
-    tagRepository: TagRepository = TagRepository(database.tagDao()),
+    tagRepository: TagRepository = TagRepository(database),
     balanceCheckpointRepository: BalanceCheckpointRepository = BalanceCheckpointRepository(database, transactionRepository),
     val diagnostics: SensingDiagnostics = SensingDiagnostics.shared,
     capsuleHost: CapsuleHost = NoCapsuleHost,

@@ -101,9 +101,9 @@ import io.github.twc528491.betterledger.ui.settings.IrreversibleActionTexts
 import io.github.twc528491.betterledger.ui.settings.PurgeDialog
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.transaction.DateWheelSheet
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerOption
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerSheet
-import io.github.twc528491.betterledger.ui.transaction.DateWheelSheet
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.TimeUtils
@@ -509,15 +509,14 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
         val i = impact
         PurgeDialog(
             container = container,
-            title = stringResource(R.string.account_purge),
+            name = target.name,
             impact = if (i == null) {
-                stringResource(R.string.account_purge_calculating)
+                null
             } else {
                 val notes = buildList {
                     add(
                         stringResource(
                             R.string.account_purge_impact,
-                            target.name,
                             pluralStringResource(R.plurals.account_purge_tx_count, i.transactionCount, i.transactionCount, i.transferCount),
                             pluralStringResource(R.plurals.account_purge_recurring_count, i.recurringCount, i.recurringCount),
                         ),
@@ -529,7 +528,6 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                 }
                 notes.reduce { joined, note -> stringResource(R.string.account_purge_impact_with_note, joined, note) }
             },
-            confirmEnabled = i != null,
             onDismiss = { purgeTarget = null },
             onPurged = {
                 purgeTarget = null
@@ -589,9 +587,9 @@ private fun AccountMergeDialog(
     IrreversibleActionDialog(
         container = container,
         title = stringResource(R.string.account_merge_title),
+        blockedReason = planError,
         impact = when {
-            planError != null -> planError!!
-            p == null -> stringResource(R.string.account_purge_calculating)
+            p == null -> null
             else -> stringResource(
                 R.string.account_merge_impact,
                 p.source.name,

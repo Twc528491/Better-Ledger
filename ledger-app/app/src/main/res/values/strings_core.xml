@@ -35,13 +35,13 @@
     <string name="err_parent_category_not_in_ledger">父分类不属于当前账本</string>
     <string name="err_category_max_depth">分类最多两级</string>
     <string name="err_parent_child_type">父子分类类型必须一致</string>
-    <string name="err_category_duplicate">同级下已存在同名分类</string>
+    <string name="err_category_duplicate">已有同名的分类</string>
     <string name="err_invalid_move_direction">无效移动方向</string>
     <string name="err_merchant_deleted">商家已删除</string>
     <string name="err_category_ledger_mismatch">分类与账本不匹配或已删除</string>
     <string name="err_root_category_not_found">一级分类不存在</string>
     <string name="err_root_category_ledger_mismatch">一级分类与账本不匹配或已删除</string>
-    <string name="err_tag_duplicate">已存在同名标签</string>
+    <string name="err_tag_duplicate">已有同名的标签</string>
     <string name="err_initial_time_after_transactions">初始时间不能晚于已有交易时间</string>
     <string name="err_initial_time_after_checkpoint">初始时间不能晚于已有校准时间</string>
     <string name="err_annual_rate_invalid">年化利率需在 0.01% 到 100% 之间，最多两位小数</string>
@@ -60,7 +60,7 @@
     <string name="err_replacement_type">替代分类类型必须一致</string>
     <string name="err_replacement_archived">替代分类已归档</string>
     <string name="err_replacement_parent_archived">替代分类的上级分类已归档</string>
-    <string name="err_purge_active_children">该分类下还有 %1$d 个使用中的二级分类，请先删除或停用它们</string>
+    <string name="err_purge_active_children">这个分类下还有 %1$d 个使用中的二级分类，请先删除它们</string>
     <string name="err_keep_one_ledger">至少需要保留一个未归档账本</string>
     <string name="err_purge_archived_tag">只能彻底删除已归档的标签，请先归档</string>
     <string name="err_purge_archived_merchant">只能彻底删除已归档的商家，请先归档</string>
@@ -368,4 +368,7 @@
     <string name="core_lock_subtitle">使用生物识别或设备凭据解锁</string>
     <string name="core_lock_enable_title">开启安全锁</string>
     <string name="core_lock_enable_subtitle">验证成功后启用安全锁</string>
+    <string name="err_ledger_duplicate">已有同名的账本</string>
+    <string name="err_duplicate_deleted">“%1$s”在已删除里，可以先恢复它</string>
+    <string name="err_duplicate_archived">“%1$s”在已归档里，可以先恢复它</string>
 </resources>

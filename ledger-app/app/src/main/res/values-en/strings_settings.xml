@@ -47,13 +47,9 @@
     <string name="set_group_ledger">Ledger</string>
     <string name="set_ledgers_title">Ledgers</string>
     <string name="set_ledger_current">Current: %1$s</string>
-    <string name="set_ledger_new_button">+ New ledger</string>
     <string name="set_ledger_new_title">New ledger</string>
-    <string name="set_ledger_name_label">Ledger name (currency: CNY)</string>
-    <string name="set_create">Create</string>
-    <string name="set_ledger_purge_title">Delete ledger permanently</string>
-    <string name="set_purge_counting">Counting affected data…</string>
-    <string name="set_ledger_purge_impact">Ledger “%1$s” and all its data will be permanently deleted: %2$s.</string>
+    <string name="set_purge_counting">Checking what this affects…</string>
+    <string name="set_ledger_purge_impact">This ledger and everything in it will be deleted: %1$s.</string>
     <string name="set_list_separator">", "</string>
     <string name="set_ledger_purge_confirm_label">Type “%1$s” to confirm</string>
     <string name="set_restore_confirm_title">Confirm restore</string>
@@ -63,12 +59,10 @@
     <string name="set_restore_failed">Restore failed: %1$s</string>
     <string name="set_error_unknown_short">Unknown error</string>
     <string name="set_purge_backup_failed">Backup failed, nothing was deleted: %1$s</string>
-    <string name="set_purge_irreversible">This can\'t be undone. Back up your data first.</string>
-    <string name="set_purge_backup_first">Back up before deleting</string>
+    <string name="set_purge_irreversible">This can\'t be undone.</string>
     <string name="set_purge_working_backup">Backing up and deleting…</string>
     <string name="set_purge_working">Deleting…</string>
     <string name="set_delete_failed">Couldn\'t delete</string>
-    <string name="set_purge_confirm">Delete permanently</string>
     <plurals name="set_count_transactions_incl_bin">
         <item quantity="one">%1$d transaction (incl. Recycle bin)</item>
         <item quantity="other">%1$d transactions (incl. Recycle bin)</item>
@@ -169,48 +163,33 @@
     <string name="set_backup_size_unknown">Unknown size</string>
     <string name="set_backup_entry_subtitle">%1$s · %2$s</string>
 
-    <string name="set_category_new_root">New category</string>
     <string name="set_category_new_sub">New subcategory</string>
     <string name="set_category_parent">Under “%1$s”</string>
-    <string name="set_category_supplement_button">Add presets</string>
-    <string name="set_category_supplement_title">Add common categories</string>
-    <string name="set_category_supplement_message">Only adds common categories that aren\'t in this ledger yet. Archived or renamed categories stay as they are.</string>
+    <string name="set_category_supplement_button">Add common categories</string>
     <string name="set_category_supplement_none">All common categories are already here</string>
-    <string name="set_category_supplement_failed">Couldn\'t add categories</string>
-    <string name="set_category_supplement_confirm">Add</string>
-    <string name="set_category_deleted_section">Deleted categories</string>
+    <string name="set_category_supplement_failed">Couldn\'t add categories. Try again.</string>
     <string name="set_change_icon">Change icon</string>
     <string name="set_create_failed">Couldn\'t create</string>
     <string name="set_save_failed">Couldn\'t save</string>
-    <string name="set_category_rename_title">Rename category</string>
-    <string name="set_category_name">Category name</string>
-    <string name="set_category_delete_message_root">After deleting “%1$s”, past transactions and budgets keep their reference to it. Its subcategories are disabled too. You can restore or permanently delete it later under “Deleted categories” at the bottom of the list.</string>
-    <string name="set_category_delete_message_sub">After deleting “%1$s”, past transactions and budgets keep their reference to it. You can restore or permanently delete it later under “Deleted categories” at the bottom of the list.</string>
     <string name="set_category_move_up">Move %1$s up</string>
     <string name="set_category_move_down">Move %1$s down</string>
-    <string name="set_category_add_sub_for">Add subcategory to %1$s</string>
-    <string name="set_purge_short">Delete</string>
     <string name="set_category_load_failed">Couldn\'t load the category</string>
-    <string name="set_category_purge_head">Category “%1$s” will be permanently deleted.</string>
-    <string name="set_category_purge_head_with_children">Category “%1$s” and its deleted subcategories (%2$s) will be permanently deleted.</string>
-    <string name="set_category_purge_usage">%1$s and %2$s use these categories and will be moved to the replacement category selected below.</string>
-    <string name="set_category_purge_budgets_unknown">Budgets for these categories (if any) will be deleted.</string>
-    <string name="set_category_purge_merchants">Merchant links to these categories will also be removed.</string>
+    <string name="set_category_purge_usage">%1$s and %2$s use these categories and will move to the one you pick below.</string>
+    <string name="set_category_purge_merchants">Merchants will no longer belong to them.</string>
     <string name="set_sentence_separator">" "</string>
-    <string name="set_category_purge_title">Delete category permanently</string>
     <string name="set_category_no_replacement">No other category of this type is available. Create one first.</string>
-    <string name="set_category_replacement">Replacement category</string>
+    <string name="set_category_replacement">Move to</string>
     <plurals name="set_category_supplement_done">
-        <item quantity="one">Added %1$d common category</item>
-        <item quantity="other">Added %1$d common categories</item>
+        <item quantity="one">Added %1$d category</item>
+        <item quantity="other">Added %1$d categories</item>
     </plurals>
     <plurals name="set_category_purge_blocked">
-        <item quantity="one">“%1$s” still has %2$d active subcategory (%3$s). Delete or disable it before permanently deleting this category.</item>
-        <item quantity="other">“%1$s” still has %2$d active subcategories (%3$s). Delete or disable them before permanently deleting this category.</item>
+        <item quantity="one">This category still has %1$d active subcategory (%2$s). Delete it first.</item>
+        <item quantity="other">This category still has %1$d active subcategories (%2$s). Delete them first.</item>
     </plurals>
     <plurals name="set_category_purge_budgets">
-        <item quantity="one">%1$d related category budget will be deleted.</item>
-        <item quantity="other">%1$d related category budgets will be deleted.</item>
+        <item quantity="one">%1$d category budget will be deleted too.</item>
+        <item quantity="other">%1$d category budgets will be deleted too.</item>
     </plurals>
 
     <string name="set_category_preview_name">New category</string>
@@ -219,42 +198,18 @@
     <string name="set_icon_auto_subtitle">Pick an icon based on the category name</string>
 
     <string name="set_merchant_new">New merchant</string>
-    <string name="set_merchant_filter_all">All</string>
-    <string name="set_merchant_filter_unlinked">Unlinked</string>
-    <string name="set_merchant_filter_deleted">Deleted (%1$d)</string>
-    <string name="set_merchant_empty_all">No merchants yet. Tap + at the top to add one</string>
-    <string name="set_merchant_empty_unlinked">No unlinked merchants</string>
-    <string name="set_merchant_empty_deleted">No deleted merchants</string>
-    <string name="set_merchant_empty_category">No merchants in this category. Add one, or long-press a merchant to assign categories</string>
-    <string name="set_merchant_hint_deleted">Deleted merchants still show in past transactions. Restore them or delete them permanently</string>
-    <string name="set_merchant_hint">Long-press a merchant to assign categories, rename or delete it</string>
-    <string name="set_merchant_link_label">%1$s · %2$s</string>
-    <string name="set_suffix_disabled">" (disabled)"</string>
-    <string name="set_merchant_no_links">No linked categories</string>
-    <string name="set_merchant_name">Merchant name</string>
-    <string name="set_merchant_category_hint">Categories (select any; leave empty to list under Unlinked)</string>
-    <string name="set_merchant_actions">Merchant actions</string>
     <string name="set_merchant_categories">Categories</string>
-    <string name="set_merchant_categories_title">Categories: %1$s</string>
-    <string name="set_merchant_categories_note">A merchant can belong to several categories. Links to disabled categories are kept.</string>
-    <string name="set_merchant_rename_title">Rename merchant</string>
-    <string name="set_merchant_purge_title">Delete merchant permanently</string>
-    <string name="set_merchant_delete_message">After deleting “%1$s”, past transactions keep the merchant name. You can restore or permanently delete it later under “Deleted”.</string>
-    <string name="set_type_category_chip">%1$s · %2$s</string>
     <plurals name="set_merchant_purge_impact">
-        <item quantity="one">Merchant “%1$s” and its category links will be permanently deleted. %2$d transaction (incl. Recycle bin) will no longer show a merchant; the transaction itself is kept.</item>
-        <item quantity="other">Merchant “%1$s” and its category links will be permanently deleted. %2$d transactions (incl. Recycle bin) will no longer show a merchant; the transactions themselves are kept.</item>
+        <item quantity="one">%1$d transaction will no longer show this merchant. The transaction itself stays.</item>
+        <item quantity="other">%1$d transactions will no longer show this merchant. The transactions themselves stay.</item>
     </plurals>
 
     <string name="set_tag_new">New tag</string>
     <string name="set_tag_empty">No tags yet</string>
     <string name="set_tag_empty_hint">Tap + at the top to add one</string>
-    <string name="set_tag_archived_section">Archived</string>
-    <string name="set_tag_purge_title">Delete tag permanently</string>
-    <string name="set_tag_name_label">Tag name (unique in this ledger)</string>
     <plurals name="set_tag_purge_impact">
-        <item quantity="one">Tag “%1$s” will be permanently deleted and removed from %2$d transaction (incl. Recycle bin). The transaction itself is kept.</item>
-        <item quantity="other">Tag “%1$s” will be permanently deleted and removed from %2$d transactions (incl. Recycle bin). The transactions themselves are kept.</item>
+        <item quantity="one">%1$d transaction will lose this tag. The transaction itself stays.</item>
+        <item quantity="other">%1$d transactions will lose this tag. The transactions themselves stay.</item>
     </plurals>
 
     <string name="set_budgets_title_month">Budgets · %1$s</string>
@@ -490,4 +445,27 @@
     <string name="set_auto_bookkeeping_action_open_channel_settings">Open channel settings</string>
     <string name="set_auto_bookkeeping_xiaomi_headsup_title">Xiaomi / HyperOS: allow pop-up notifications</string>
     <string name="set_auto_bookkeeping_xiaomi_headsup_text">HyperOS turns off \"Floating notifications\" for new notification channels by default, so you never see the bookkeeping banner after paying. Tap the button to open the \"Auto-bookkeeping alerts\" channel settings and turn on \"Floating notifications\".</string>
+    <string name="set_ledger_edit">Edit ledger</string>
+    <string name="set_ledger_is_current">Current</string>
+    <string name="set_ledger_switch">Switch to this ledger</string>
+    <string name="set_purge_title">Delete “%1$s” forever?</string>
+    <string name="set_backup_first">Back up first</string>
+    <string name="set_tag_edit">Edit tag</string>
+    <string name="set_merchant_edit">Edit merchant</string>
+    <string name="set_merchant_search">Search merchants</string>
+    <string name="set_merchant_empty">No merchants yet</string>
+    <string name="set_merchant_empty_hint">Tap + at the top to add one</string>
+    <string name="set_merchant_not_found">No merchants found</string>
+    <string name="set_merchant_unlinked">Uncategorized</string>
+    <string name="set_merchant_income_category">%1$s (income)</string>
+    <string name="set_choose_several">Choose any</string>
+    <string name="set_category_new">New category</string>
+    <string name="set_category_edit">Edit category</string>
+    <string name="set_category_edit_sub">Edit subcategory</string>
+    <string name="set_category_children">Subcategories</string>
+    <string name="set_categories_sorting">Reorder</string>
+    <string name="set_category_empty">No categories yet</string>
+    <string name="set_category_empty_hint">Tap + at the top, or add common ones below</string>
+    <string name="set_category_purge_children">Its deleted subcategories go too: %1$s.</string>
+    <string name="set_choose_icon">Choose an icon</string>
 </resources>

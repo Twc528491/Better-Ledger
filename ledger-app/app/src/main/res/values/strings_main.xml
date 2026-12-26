@@ -190,7 +190,7 @@
     <string name="account_no_transactions">这个账户还没有交易</string>
     <string name="account_no_transactions_hint">记账或转账后会显示在这里</string>
     <string name="account_purge_calculating">正在统计影响范围…</string>
-    <string name="account_purge_impact">将永久删除账户“%1$s”，以及所有账本中涉及它的 %2$s和 %3$s。</string>
+    <string name="account_purge_impact">会删除这个账户和 %1$s、%2$s。</string>
     <plurals name="account_purge_ledgers_note">
         <item quantity="other">这些账单分布在 %1$d 个账本中。</item>
     </plurals>

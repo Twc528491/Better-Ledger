@@ -104,18 +104,20 @@ import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
 import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
-import io.github.twc528491.betterledger.ui.settings.CategoryIconSheet
+import io.github.twc528491.betterledger.ui.settings.CategoryDraft
+import io.github.twc528491.betterledger.ui.settings.NewCategorySheet
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.asString
-import io.github.twc528491.betterledger.util.userMessage
 import io.github.twc528491.betterledger.viewmodel.AddTransactionViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,8 +150,6 @@ fun AddTransactionScreen(
     // 记一笔中新建二级分类：长按一级分类弹出的菜单、新建面板所属的一级分类、创建后需滚动到的新分类。
     var rootMenuId by remember(state.type) { mutableStateOf<String?>(null) }
     var addChildRootId by remember { mutableStateOf<String?>(null) }
-    var addChildError by remember { mutableStateOf<String?>(null) }
-    var addChildBusy by remember { mutableStateOf(false) }
     var scrollToChildId by remember { mutableStateOf<String?>(null) }
     val pagerScope = rememberCoroutineScope()
     val hapticSave = rememberHapticSave()
@@ -367,7 +367,6 @@ fun AddTransactionScreen(
                                                                     },
                                                                     onClick = {
                                                                         rootMenuId = null
-                                                                        addChildError = null
                                                                         addChildRootId = category.id
                                                                     },
                                                                 )
@@ -421,7 +420,6 @@ fun AddTransactionScreen(
                                     if (!root.isArchived) {
                                         item(key = "add-${root.id}", contentType = "category-add") {
                                             AddCategoryTile(compactCategory, Modifier.fillMaxWidth().height(tileHeight)) {
-                                                addChildError = null
                                                 addChildRootId = root.id
                                             }
                                         }
@@ -570,39 +568,17 @@ fun AddTransactionScreen(
     val addChildRoot = addChildRootId?.let { id -> allCategoriesOf(state).firstOrNull { it.id == id } }
     if (addChildRoot != null) {
         key(addChildRoot.id) {
-            // 复用分类管理中的新建面板：名称 + 图标库（默认按名称自动匹配图标）。
-            CategoryIconSheet(
-                title = stringResource(R.string.add_new_subcategory),
-                subtitle = stringResource(R.string.add_subcategory_parent, addChildRoot.name),
-                type = addChildRoot.type,
-                initialName = "",
-                initialIconKey = null,
-                nameEditable = true,
-                confirmLabel = stringResource(R.string.add_create),
-                error = addChildError,
-                onDismiss = {
-                    addChildRootId = null
-                    addChildError = null
-                },
-                onConfirm = { name, iconKey ->
-                    if (!addChildBusy) {
-                        addChildBusy = true
-                        vm.addSubcategory(addChildRoot.id, name, iconKey) { result ->
-                            addChildBusy = false
-                            result.onSuccess { created ->
-                                hapticConfirm()
-                                addChildRootId = null
-                                addChildError = null
-                                // 展开到该一级分类的二级网格，新分类已被选中。
-                                expandedRootId = addChildRoot.id
-                                scrollToChildId = created.id
-                            }.onFailure {
-                                hapticReject()
-                                addChildError = it.userMessage(context, R.string.add_error_create_failed)
-                            }
+            // 与分类页同一个新建面板；建好后展开到该一级分类的二级网格，新分类已被选中。
+            NewCategorySheet(
+                draft = remember { CategoryDraft(null, addChildRoot.type, parent = addChildRoot) },
+                save = { name, iconKey ->
+                    suspendCoroutine { done -> vm.addSubcategory(addChildRoot.id, name, iconKey) { done.resume(it) } }
+                        .onSuccess { created ->
+                            expandedRootId = addChildRoot.id
+                            scrollToChildId = created.id
                         }
-                    }
                 },
+                onDismiss = { addChildRootId = null },
             )
         }
     }

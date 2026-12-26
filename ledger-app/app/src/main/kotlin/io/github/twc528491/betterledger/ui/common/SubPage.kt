@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.common
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,9 +17,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -333,6 +335,23 @@ fun CollapsedGroupHeader(title: String, count: Int, expanded: Boolean, onToggle:
         modifier = Modifier.semantics { stateDescription = state },
         onClick = onToggle,
     )
+}
+
+/** 页尾的“已删除 / 已归档”分组：默认收起，没有就不显示。 */
+fun <T> LazyListScope.removedGroup(
+    @StringRes titleRes: Int,
+    items: List<T>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    key: (T) -> Any,
+    row: @Composable (T) -> Unit,
+) {
+    if (items.isEmpty()) return
+    item(key = "removed-header") {
+        GroupDivider()
+        CollapsedGroupHeader(stringResource(titleRes), items.size, expanded, onToggle)
+    }
+    if (expanded) items(items, key = { "removed-" + key(it) }) { row(it) }
 }
 
 /** 已删除 / 已归档的一项：行本身不可点，只有“恢复”和“彻底删除”；大字体时按钮换到名称下面。 */

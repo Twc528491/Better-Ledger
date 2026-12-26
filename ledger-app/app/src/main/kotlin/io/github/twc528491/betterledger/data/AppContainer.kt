@@ -57,7 +57,7 @@ class AppContainer(context: Context) {
     }
 
     val merchantRepository = MerchantRepository(database)
-    val tagRepository = TagRepository(database.tagDao())
+    val tagRepository = TagRepository(database)
     val accountRepository = AccountRepository(database)
     val transactionRepository = TransactionRepository(database)
     val balanceCheckpointRepository = BalanceCheckpointRepository(database, transactionRepository)
@@ -67,9 +67,7 @@ class AppContainer(context: Context) {
         categoryRepository = categoryRepository,
     )
     val ledgerRepository = LedgerRepository(
-        ledgerDao = database.ledgerDao(),
-        accountDao = database.accountDao(),
-        categoryDao = database.categoryDao(),
+        database = database,
         settings = settings,
         text = textResolver,
     )

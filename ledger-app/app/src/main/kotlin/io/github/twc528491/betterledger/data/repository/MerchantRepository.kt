@@ -9,9 +9,9 @@ import io.github.twc528491.betterledger.data.local.entity.MerchantEntity
 import io.github.twc528491.betterledger.domain.model.Merchant
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.util.UUID
 
 class MerchantRepository(private val database: AppDatabase) {
     private val merchantDao = database.merchantDao()
@@ -87,22 +87,24 @@ class MerchantRepository(private val database: AppDatabase) {
         Result.failure(e)
     }
 
-    /** Replaces selectable links while preserving archived historical categories. */
-    suspend fun replaceCategories(merchantId: String, categoryIds: Set<String>): Result<Unit> = try {
+    /**
+     * 保存名称和所属分类，要么都成功，要么都不变。ID 不变，历史账单跟着显示新名称；不查重名。
+     * [categoryIds] 只含能选的分类：与已删除分类的旧关联原样保留。
+     */
+    suspend fun save(id: String, newName: String, categoryIds: Set<String>): Result<Unit> = runRepo {
         database.withTransaction {
-            val merchant = merchantDao.getById(merchantId)
-                ?: throw UserFacingException(R.string.err_merchant_not_found)
+            val merchant = merchantDao.getById(id) ?: throw UserFacingException(R.string.err_merchant_not_found)
             if (merchant.isArchived) throw UserFacingException(R.string.err_merchant_deleted)
+            val trimmed = newName.trim()
+            if (trimmed.isEmpty()) throw UserFacingException(R.string.err_name_empty)
             val selected = categoryIds.map { activeRoot(it, merchant.ledgerId) }.toSet()
-            val archived = linkDao.getByMerchant(merchantId).mapNotNull { link ->
+            val archived = linkDao.getByMerchant(id).mapNotNull { link ->
                 categoryDao.getById(link.categoryId)?.takeIf { it.isArchived }?.id
             }.toSet()
-            linkDao.deleteByMerchant(merchantId)
-            (selected + archived).forEach { linkDao.insert(MerchantCategoryEntity(merchantId, it)) }
+            merchantDao.update(merchant.copy(name = trimmed))
+            linkDao.deleteByMerchant(id)
+            (selected + archived).forEach { linkDao.insert(MerchantCategoryEntity(id, it)) }
         }
-        Result.success(Unit)
-    } catch (e: Exception) {
-        Result.failure(e)
     }
 
     private suspend fun activeRoot(categoryId: String, ledgerId: String): String {
@@ -133,21 +135,7 @@ class MerchantRepository(private val database: AppDatabase) {
         }
     }
 
-    /** 重命名商家；保留 id，历史交易仍能解析到新名称。 */
-    suspend fun rename(id: String, newName: String): Result<Unit> {
-        val entity = merchantDao.getById(id)
-            ?: return Result.failure(UserFacingException(R.string.err_merchant_not_found))
-        val trimmed = newName.trim()
-        if (trimmed.isEmpty()) return Result.failure(UserFacingException(R.string.err_name_empty))
-        return try {
-            merchantDao.update(entity.copy(name = trimmed))
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    /** 删除商家采用软归档，避免破坏历史交易中的 merchantId 引用。 */
+    /** 删除商家采用软归档，避免破坏历史账单中的 merchantId 引用。 */
     suspend fun delete(id: String): Result<Unit> = setArchived(id, archived = true)
 
     companion object {

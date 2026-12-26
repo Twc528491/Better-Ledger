@@ -1,217 +1,135 @@
 package io.github.twc528491.betterledger.ui.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Sell
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
-import io.github.twc528491.betterledger.ui.common.EmptyState
 import io.github.twc528491.betterledger.domain.model.Tag
-import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
-import io.github.twc528491.betterledger.ui.common.LedgerGroupLabel
-import io.github.twc528491.betterledger.ui.common.LedgerIconTile
-import io.github.twc528491.betterledger.ui.common.LedgerListRow
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
-import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
-import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
-import io.github.twc528491.betterledger.util.userMessage
-import kotlinx.coroutines.launch
+import io.github.twc528491.betterledger.ui.common.EmptyState
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.LedgerSubPage
+import io.github.twc528491.betterledger.ui.common.PageAction
+import io.github.twc528491.betterledger.ui.common.PageRow
+import io.github.twc528491.betterledger.ui.common.RemovedRow
+import io.github.twc528491.betterledger.ui.common.RowIcon
+import io.github.twc528491.betterledger.ui.common.SheetHeaderAction
+import io.github.twc528491.betterledger.ui.common.rememberEditSheetState
+import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
+import io.github.twc528491.betterledger.ui.common.removedGroup
+import io.github.twc528491.betterledger.util.UserFacingException
+import kotlinx.coroutines.flow.emptyFlow
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** 标签：点开改名、删除；已删除的收在页尾。 */
 @Composable
 fun TagsScreen(container: AppContainer, navController: NavHostController) {
-    val scope = rememberCoroutineScope()
+    val repository = container.tagRepository
+    val ledger by container.ledgerRepository.currentLedger.collectAsStateWithLifecycle(initialValue = null)
+    val ledgerId = ledger?.id
+    val tags by remember(ledgerId) { ledgerId?.let(repository::observeByLedger) ?: emptyFlow<List<Tag>>() }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val undo = rememberUndoRunner()
     val context = LocalContext.current
-    val currentLedger by container.ledgerRepository.currentLedger.collectAsStateWithLifecycle(initialValue = null)
-    val tags by container.tagRepository.observeByLedger(
-        currentLedger?.id ?: ""
-    ).collectAsStateWithLifecycle(initialValue = emptyList())
-    var showAdd by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var purgeTarget by remember { mutableStateOf<Tag?>(null) }
-    val hapticNavigation = rememberHapticNavigation()
-    val hapticConfirm = rememberHapticConfirm()
-    val hapticReject = rememberHapticReject()
+    var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Tag?>(null) }
+    var purging by remember { mutableStateOf<Tag?>(null) }
+    var showDeleted by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.set_tags_title)) },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        hapticNavigation()
-                        navController.popBackStack()
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        hapticNavigation()
-                        error = null
-                        showAdd = true
-                    }) {
-                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.set_tag_new))
-                    }
-                },
+    LedgerSubPage(
+        title = stringResource(R.string.set_tags_title),
+        onBack = { navController.popBackStack() },
+        snackbar = undo.snackbar,
+        ready = tags != null,
+        actions = { PageAction(LedgerIcons.Add, stringResource(R.string.set_tag_new)) { creating = true } },
+    ) {
+        val active = tags.orEmpty().filterNot { it.isArchived }
+        val deleted = tags.orEmpty().filter { it.isArchived }
+        if (active.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(LedgerIcons.Tag, stringResource(R.string.set_tag_empty), stringResource(R.string.set_tag_empty_hint))
+            }
+        }
+        items(active, key = { it.id }) { tag ->
+            PageRow(
+                title = tag.name, icon = LedgerIcons.Tag, minHeight = 54.dp,
+                onClickLabel = stringResource(R.string.action_edit), onClick = { editing = tag },
             )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(
-                start = LedgerSpacing.md,
-                top = LedgerSpacing.xs,
-                end = LedgerSpacing.md,
-                bottom = LedgerSpacing.xl,
-            ),
-        ) {
-            if (tags.isEmpty()) {
-                item(key = "tags_empty") {
-                    EmptyState(
-                        icon = Icons.Outlined.Sell,
-                        title = stringResource(R.string.set_tag_empty),
-                        subtitle = stringResource(R.string.set_tag_empty_hint),
+        }
+        removedGroup(
+            titleRes = R.string.group_deleted,
+            items = deleted,
+            expanded = showDeleted,
+            onToggle = { showDeleted = !showDeleted },
+            key = { it.id },
+        ) { tag ->
+            RemovedRow(
+                name = tag.name,
+                leading = { RowIcon(LedgerIcons.Tag) },
+                onRestore = {
+                    undo.run(
+                        action = { repository.setArchived(tag.id, false) },
+                        undo = { repository.setArchived(tag.id, true) },
+                        message = { context.getString(R.string.undo_restored, tag.name) },
+                        failed = R.string.restore_failed,
                     )
-                }
-            }
-            val active = tags.filterNot { it.isArchived }
-            val archived = tags.filter { it.isArchived }
-            itemsIndexed(active, key = { _, tag -> tag.id }) { index, tag ->
-                LedgerGroupItem(index = index, count = active.size) {
-                    LedgerListRow(
-                        title = tag.name,
-                        leading = { LedgerIconTile(Icons.Outlined.Sell) },
-                        trailing = {
-                            TextButton(onClick = {
-                                scope.launch {
-                                    container.tagRepository.setArchived(tag.id, true)
-                                        .onSuccess { hapticConfirm() }
-                                        .onFailure { hapticReject() }
-                                }
-                            }) { Text(stringResource(R.string.action_archive)) }
-                        },
-                    )
-                }
-            }
-            if (archived.isNotEmpty()) {
-                item(key = "tags_archived_label") {
-                    LedgerGroupLabel(stringResource(R.string.set_tag_archived_section), inset = LedgerSpacing.xs, modifier = Modifier.padding(top = LedgerSpacing.md))
-                }
-                itemsIndexed(archived, key = { _, tag -> tag.id }) { index, tag ->
-                    LedgerGroupItem(index = index, count = archived.size) {
-                        LedgerListRow(
-                            title = tag.name,
-                            titleColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            leading = {
-                                LedgerIconTile(Icons.Outlined.Sell, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            },
-                            trailing = {
-                                Row {
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            container.tagRepository.setArchived(tag.id, false)
-                                                .onSuccess { hapticConfirm() }
-                                                .onFailure { hapticReject() }
-                                        }
-                                    }) { Text(stringResource(R.string.action_restore)) }
-                                    TextButton(onClick = {
-                                        hapticConfirm()
-                                        purgeTarget = tag
-                                    }) { Text(stringResource(R.string.set_purge_short), color = MaterialTheme.colorScheme.error) }
-                                }
-                            },
-                        )
-                    }
-                }
-            }
+                },
+                onPurge = { purging = tag },
+            )
         }
     }
 
-    purgeTarget?.let { tag ->
+    if (creating) {
+        NameSheet(
+            title = stringResource(R.string.set_tag_new),
+            initial = null,
+            onDismiss = { creating = false },
+            save = { name -> ledgerId?.let { repository.addTag(it, name) } ?: ledgerUnavailable<Unit>() },
+        )
+    }
+    editing?.let { tag ->
+        val sheet = rememberEditSheetState(tag.id)
+        var actionError by remember(tag.id) { mutableStateOf<String?>(null) }
+        NameSheet(
+            title = stringResource(R.string.set_tag_edit),
+            initial = tag.name,
+            onDismiss = { editing = null },
+            save = { repository.rename(tag.id, it) },
+            state = sheet,
+            actionError = actionError,
+            action = SheetHeaderAction(stringResource(R.string.action_delete), danger = true) {
+                undo.run(
+                    action = { repository.setArchived(tag.id, true) },
+                    undo = { repository.setArchived(tag.id, false) },
+                    message = { context.getString(R.string.undo_deleted, tag.name) },
+                    failed = R.string.set_delete_failed,
+                    onDone = sheet::close,
+                    onFailed = { actionError = it },
+                )
+            },
+        )
+    }
+    purging?.let { tag ->
         var usage by remember(tag.id) { mutableStateOf<Int?>(null) }
         LaunchedEffect(tag.id) { usage = container.purgeRepository.tagUsage(tag.id) }
         PurgeDialog(
             container = container,
-            title = stringResource(R.string.set_tag_purge_title),
-            impact = usage?.let {
-                pluralStringResource(R.plurals.set_tag_purge_impact, it, tag.name, it)
-            } ?: stringResource(R.string.set_purge_counting),
-            confirmEnabled = usage != null,
-            onDismiss = { purgeTarget = null },
-            onPurged = { purgeTarget = null },
+            name = tag.name,
+            impact = usage?.let { pluralStringResource(R.plurals.set_tag_purge_impact, it, it) },
+            onDismiss = { purging = null },
             purge = { container.purgeRepository.purgeTag(tag.id) },
         )
     }
-
-    if (showAdd) {
-        var name by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text(stringResource(R.string.set_tag_new)) },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text(stringResource(R.string.set_tag_name_label)) },
-                        singleLine = true,
-                    )
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val ledgerId = currentLedger?.id ?: return@TextButton
-                    scope.launch {
-                        container.tagRepository.addTag(ledgerId, name)
-                            .onSuccess {
-                                hapticConfirm()
-                                showAdd = false
-                                error = null
-                            }
-                            .onFailure {
-                                hapticReject()
-                                error = it.userMessage(context, R.string.set_create_failed)
-                            }
-                    }
-                }) { Text(stringResource(R.string.set_create)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAdd = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
-    }
 }
+
+internal fun <T> ledgerUnavailable(): Result<T> = Result.failure(UserFacingException(R.string.set_ledger_unavailable))

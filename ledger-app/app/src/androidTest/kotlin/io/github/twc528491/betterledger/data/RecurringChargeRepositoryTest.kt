@@ -47,7 +47,7 @@ class RecurringChargeRepositoryTest {
             .allowMainThreadQueries()
             .build()
         val settings = SettingsRepository(context)
-        ledgerRepository = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
+        ledgerRepository = LedgerRepository(db, settings)
         accountRepository = AccountRepository(db)
         categoryRepository = CategoryRepository(db)
         transactionRepository = TransactionRepository(db)
@@ -92,7 +92,7 @@ class RecurringChargeRepositoryTest {
     @Test
     fun archivedCategoryPersistsVisibleErrorAndCanRetryAfterRestore() = runTest {
         val fixture = createFixture()
-        categoryRepository.setArchived(fixture.categoryId, true).getOrThrow()
+        categoryRepository.setArchived(listOf(fixture.categoryId), true).getOrThrow()
 
         recurringRepository.processDue(fixture.charge.nextDueAt)
 
@@ -100,7 +100,7 @@ class RecurringChargeRepositoryTest {
         assertNotNull(failedRule.lastError)
         assertTrue(db.transactionDao().getAll().isEmpty())
 
-        categoryRepository.setArchived(fixture.categoryId, false).getOrThrow()
+        categoryRepository.setArchived(listOf(fixture.categoryId), false).getOrThrow()
         recurringRepository.retry(fixture.charge.id).getOrThrow()
         val retried = recurringRepository.processDue(fixture.charge.nextDueAt)
 

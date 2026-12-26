@@ -2,7 +2,6 @@ package io.github.twc528491.betterledger.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.repository.BudgetRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
@@ -15,9 +14,7 @@ import io.github.twc528491.betterledger.domain.calc.CategoryTree
 import io.github.twc528491.betterledger.domain.model.Budget
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
-import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.util.CurrentDate
-import io.github.twc528491.betterledger.util.UserFacingException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -34,9 +32,7 @@ data class SettingsUiState(
     val colorPalette: ColorPalette = ColorPalette.DEFAULT,
     val uiStyle: UiStyle = UiStyle.DEFAULT,
     val securityLockEnabled: Boolean = false,
-    val ledgers: List<Ledger> = emptyList(),
     val currentLedgerName: String = "",
-    val currentLedgerId: String? = null,
 )
 
 class SettingsViewModel(
@@ -47,17 +43,14 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = combine(
         combine(settings.themeMode, settings.colorPalette, settings.uiStyle, ::Triple),
         settings.securityLockEnabled,
-        ledgerRepository.ledgers,
         ledgerRepository.currentLedger,
-    ) { (theme, palette, style), lock, ledgers, current ->
+    ) { (theme, palette, style), lock, current ->
         SettingsUiState(
             themeMode = theme,
             colorPalette = palette,
             uiStyle = style,
             securityLockEnabled = lock,
-            ledgers = ledgers,
             currentLedgerName = current?.name ?: "",
-            currentLedgerId = current?.id,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -76,36 +69,11 @@ class SettingsViewModel(
     fun setSecurityLockEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setSecurityLockEnabled(enabled) }
     }
-
-    fun switchLedger(id: String) {
-        viewModelScope.launch { ledgerRepository.setCurrentLedger(id) }
-    }
-
-    private var isCreatingLedger = false
-
-    fun createLedger(name: String, onDone: (Result<Unit>) -> Unit) {
-        if (isCreatingLedger) return
-        isCreatingLedger = true
-        viewModelScope.launch {
-            val result = runCatching {
-                val ledger = ledgerRepository.createLedger(name.trim())
-                ledgerRepository.setCurrentLedger(ledger.id)
-            }
-            isCreatingLedger = false
-            onDone(result)
-        }
-    }
-
-    fun setLedgerArchived(id: String, archived: Boolean, onDone: (Result<Unit>) -> Unit) {
-        viewModelScope.launch {
-            onDone(runCatching { ledgerRepository.setLedgerArchived(id, archived) })
-        }
-    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CategoriesViewModel(
-    private val ledgerRepository: LedgerRepository,
+    ledgerRepository: LedgerRepository,
     private val categoryRepository: CategoryRepository,
 ) : ViewModel() {
 
@@ -135,74 +103,10 @@ class CategoriesViewModel(
     fun setType(t: CategoryType) {
         type.value = t
     }
-
-    fun addCategory(
-        name: String,
-        parentId: String?,
-        iconKey: String? = null,
-        onDone: (Result<Unit>) -> Unit,
-    ) {
-        val s = uiState.value
-        viewModelScope.launch {
-            val ledger = ledgerRepository.currentLedger.first() ?: return@launch
-            onDone(categoryRepository.addCategory(ledger.id, name, s.type, parentId, iconKey).map { Unit })
-        }
-    }
-
-    /** 更换分类图标；null 表示恢复按名称自动匹配。 */
-    fun setIconKey(id: String, iconKey: String?, onDone: (Result<Unit>) -> Unit) {
-        viewModelScope.launch { onDone(categoryRepository.setIconKey(id, iconKey)) }
-    }
-
-    fun supplementCommonCategories(onDone: (Result<Int>) -> Unit) {
-        viewModelScope.launch {
-            val ledger = ledgerRepository.currentLedger.first()
-            if (ledger == null) {
-                onDone(Result.failure(UserFacingException(R.string.set_ledger_unavailable)))
-            } else {
-                onDone(categoryRepository.supplementCommonCategories(ledger.id))
-            }
-        }
-    }
-
-    fun setArchived(id: String, archived: Boolean, onDone: (Result<Unit>) -> Unit) {
-        viewModelScope.launch {
-            onDone(categoryRepository.setArchived(id, archived))
-        }
-    }
-
-    /** 恢复已删除（归档）的分类；二级分类的父分类也已归档时一并恢复父分类。 */
-    fun restoreCategory(id: String, onDone: (Result<Unit>) -> Unit) {
-        viewModelScope.launch {
-            val target = categoryRepository.getById(id)
-            val parent = target?.parentId?.let { categoryRepository.getById(it) }
-            val result = if (parent != null && parent.isArchived) {
-                categoryRepository.setArchived(parent.id, false)
-                    .mapCatching { categoryRepository.setArchived(id, false).getOrThrow() }
-            } else {
-                categoryRepository.setArchived(id, false)
-            }
-            onDone(result)
-        }
-    }
-
-    /** 分类删除保持历史引用，实际执行安全软归档。 */
-    fun deleteCategory(id: String, onDone: (Result<Unit>) -> Unit) {
-        viewModelScope.launch {
-            onDone(categoryRepository.delete(id))
-        }
-    }
-
-    fun rename(id: String, name: String, onDone: (Result<Unit>) -> Unit) {
-        viewModelScope.launch { onDone(categoryRepository.rename(id, name)) }
-    }
-
-    fun move(id: String, direction: Int, onDone: (Result<Unit>) -> Unit = {}) {
-        viewModelScope.launch { onDone(categoryRepository.move(id, direction)) }
-    }
 }
 
 data class CategoriesUiState(
+    /** 为 null 时还没读到数据。 */
     val ledgerId: String? = null,
     val type: CategoryType = CategoryType.EXPENSE,
     val categories: List<Category> = emptyList(),

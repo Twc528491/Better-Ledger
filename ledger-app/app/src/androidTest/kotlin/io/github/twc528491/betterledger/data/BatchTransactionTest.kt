@@ -52,11 +52,11 @@ class BatchTransactionTest {
             .allowMainThreadQueries()
             .build()
         val settings = SettingsRepository(context)
-        ledgerRepo = LedgerRepository(db.ledgerDao(), db.accountDao(), db.categoryDao(), settings)
+        ledgerRepo = LedgerRepository(db, settings)
         accountRepo = AccountRepository(db)
         categoryRepo = CategoryRepository(db)
         txRepo = TransactionRepository(db)
-        tagRepo = TagRepository(db.tagDao())
+        tagRepo = TagRepository(db)
         recurringRepo = RecurringChargeRepository(db, txRepo)
     }
 

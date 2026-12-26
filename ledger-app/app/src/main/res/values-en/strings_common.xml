@@ -44,4 +44,17 @@
     <string name="label_yesterday">Yesterday</string>
     <string name="label_day_before_yesterday">2 days ago</string>
 
+    <string name="action_create">Create</string>
+    <string name="action_sort">Reorder</string>
+    <string name="field_name">Name</string>
+    <string name="filter_all">All</string>
+    <string name="name_deleted">%1$s (deleted)</string>
+    <string name="group_deleted">Deleted</string>
+    <string name="group_archived">Archived</string>
+    <string name="undo_deleted">Deleted “%1$s”</string>
+    <string name="undo_archived">Archived “%1$s”</string>
+    <string name="undo_restored">Restored “%1$s”</string>
+    <string name="undo_failed">Couldn\'t undo. Try again.</string>
+    <string name="restore_failed">Couldn\'t restore. Try again.</string>
+    <string name="archive_failed">Couldn\'t archive. Try again.</string>
 </resources>
