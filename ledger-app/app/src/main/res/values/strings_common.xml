@@ -22,6 +22,14 @@
     <string name="action_select_all">全选</string>
     <string name="action_deselect_all">取消全选</string>
     <string name="action_more">更多</string>
+    <string name="action_purge">彻底删除</string>
+    <!-- 读屏：“恢复，出差” -->
+    <string name="action_on_target_cd">%1$s，%2$s</string>
+    <string name="group_expanded">已展开</string>
+    <string name="group_collapsed">已收起</string>
+    <string name="discard_title">放弃修改？</string>
+    <string name="discard_confirm">放弃</string>
+    <string name="discard_keep">继续编辑</string>
     <string name="action_clear">清除</string>
     <string name="dialog_notice">提示</string>
     <string name="label_archived_suffix">（已归档）</string>

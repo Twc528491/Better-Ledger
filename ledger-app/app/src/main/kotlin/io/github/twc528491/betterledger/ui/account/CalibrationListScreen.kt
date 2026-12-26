@@ -1,32 +1,19 @@
 package io.github.twc528491.betterledger.ui.account
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,21 +41,21 @@ import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.ui.common.AccountBadge
 import io.github.twc528491.betterledger.ui.common.EmptyState
 import io.github.twc528491.betterledger.ui.common.LedgerButton
-import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
-import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
-import io.github.twc528491.betterledger.ui.common.rememberHapticLight
-import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
+import io.github.twc528491.betterledger.ui.common.LedgerConfirmDialog
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.LedgerSubPage
+import io.github.twc528491.betterledger.ui.common.LedgerSwitch
+import io.github.twc528491.betterledger.ui.common.PageHint
 import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.asString
 import io.github.twc528491.betterledger.viewmodel.CalibrationListViewModel
 import io.github.twc528491.betterledger.viewmodel.CalibrationRow
 import kotlinx.coroutines.launch
 
 /** 逐个校准：所有账户一页，依次填实际余额，没填的不动。适合每月对一次账。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalibrationListScreen(container: AppContainer, navController: NavHostController) {
     val vm: CalibrationListViewModel = viewModel {
@@ -85,41 +72,34 @@ fun CalibrationListScreen(container: AppContainer, navController: NavHostControl
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val fieldFocus = remember(state.rows.size) { List(state.rows.size) { FocusRequester() } }
-    val hapticNavigation = rememberHapticNavigation()
-    val hapticConfirm = rememberHapticConfirm()
-    val hapticReject = rememberHapticReject()
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val onBack = {
+        when {
+            state.isSaving -> Unit
+            state.hasInput && !state.saved -> confirmDiscard = true
+            else -> navController.popBackStack()
+        }
+        Unit
+    }
 
     LaunchedEffect(state.saved) {
-        if (state.saved) {
-            hapticConfirm()
-            navController.popBackStack()
-        }
+        if (state.saved) navController.popBackStack()
     }
-    LaunchedEffect(state.error) { if (state.error != null) hapticReject() }
+    BackHandler(enabled = (state.hasInput || state.isSaving) && !state.saved, onBack = onBack)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.account_calibrate_all)) },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        hapticNavigation()
-                        navController.popBackStack()
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+    LedgerSubPage(
+        title = stringResource(R.string.account_calibrate_all),
+        onBack = onBack,
+        listState = listState,
+        ready = state.isLoaded,
         bottomBar = {
-            Column(Modifier.imePadding().navigationBarsPadding()) {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Column {
                 state.error?.let {
                     Text(
                         it.asString(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = LedgerSpacing.md).padding(top = LedgerSpacing.xs),
+                        modifier = Modifier.padding(horizontal = PageMargin).padding(top = LedgerSpacing.xs),
                     )
                 }
                 val count = state.filledCount
@@ -131,7 +111,7 @@ fun CalibrationListScreen(container: AppContainer, navController: NavHostControl
                     },
                     enabled = count > 0 && !state.isSaving,
                     modifier = Modifier.fillMaxWidth()
-                        .padding(horizontal = LedgerSpacing.md, vertical = 10.dp).heightIn(min = 48.dp),
+                        .padding(horizontal = PageMargin, vertical = 10.dp).heightIn(min = 48.dp),
                 ) {
                     Text(
                         if (count == 0) stringResource(R.string.account_calibrate_nothing)
@@ -140,55 +120,38 @@ fun CalibrationListScreen(container: AppContainer, navController: NavHostControl
                 }
             }
         },
-    ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(
-                start = LedgerSpacing.md, top = LedgerSpacing.xs, end = LedgerSpacing.md, bottom = LedgerSpacing.lg,
-            ),
-        ) {
+    ) {
+        item { PageHint(stringResource(R.string.account_calibrate_all_hint)) }
+        if (state.rows.isEmpty()) {
             item {
-                Text(
-                    stringResource(R.string.account_calibrate_all_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = LedgerSpacing.xxs, bottom = LedgerSpacing.sm),
+                EmptyState(
+                    icon = LedgerIcons.Assets,
+                    title = stringResource(R.string.account_no_assets),
+                    subtitle = stringResource(R.string.account_no_assets_hint),
                 )
             }
-            if (state.isLoaded && state.rows.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        title = stringResource(R.string.account_no_assets),
-                        subtitle = stringResource(R.string.account_no_assets_hint),
-                    )
-                }
-            }
-            val count = state.rows.size
-            itemsIndexed(state.rows, key = { _, row -> row.account.id }) { index, row ->
-                LedgerGroupItem(index = index, count = count) {
-                    CalibrationRowView(
-                        row = row,
-                        isLast = index == count - 1,
-                        onInput = { vm.setInput(row.account.id, it) },
-                        focusRequester = fieldFocus[index],
-                        // 键盘上的“下一个”只在各账户的输入框之间走；下一行还没显示出来时先滚动过去。
-                        onNext = {
-                            scope.launch {
-                                val next = fieldFocus.getOrNull(index + 1) ?: return@launch
-                                if (listState.layoutInfo.visibleItemsInfo.none { it.key == state.rows[index + 1].account.id }) {
-                                    listState.animateScrollToItem(index + 1)
-                                }
-                                runCatching { next.requestFocus() }
-                            }
-                        },
-                        onDone = { focusManager.clearFocus() },
-                        onAsInterest = { vm.setAsInterest(row.account.id, it) },
-                        onPickCategory = { pickingFor = row.account.id },
-                    )
-                }
-            }
+        }
+        val count = state.rows.size
+        itemsIndexed(state.rows, key = { _, row -> row.account.id }) { index, row ->
+            CalibrationRowView(
+                row = row,
+                isLast = index == count - 1,
+                onInput = { vm.setInput(row.account.id, it) },
+                focusRequester = fieldFocus[index],
+                // 键盘上的“下一个”只在各账户的输入框之间走；下一行还没显示出来时先滚动过去。
+                onNext = {
+                    scope.launch {
+                        val next = fieldFocus.getOrNull(index + 1) ?: return@launch
+                        if (listState.layoutInfo.visibleItemsInfo.none { it.key == state.rows[index + 1].account.id }) {
+                            listState.animateScrollToItem(index + 1)
+                        }
+                        runCatching { next.requestFocus() }
+                    }
+                },
+                onDone = { focusManager.clearFocus() },
+                onAsInterest = { vm.setAsInterest(row.account.id, it) },
+                onPickCategory = { pickingFor = row.account.id },
+            )
         }
     }
 
@@ -205,6 +168,18 @@ fun CalibrationListScreen(container: AppContainer, navController: NavHostControl
             onDismiss = { pickingFor = null },
         )
     }
+    if (confirmDiscard) {
+        LedgerConfirmDialog(
+            title = stringResource(R.string.discard_title),
+            confirmLabel = stringResource(R.string.discard_confirm),
+            dismissLabel = stringResource(R.string.discard_keep),
+            onConfirm = {
+                confirmDiscard = false
+                navController.popBackStack()
+            },
+            onDismiss = { confirmDiscard = false },
+        )
+    }
 }
 
 @Composable
@@ -219,8 +194,7 @@ private fun CalibrationRowView(
     onPickCategory: () -> Unit,
 ) {
     val account = row.account
-    val hapticLight = rememberHapticLight()
-    Column(Modifier.fillMaxWidth().padding(horizontal = LedgerSpacing.xs, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AccountBadge(type = account.type, sizeDp = 36)
             Column(Modifier.weight(1f).padding(horizontal = LedgerSpacing.sm)) {
@@ -264,10 +238,7 @@ private fun CalibrationRowView(
         if (row.canBeInterest) {
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .toggleable(value = row.asInterest, role = Role.Switch) {
-                        hapticLight()
-                        onAsInterest(it)
-                    }
+                    .toggleable(value = row.asInterest, role = Role.Switch) { onAsInterest(it) }
                     .heightIn(min = 48.dp).padding(start = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -276,7 +247,7 @@ private fun CalibrationRowView(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(checked = row.asInterest, onCheckedChange = null)
+                LedgerSwitch(row.asInterest)
             }
             val destination = row.destination
             if (row.asInterest && destination != null) {

@@ -42,6 +42,9 @@ internal data class CalibrationListUiState(
     val saved: Boolean = false,
     val error: UiText? = null,
 ) {
+    /** 填过任何内容（包括还没填完整的）：离开前先问。 */
+    val hasInput: Boolean get() = rows.any { !it.input.isBlank }
+
     val filledCount: Int get() = rows.count { it.difference != null }
 
     /** 要记利息、但账本里没有“利息”分类的第一行：先让用户选分类。 */

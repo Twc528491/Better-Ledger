@@ -46,6 +46,14 @@ import io.github.twc528491.betterledger.ui.theme.LocalCategorySlots
 @Composable fun overspendColor(): Color =
     if (LocalLedgerDarkTheme.current) Color(0xFFFFA66B) else Color(0xFFB54E08)
 
+/** 需要马上处理的提醒的底色，配 [overspendColor] 的动作文字。 */
+@Composable fun noticeColor(): Color =
+    if (LocalLedgerDarkTheme.current) Color(0xFF33241A) else Color(0xFFFBEFE6)
+
+/** 删除、彻底删除等按钮的红色实底，文字为白色。 */
+@Composable fun dangerColor(): Color =
+    if (LocalLedgerDarkTheme.current) Color(0xFFB3261E) else Color(0xFFC0271D)
+
 /** 转账：固定蓝色，不随主题色变化。 */
 @Composable fun transferColor(): Color = MaterialTheme.colorScheme.tertiary
 
@@ -59,12 +67,11 @@ fun amountColor(type: TransactionType): Color = when (type) {
     TransactionType.TRANSFER -> transferColor()
 }
 
-/** 预算进度颜色：<80% 用 [fallback]，80~100% 橙，超支红。 */
+/** 预算进度颜色：<80% 用 [fallback]，80~100% 橙，超出也是橙；红色只留给删除和错误。 */
 @Composable
 fun budgetColor(permille: Int?, fallback: Color): Color = when {
     permille == null || permille < 800 -> fallback
-    permille <= 1000 -> overspendColor()
-    else -> MaterialTheme.colorScheme.error
+    else -> overspendColor()
 }
 
 /** 分类 emoji（种子分类与自定义分类均使用可预测的名称 / 类型映射）。 */

@@ -8,24 +8,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,9 +53,7 @@ import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.ThemeMode
 import io.github.twc528491.betterledger.data.settings.UiStyle
 import io.github.twc528491.betterledger.ui.common.BigAmount
-import io.github.twc528491.betterledger.ui.common.LedgerIcons
-import io.github.twc528491.betterledger.ui.common.PageAction
-import io.github.twc528491.betterledger.ui.common.PageTopBar
+import io.github.twc528491.betterledger.ui.common.LedgerSubPage
 import io.github.twc528491.betterledger.ui.common.SegmentedControl
 import io.github.twc528491.betterledger.ui.common.cardColor
 import io.github.twc528491.betterledger.ui.common.charts.ChartGeometry
@@ -105,66 +98,44 @@ internal fun AppearanceContent(
     onThemeMode: (ThemeMode) -> Unit,
 ) {
     val hapticLight = rememberHapticLight()
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            PageTopBar(
-                title = {
-                    PageAction(
-                        LedgerIcons.Back, stringResource(R.string.action_back),
-                        tint = MaterialTheme.colorScheme.onSurface, onClick = onBack,
-                    )
+    LedgerSubPage(stringResource(R.string.set_appearance), onBack) {
+        item {
+            Column(Modifier.padding(start = PageMargin, end = PageMargin, top = 8.dp)) {
+                StylePreview(style)
+
+                SectionTitle(stringResource(R.string.set_ui_style))
+                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    UiStyle.entries.forEach { option ->
+                        StyleCard(option, selected = option == style, Modifier.weight(1f)) {
+                            hapticLight()
+                            onStyle(option)
+                        }
+                    }
+                }
+                if (style == UiStyle.PLANE) {
                     Text(
-                        stringResource(R.string.set_appearance),
-                        Modifier.padding(start = 4.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                        stringResource(R.string.set_ui_style_plane_note),
+                        Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(start = PageMargin, end = PageMargin, top = 12.dp, bottom = 24.dp),
-        ) {
-            StylePreview(style)
+                }
 
-            SectionTitle(stringResource(R.string.set_ui_style))
-            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                UiStyle.entries.forEach { option ->
-                    StyleCard(option, selected = option == style, Modifier.weight(1f)) {
-                        hapticLight()
-                        onStyle(option)
+                SectionTitle(stringResource(R.string.set_color_palette))
+                Row(Modifier.fillMaxWidth().selectableGroup()) {
+                    LedgerPalettes.all.forEach { option ->
+                        PaletteOption(option, selected = option == palette, Modifier.weight(1f)) {
+                            hapticLight()
+                            onPalette(option)
+                        }
                     }
                 }
-            }
-            if (style == UiStyle.PLANE) {
-                Text(
-                    stringResource(R.string.set_ui_style_plane_note),
-                    Modifier.padding(top = 10.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
 
-            SectionTitle(stringResource(R.string.set_color_palette))
-            Row(Modifier.fillMaxWidth().selectableGroup()) {
-                LedgerPalettes.all.forEach { option ->
-                    PaletteOption(option, selected = option == palette, Modifier.weight(1f)) {
-                        hapticLight()
-                        onPalette(option)
-                    }
+                SectionTitle(stringResource(R.string.set_dark_mode))
+                SegmentedControl(ThemeMode.entries.map { themeLabel(it) }, ThemeMode.entries.indexOf(themeMode)) {
+                    hapticLight()
+                    onThemeMode(ThemeMode.entries[it])
                 }
-            }
-
-            SectionTitle(stringResource(R.string.set_dark_mode))
-            SegmentedControl(ThemeMode.entries.map { themeLabel(it) }, ThemeMode.entries.indexOf(themeMode)) {
-                hapticLight()
-                onThemeMode(ThemeMode.entries[it])
             }
         }
     }

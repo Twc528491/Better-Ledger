@@ -21,6 +21,14 @@
     <string name="action_select_all">Select all</string>
     <string name="action_deselect_all">Deselect all</string>
     <string name="action_more">More</string>
+    <string name="action_purge">Delete forever</string>
+    <!-- Screen reader: "Restore, Travel" -->
+    <string name="action_on_target_cd">%1$s, %2$s</string>
+    <string name="group_expanded">Expanded</string>
+    <string name="group_collapsed">Collapsed</string>
+    <string name="discard_title">Discard changes?</string>
+    <string name="discard_confirm">Discard</string>
+    <string name="discard_keep">Keep editing</string>
     <string name="action_clear">Clear</string>
     <string name="dialog_notice">Notice</string>
     <string name="label_archived_suffix"> (archived)</string>

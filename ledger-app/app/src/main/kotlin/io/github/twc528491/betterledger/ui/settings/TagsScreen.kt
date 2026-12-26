@@ -128,7 +128,7 @@ fun TagsScreen(container: AppContainer, navController: NavHostController) {
             }
             if (archived.isNotEmpty()) {
                 item(key = "tags_archived_label") {
-                    LedgerGroupLabel(stringResource(R.string.set_tag_archived_section), modifier = Modifier.padding(top = LedgerSpacing.md))
+                    LedgerGroupLabel(stringResource(R.string.set_tag_archived_section), inset = LedgerSpacing.xs, modifier = Modifier.padding(top = LedgerSpacing.md))
                 }
                 itemsIndexed(archived, key = { _, tag -> tag.id }) { index, tag ->
                     LedgerGroupItem(index = index, count = archived.size) {

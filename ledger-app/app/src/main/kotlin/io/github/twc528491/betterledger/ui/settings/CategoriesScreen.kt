@@ -246,7 +246,7 @@ fun CategoriesScreen(container: AppContainer, navController: NavHostController) 
                 // 已删除（归档）的分类：可恢复或彻底删除
                 if (archivedCategories.isNotEmpty()) {
                     item(key = "archived_label") {
-                        LedgerGroupLabel(stringResource(R.string.set_category_deleted_section), modifier = Modifier.padding(top = LedgerSpacing.md))
+                        LedgerGroupLabel(stringResource(R.string.set_category_deleted_section), inset = LedgerSpacing.xs, modifier = Modifier.padding(top = LedgerSpacing.md))
                     }
                     archivedCategories.forEachIndexed { index, cat ->
                         item(key = "archived_" + cat.id) {

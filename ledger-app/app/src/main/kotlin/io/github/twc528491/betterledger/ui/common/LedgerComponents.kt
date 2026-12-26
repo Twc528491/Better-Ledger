@@ -42,14 +42,17 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.Money
 
 /** 全应用统一的内容容器；扁平、低层级，不额外制造强阴影。 */
@@ -191,13 +194,13 @@ fun LedgerProgressBar(
     }
 }
 
-/** 设置类分组上方的小标题。 */
+/** 分组上方的小标题，读屏可按标题跳转。 */
 @Composable
-fun LedgerGroupLabel(text: String, modifier: Modifier = Modifier) {
+fun LedgerGroupLabel(text: String, modifier: Modifier = Modifier, inset: Dp = PageMargin) {
     Text(
         text,
-        modifier = modifier.padding(start = LedgerSpacing.xs, top = LedgerSpacing.xs, bottom = LedgerSpacing.xs),
-        style = MaterialTheme.typography.labelLarge,
+        modifier = modifier.padding(start = inset, end = inset, top = 18.dp, bottom = 6.dp).semantics { heading() },
+        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -210,7 +213,7 @@ fun LedgerGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        if (title != null) LedgerGroupLabel(title)
+        if (title != null) LedgerGroupLabel(title, inset = LedgerSpacing.xs)
         content()
         Hairline(Modifier.padding(start = LedgerSpacing.xs, end = LedgerSpacing.xs, top = LedgerSpacing.xs))
     }

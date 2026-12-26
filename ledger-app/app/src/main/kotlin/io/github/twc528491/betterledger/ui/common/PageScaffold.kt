@@ -76,6 +76,7 @@ fun TabSnackbarHost(state: SnackbarHostState) =
 @Composable
 fun PageTopBar(
     modifier: Modifier = Modifier,
+    startPadding: Dp = 16.dp,
     title: @Composable RowScope.() -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -84,7 +85,7 @@ fun PageTopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .heightIn(min = 56.dp)
-            .padding(start = 16.dp, end = 10.dp),
+            .padding(start = startPadding, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically, content = title)

@@ -45,6 +45,35 @@ object LedgerIcons {
     val Down by lazy { stroke("Down", "M6 6l12 12M18 8.4V18H8.4", width = 2.4f) }
     val Flat by lazy { stroke("Flat", "M5 12h14", width = 2.4f) }
 
+    // 设置与各返回页
+    val Book by lazy { stroke("Book", "M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17zM5 17a2.5 2.5 0 0 1 2.5-2.5H19") }
+    val Categories by lazy { stroke("Categories", "M12 3.5l4 6.5H8zM4.5 14h6v6h-6zM17 13.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z") }
+    val Merchant by lazy { stroke("Merchant", "M4 9.5L5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5") }
+    val Tag by lazy { stroke("Tag", "M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8 8h.01") }
+    val Budget by lazy { stroke("Budget", "M12 4a8 8 0 1 0 8 8h-8zM15.5 3.5v5h5A5.5 5.5 0 0 0 15.5 3.5z") }
+    val Bolt by lazy { stroke("Bolt", "M13 3.5L6 13.5h5l-1 7 7-10h-5z") }
+    val Repeat by lazy { stroke("Repeat", "M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3") }
+    val Backup by lazy { stroke("Backup", "M7 18.5a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5 3.8 3.8 0 0 1-.5 7.5zM12 16v-5M9.8 13l2.2-2.2 2.2 2.2") }
+    val Palette by lazy { stroke("Palette", "M12 4a8 8 0 1 0 0 16c1.5 0 2-1 1.5-2.2-.6-1.3.3-2.3 1.5-2.3h2a3 3 0 0 0 3-3C20 7.5 16.5 4 12 4zM8 11h.01M11 7.8h.01M15 8.5h.01") }
+    val Globe by lazy { stroke("Globe", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8S9.5 6.5 12 4z") }
+    val Lock by lazy { stroke("Lock", "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3") }
+    val Info by lazy { stroke("Info", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11v5M12 8h.01") }
+    val Sort by lazy { stroke("Sort", "M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3") }
+    val Edit by lazy { stroke("Edit", "M4 20h4L19 9l-4-4L4 16zM13 7l4 4") }
+    val Inbox by lazy { stroke("Inbox", "M4 13l2.5-8h11L20 13v6H4zM4 13h4.5l1 2.5h5l1-2.5H20") }
+    val Capsule by lazy { stroke("Capsule", "M4 9.5h16v6H4zM7.5 12.5h4") }
+    val Clock by lazy { stroke("Clock", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 1.5") }
+    val Eye by lazy { stroke("Eye", "M3 12c2.5-4.5 5.5-6 9-6s6.5 1.5 9 6c-2.5 4.5-5.5 6-9 6s-6.5-1.5-9-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z") }
+    val Bell by lazy { stroke("Bell", "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4") }
+    val Help by lazy { stroke("Help", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM9.8 10a2.2 2.2 0 1 1 3.2 2c-.7.4-1 .8-1 1.5M12 16.3h.01") }
+    val Chart by lazy { stroke("Chart", "M5 19.5v-6M10 19.5V7M15 19.5v-9M20 19.5V4.5") }
+    val Document by lazy { stroke("Document", "M7 4h7l4 4v12H7zM10 12h5M10 15.5h5") }
+    val Download by lazy { stroke("Download", "M12 4v11M8 11l4 4 4-4M5 19.5h14") }
+    val Restore by lazy { stroke("Restore", "M4.5 12a7.5 7.5 0 1 0 2.5-5.6L4.5 8.7M4.5 4.5v4.2h4.2") }
+    val More by lazy { stroke("More", "M5.5 12h.01M12 12h.01M18.5 12h.01", width = 2.4f) }
+    val ChevronUp by lazy { stroke("ChevronUp", "M7 14l5-5 5 5") }
+    val Folder by lazy { stroke("Folder", "M4 6.500h5.500l2 2.500H20v10H4z") }
+
     private fun stroke(name: String, path: String, width: Float = LINE_WIDTH, autoMirror: Boolean = false): ImageVector =
         lineIcon("Ledger.$name", path, width = width, autoMirror = autoMirror)
 }
