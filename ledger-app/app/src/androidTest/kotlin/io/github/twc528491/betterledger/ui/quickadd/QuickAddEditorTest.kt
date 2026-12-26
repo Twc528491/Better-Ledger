@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
 import io.github.twc528491.betterledger.domain.model.TransactionType
+import io.github.twc528491.betterledger.sensing.FormalSignalOutcome
 import io.github.twc528491.betterledger.sensing.PaymentNotificationPresenter
 import io.github.twc528491.betterledger.sensing.SensingFixture
 import io.github.twc528491.betterledger.util.LocaleContext
@@ -126,6 +127,20 @@ class QuickAddEditorTest {
         assertEquals("30", after.amountText)
         editor.edit { restoreAmount() }
         assertEquals("99.00", editor.uiState.value.amountText)
+    }
+
+    @Test
+    fun aChosenCategorySurvivesAMergeThatCannotPredict() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay("已支付¥60.00")
+        val editor = open(id)
+        assertNull(editor.uiState.value.categoryId)
+        val shopping = category("购物")
+        editor.edit { selectPrimaryCategory(shopping) }
+        assertEquals(FormalSignalOutcome.CrossSourceMerged(id), fixture.bankSms("60.00"))
+        assertNull(fixture.pending.getById(id)!!.predictedCategoryId)
+        withContext(Dispatchers.Main) { editor.loadNow() }
+        assertEquals(shopping, editor.uiState.value.categoryId)
     }
 
     @Test

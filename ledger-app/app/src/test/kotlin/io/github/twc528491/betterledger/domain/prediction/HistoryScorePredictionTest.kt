@@ -136,12 +136,14 @@ class HistoryScorePredictionTest {
     }
 
     @Test
-    fun `金额相近的账单只有一笔时停在一级，二级仍是候选`() {
+    fun `金额相近的账单只有一笔时没有把握，不预选，候选只按得分排`() {
         val p = predict(listOf(tx(lunch, at(12, 12, 12), 2_400), tx(lunch, at(12, 11, 12), 9_000)))
-        assertEquals(food.id, p.resolvedCategoryId)
-        assertEquals(1, p.resolvedLevel)
+        assertNull(p.primaryCategoryId)
+        assertNull(p.resolvedCategoryId)
+        assertEquals(0, p.resolvedLevel)
+        assertEquals(PredictionReason.UNRESOLVED, p.reason)
         assertEquals(PredictionConfidence.LOW, p.confidenceLevel)
-        assertEquals(listOf(food.id, lunch.id), p.candidateCategoryIds.take(2))
+        assertEquals(listOf(lunch.id, food.id), p.candidateCategoryIds.take(2))
     }
 
     @Test
@@ -162,8 +164,9 @@ class HistoryScorePredictionTest {
         fun level(vararg cents: Long) =
             predict(cents.map { tx(lunch, at(12, 12, 12), it) }, cents = 10_000).resolvedLevel
         assertEquals(2, level(7_500, 12_500))
-        assertEquals(1, level(7_499, 12_500))
-        assertEquals(1, level(7_500, 12_501))
+        // 相近的只剩一笔：没有把握，不预选
+        assertEquals(0, level(7_499, 12_500))
+        assertEquals(0, level(7_500, 12_501))
     }
 
     // ---------- 各项权重 ----------
@@ -227,7 +230,9 @@ class HistoryScorePredictionTest {
                 tx(shopping, at(12, 8, 12)), tx(shopping, at(12, 7, 12)),
             ),
         )
-        assertEquals(lunch.id, p.resolvedCategoryId)
+        // 两边接近，不足以预选；加权体现在候选的顺序上
+        assertNull(p.resolvedCategoryId)
+        assertEquals(lunch.id, p.candidateCategoryIds.first())
     }
 
     @Test
@@ -241,7 +246,8 @@ class HistoryScorePredictionTest {
         // 没有映射：上次使用的账户仍用来预填账户，但不影响分类
         val unmapped = predict(txs, lastUsedAccountId = "acc-wx")
         assertEquals("acc-wx", unmapped.predictedAccountId)
-        assertEquals(shopping.id, unmapped.resolvedCategoryId)
+        assertNull(unmapped.resolvedCategoryId)
+        assertEquals(shopping.id, unmapped.candidateCategoryIds.first())
     }
 
     @Test
@@ -255,7 +261,13 @@ class HistoryScorePredictionTest {
 
     @Test
     fun `依据只反映实际支持预选分类的账单`() {
-        fun reason(vararg txs: Transaction) = predict(txs.toList()).reason
+        // 只有时段或近期习惯支持时把握为“低”，不会预选，因此直接看打分的结果
+        val byId = categories.associateBy { it.id }
+        fun reason(vararg txs: Transaction) = HistoryScorePredictor.resolve(
+            HistoryScorePredictor.rank(
+                noon, 2_500, txs.toList(), byId.filterValues { !it.isArchived }, byId, null, zone,
+            ),
+        )!!.reason
         assertEquals(
             PredictionReason.AMOUNT_HISTORY,
             reason(tx(lunch, at(12, 12, 20)), tx(lunch, at(12, 11, 20))),

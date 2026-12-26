@@ -130,4 +130,13 @@ class SensingFixture(private val realHost: CapsuleHost? = null) {
         )
         return (outcome as FormalSignalOutcome.Created).paymentId
     }
+
+    /** 同一笔付款的银行短信。 */
+    suspend fun bankSms(amount: String): FormalSignalOutcome = coordinator.processFormalSignal(
+        RawPaymentSignal(
+            packageName = "com.android.mms", title = "95588",
+            text = "您尾号1234卡消费支出人民币${amount}元，余额100.00元。【工商银行】",
+            postTime = TimeUtils.now(), notificationKey = "sms",
+        ),
+    )
 }

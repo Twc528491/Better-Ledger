@@ -4,7 +4,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.twc528491.betterledger.data.repository.TransactionDraft
 import io.github.twc528491.betterledger.domain.model.PendingPaymentStatus
 import io.github.twc528491.betterledger.domain.model.TransactionType
-import io.github.twc528491.betterledger.domain.sensing.RawPaymentSignal
 import io.github.twc528491.betterledger.util.TimeUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -14,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -43,8 +43,9 @@ class PendingRecordTest {
     fun recordingFromPanelAndNotificationAtOnceLeavesOneBill() = runBlocking {
         fixture.seedHistory()
         repeat(5) { round ->
-            // 与种子账单的金额不同，且每轮不同，不会被当成重复付款。
-            val id = fixture.pay("已支付¥${31 + round}.00", key = "k$round")
+            // 每轮金额不同，不会被当成重复付款；都在种子账单的上下四分之一内，才有把握预选、能从通知一键记账。
+            val id = fixture.pay("已支付¥${24 + round}.00", key = "k$round")
+            assertTrue("第 $round 笔不能一键确认", fixture.pending.validateForReview(id)!!.canAutoConfirm)
             val panel = draft()
             listOf(
                 async(Dispatchers.IO) { coordinator.recordPending(id, PendingRecord(panel)) },
@@ -153,15 +154,36 @@ class PendingRecordTest {
         assertEquals(null, fixture.pending.updateIfPending(stale.copy(channelKey = "bank_card_1234")).getOrThrow())
         assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
 
-        val outcome = coordinator.processFormalSignal(
-            RawPaymentSignal(
-                packageName = "com.android.mms", title = "95588",
-                text = "您尾号1234卡消费支出人民币22.00元，余额100.00元。【工商银行】",
-                postTime = TimeUtils.now(), notificationKey = "sms",
-            ),
-        )
+        val outcome = fixture.bankSms("22.00")
         assertTrue("$outcome", outcome is FormalSignalOutcome.Created)
         assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
+    }
+
+    @Test
+    fun anUnsurePredictionLeavesTheCategoryToTheUser() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay("已支付¥60.00")
+        val payment = fixture.pending.getById(id)!!
+        assertEquals("LOW", payment.confidenceLevel)
+        assertNull(payment.predictedCategoryId)
+        assertEquals(
+            PaymentNotificationKind.CHOOSE_CATEGORY,
+            PaymentNotificationKind.of(fixture.pending.validateForReview(id)!!),
+        )
+        assertEquals(QuickConfirmResult.RequiresManualReview, coordinator.handleQuickConfirmAction(id))
+        assertEquals(PendingPaymentStatus.PENDING, statusOf(id))
+        assertEquals(0, bills().size)
+    }
+
+    @Test
+    fun mergingWithAnUnsurePredictionClearsTheOldOne() = runBlocking {
+        fixture.seedHistory()
+        val id = fixture.pay("已支付¥60.00")
+        fixture.pending.updateIfPending(fixture.pending.getById(id)!!.copy(predictedCategoryId = fixture.foodId)).getOrThrow()
+        assertEquals(FormalSignalOutcome.CrossSourceMerged(id), fixture.bankSms("60.00"))
+        val merged = fixture.pending.getById(id)!!
+        assertEquals("LOW", merged.confidenceLevel)
+        assertNull(merged.predictedCategoryId)
     }
 
     private companion object {

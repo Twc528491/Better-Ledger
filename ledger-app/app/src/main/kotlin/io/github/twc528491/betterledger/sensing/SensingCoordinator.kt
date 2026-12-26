@@ -449,7 +449,8 @@ class SensingCoordinator(
                         predictedAccountId = prediction.predictedAccountId ?: existing.predictedAccountId,
                         predictedTargetAccountId = prediction.predictedTargetAccountId
                             ?: existing.predictedTargetAccountId,
-                        predictedCategoryId = prediction.resolvedCategoryId ?: existing.predictedCategoryId,
+                        // 新预测没有把握时就不预选，不用旧的预测补位。
+                        predictedCategoryId = prediction.resolvedCategoryId,
                         predictedMerchantId = prediction.predictedMerchantId ?: existing.predictedMerchantId,
                         confidenceLevel = prediction.confidenceLevel.name,
                         flags = existing.flags + decision.flags.map { it.name },

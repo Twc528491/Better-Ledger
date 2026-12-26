@@ -126,7 +126,7 @@ data class CategoryPrediction(
  *    - 商家经 `merchant_alias`（`patternKey`）或规范化名称匹配，综合 `merchant_category` 关联与
  *      近期未删除交易统计锁定最高分一级分类；
  *    - 词典先找名称对应的二级分类，再退回一级分类；
- *    - 历史打分见 [HistoryScorePredictor]；
+ *    - 历史打分见 [HistoryScorePredictor]；把握为“低”时不预选，只给候选；
  * 3. **二级分类要有证据才落定**（`resolvedLevel = 2`），否则停留在一级分类：
  *    - 商家路径：「该二级分类出现 >= 2 次且占该商家在该一级下有子类交易的 >= 70%」或
  *      「最近连续 2 次均为同一二级分类」；
@@ -333,15 +333,17 @@ object CategoryPredictor {
             )
         }
 
-        // 4. 仅用本机历史打分，前面三步命中时完全不会走到这里
+        // 4. 仅用本机历史打分，前面三步命中时完全不会走到这里。
+        // 没有把握时不预选：回测里这样的预选五笔错四笔，只按得分给出候选。
         val history = HistoryScorePredictor.resolve(ranking)
+        val chosen = history?.takeIf { it.confidence != PredictionConfidence.LOW }
         return prediction(
-            rootId = history?.rootId,
-            resolvedId = history?.categoryId,
-            quickPicks = history?.let { quickPicksUnder(it.rootId) }.orEmpty(),
-            candidates = listOfNotNull(history?.categoryId) + ranking.map { it.categoryId },
+            rootId = chosen?.rootId,
+            resolvedId = chosen?.categoryId,
+            quickPicks = chosen?.let { quickPicksUnder(it.rootId) }.orEmpty(),
+            candidates = listOfNotNull(chosen?.categoryId) + ranking.map { it.categoryId },
             confidence = history?.confidence ?: PredictionConfidence.NONE,
-            reason = history?.reason ?: PredictionReason.UNRESOLVED,
+            reason = chosen?.reason ?: PredictionReason.UNRESOLVED,
         )
     }
 

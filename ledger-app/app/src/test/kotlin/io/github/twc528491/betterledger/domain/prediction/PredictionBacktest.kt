@@ -38,7 +38,12 @@ class PredictionBacktest {
 
     private class Case(val tx: Transaction, val history: List<Transaction>)
 
-    private class Outcome(val candidates: List<String>, val rootId: String?, val resolvedId: String?)
+    private class Outcome(
+        val candidates: List<String>,
+        val rootId: String?,
+        val resolvedId: String?,
+        val confidence: PredictionConfidence = PredictionConfidence.NONE,
+    )
 
     private class Metrics(val top1: Double, val top3: Double, val top5: Double, val root: Double) {
         override fun toString() = listOf(top1, top3, top5, root).joinToString(" / ") { String.format(Locale.ROOT, "%.1f%%", it) }
@@ -80,7 +85,7 @@ class PredictionBacktest {
         )
 
         fun new(case: Case, withAccount: Boolean = true) = production(case, withAccount).let {
-            Outcome(it.candidateCategoryIds, it.primaryCategoryId, it.resolvedCategoryId)
+            Outcome(it.candidateCategoryIds, it.primaryCategoryId, it.resolvedCategoryId, it.confidenceLevel)
         }
 
         /** 纯得分顺序：不含预选规则，用于检查预选项插队是否损失命中率。 */
@@ -90,6 +95,16 @@ class PredictionBacktest {
                 case.tx.transactionTime, case.tx.amount, case.history, active, all, case.tx.accountId, zone,
             )
             return Outcome(ranking.map { it.categoryId }, ranking.firstOrNull()?.rootId, ranking.firstOrNull()?.categoryId)
+        }
+
+        /** 不管把握高低都给出的猜测：看看没有预选的那些如果预选会对多少。 */
+        fun guess(case: Case): HistoryScorePredictor.Result? {
+            val (active, all) = maps(categories, case.tx.ledgerId)
+            return HistoryScorePredictor.resolve(
+                HistoryScorePredictor.rank(
+                    case.tx.transactionTime, case.tx.amount, case.history, active, all, case.tx.accountId, zone,
+                ),
+            )
         }
 
         fun old(case: Case): Outcome {
@@ -123,6 +138,10 @@ class PredictionBacktest {
         }
 
         val later = cases.drop(cases.size / 2)
+        fun percent(part: Int, total: Int) = part * 100.0 / total.coerceAtLeast(1)
+        fun notChosen(subset: List<Case>) = percent(subset.count { new(it).resolvedId == null }, subset.size)
+        /** 一级命中率只在新算法有预选的账单上比较，没预选的不算猜错。 */
+        fun chosen(subset: List<Case>) = subset.filter { new(it).resolvedId != null }
         val report = buildString {
             appendLine("回测 ${cases.size} 笔（后半 ${later.size} 笔）；依次为：首个候选 / 前三 / 前五 / 一级")
             listOf("后半" to later, "全部" to cases).forEach { (name, subset) ->
@@ -137,16 +156,33 @@ class PredictionBacktest {
             fun hit(list: List<Case>) = list.count { scoreOrder(it).resolvedId == it.tx.categoryId } * 100.0 / list.size.coerceAtLeast(1)
             appendLine(String.format(Locale.ROOT, "落到二级 %.0f%%，猜中 %.0f%%；未落定时最高分猜中 %.0f%%",
                 settled.size * 100.0 / cases.size, hit(settled), hit(stayed)))
-            appendLine(String.format(Locale.ROOT, "未能预测 %.0f%%", cases.count { new(it).resolvedId == null } * 100.0 / cases.size))
+            appendLine("按把握分组：占比 / 猜测完全正确 / 猜测一级正确 / 前五命中（“低”没有预选，写的是如果预选会怎样）")
+            listOf("后半" to later, "全部" to cases).forEach { (name, subset) ->
+                subset.groupBy { new(it).confidence }.toSortedMap().forEach { (confidence, group) ->
+                    val guesses = group.map { it.tx.categoryId!! to guess(it) }
+                    appendLine(
+                        String.format(
+                            Locale.ROOT, "[%s] %-6s %.0f%% / %.0f%% / %.0f%% / %.0f%%", name, confidence,
+                            percent(group.size, subset.size),
+                            percent(guesses.count { (actual, g) -> g?.categoryId == actual }, group.size),
+                            percent(guesses.count { (actual, g) -> g != null && g.rootId == rootOf(actual) }, group.size),
+                            percent(group.count { it.tx.categoryId in new(it).candidates.take(5) }, group.size),
+                        ),
+                    )
+                }
+                appendLine(String.format(Locale.ROOT, "[%s] 不预选 %.1f%%；有预选时一级：旧 %.1f%%，新 %.1f%%", name,
+                    notChosen(subset), measure(chosen(subset), ::old).root, measure(chosen(subset)) { new(it) }.root))
+            }
         }
         println(report)
 
         listOf(later, cases).forEach { subset ->
-            val before = measure(subset, ::old)
-            val after = measure(subset) { new(it) }
-            assertTrue("前三命中率下降", after.top3 >= before.top3)
-            assertTrue("一级命中率下降", after.root >= before.root)
+            assertTrue("前三命中率下降", measure(subset) { new(it) }.top3 >= measure(subset, ::old).top3)
+            val chosen = chosen(subset)
+            assertTrue("一级命中率下降", measure(chosen) { new(it) }.root >= measure(chosen, ::old).root)
         }
+        // 超过时要停下来和所有者商量，不要自己调上限或权重。
+        assertTrue("不预选的比例过高", notChosen(later) <= MAX_NOT_CHOSEN)
     }
 
     private fun maps(categories: List<Category>, ledgerId: String): Pair<Map<String, Category>, Map<String, Category>> {
@@ -183,6 +219,7 @@ class PredictionBacktest {
         const val FILE_KEY = "LEDGER_BACKTEST_FILE"
         const val CHANNEL = ParsedPaymentEvent.CHANNEL_WECHAT_PAY
         const val WARM_UP = 60
+        const val MAX_NOT_CHOSEN = 45.0
         const val HOUR_MS = 3_600_000L
     }
 }
