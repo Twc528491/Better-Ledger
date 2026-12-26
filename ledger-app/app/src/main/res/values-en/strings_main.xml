@@ -88,10 +88,10 @@
         <item quantity="other">Permanently delete %1$d transactions?</item>
     </plurals>
     <string name="tx_recycle_empty_title">Empty Recycle bin?</string>
-    <string name="tx_recycle_purge_message">Permanently deleted transactions can\'t be recovered. This can\'t be undone.</string>
+    <string name="tx_recycle_purge_message">They can’t be restored after this.</string>
     <plurals name="tx_recycle_empty_message">
-        <item quantity="one">%1$d transaction in the Recycle bin will be permanently deleted. This can\'t be undone.</item>
-        <item quantity="other">%1$d transactions in the Recycle bin will be permanently deleted. This can\'t be undone.</item>
+        <item quantity="one">%1$d transaction will be deleted for good.</item>
+        <item quantity="other">%1$d transactions will be deleted for good.</item>
     </plurals>
     <plurals name="tx_recycle_purged">
         <item quantity="one">Permanently deleted %1$d transaction</item>
@@ -191,7 +191,7 @@
     <string name="account_create">Create</string>
     <string name="account_details">Account details</string>
     <string name="account_current_balance">Current balance</string>
-    <string name="account_detail_summary">Type: %1$s · Opening balance: %2$s</string>
+    <string name="account_detail_summary">%1$s · Opening balance %2$s</string>
     <string name="account_restore">Restore account</string>
     <string name="account_restore_hint">Counts toward assets / liabilities again once restored</string>
     <string name="account_purge">Delete account permanently</string>
@@ -219,7 +219,7 @@
     <string name="account_edit">Edit account</string>
     <string name="account_name_short">Name</string>
     <string name="account_opening_balance">Opening balance</string>
-    <string name="account_opening_date">Opening date</string>
+    <string name="account_opening_date">Start date</string>
     <string name="account_archive">Archive account</string>
     <string name="account_name_required">Name can\'t be empty</string>
     <string name="account_net_worth_in">Net worth (%1$s)</string>
@@ -233,11 +233,11 @@
     <string name="account_filter_current_ledger">Only this ledger</string>
     <string name="account_no_transactions_in_ledger">No transactions for this account in this ledger</string>
     <string name="account_no_transactions_in_ledger_hint">Switch to “All ledgers” to see other ledgers</string>
-    <string name="account_merge">Merge into…</string>
+    <string name="account_merge">Merge into another account</string>
     <string name="account_merge_pick_subtitle">All transactions and recurring charges of “%1$s” move to the account you pick, then “%1$s” is deleted</string>
     <string name="account_merge_no_candidates">No other account with the same currency</string>
     <string name="account_merge_title">Merge accounts</string>
-    <string name="account_merge_impact">“%1$s” will be merged into “%2$s”: %3$s and %4$s in all ledgers will use “%2$s”. Afterwards “%2$s” has an opening balance of %5$s and an opening date of %6$s, and “%1$s” is deleted.</string>
+    <string name="account_merge_impact">“%1$s” will be merged into “%2$s”: %3$s and %4$s in all ledgers will use “%2$s”. Afterwards “%2$s” has an opening balance of %5$s and a start date of %6$s, and “%1$s” is deleted.</string>
     <plurals name="account_merge_tx_count">
         <item quantity="one">%1$d transaction (incl. Recycle bin)</item>
         <item quantity="other">%1$d transactions (incl. Recycle bin)</item>
@@ -294,7 +294,7 @@
         <item quantity="other">Calibrate %1$d accounts</item>
     </plurals>
     <string name="account_calibrate_nothing">Enter a balance to calibrate</string>
-    <string name="account_last_calibrated">Last calibrated: %1$s</string>
+    <string name="account_last_calibrated">Calibrated %1$s</string>
     <string name="account_checkpoint">Balance set to %1$s</string>
     <string name="account_checkpoint_difference">Difference %1$s</string>
     <string name="account_checkpoint_no_difference">Matches transactions</string>
@@ -303,10 +303,10 @@
     <string name="account_checkpoint_delete_failed">Couldn’t delete the calibration</string>
     <string name="account_estimate">About %1$s (including about %2$s of unrecorded interest)</string>
     <string name="account_interest_bearing">Earns interest</string>
-    <string name="account_interest_bearing_hint">The balance grows by itself. Extra found when calibrating is recorded as interest by default.</string>
+    <string name="account_interest_bearing_hint">When you calibrate, any extra is recorded as interest by default.</string>
     <string name="account_annual_rate">Annual rate (%, optional)</string>
     <string name="account_annual_rate_hint">Only used for estimates. Not added to the balance.</string>
-    <string name="account_opening_calibrated_note">This account has been calibrated. Changing the opening balance won’t change the current balance.</string>
+    <string name="account_opening_calibrated_note">Already calibrated. Changing this won’t affect the current balance.</string>
 
     <string name="stats_empty_month_expense">No spending this month</string>
     <string name="stats_empty_trend">No income or spending in the last 12 months</string>
@@ -467,38 +467,21 @@
     <string name="quick_add_already_handled">This pending bill has already been handled.</string>
     <string name="quick_add_blind_mode_merchant_hint">App lock is enabled: existing merchant list and autocomplete are hidden for privacy and will be linked silently on save.</string>
 
-    <string name="pending_title">Pending Bills</string>
+    <string name="pending_title">To confirm</string>
     <plurals name="pending_banner_title">
         <item quantity="one">%1$d payment to confirm</item>
         <item quantity="other">%1$d payments to confirm</item>
     </plurals>
-    <string name="pending_action_cleanup">Clean up processed records older than 7 days</string>
     <string name="pending_action_dismiss_all">Dismiss all</string>
-    <string name="pending_action_dismiss_selected">Dismiss selected</string>
     <string name="pending_action_dismiss">Dismiss</string>
-    <string name="pending_action_confirm">Confirm</string>
-    <string name="pending_action_confirm_merge">Review merge</string>
-    <plurals name="pending_cleanup_done">
-        <item quantity="one">Cleaned up %1$d expired processed record</item>
-        <item quantity="other">Cleaned up %1$d expired processed records</item>
-    </plurals>
-    <string name="pending_cleanup_none">No processed records older than 7 days to clean up</string>
-    <string name="pending_empty_title">No pending bills</string>
-    <string name="pending_empty_subtitle">When live payment sensing is enabled, detected payments, transfers, refunds, or duplicates waiting for review appear here.</string>
-    <string name="pending_open_settings">Open auto-bookkeeping settings</string>
-    <string name="pending_hint">Tap a card to open Quick Add; long-press to batch dismiss</string>
-    <string name="pending_hint_selecting">Tap cards to toggle selection and dismiss in batch</string>
-    <string name="pending_dismissed_one">Pending bill dismissed</string>
-    <plurals name="pending_dismiss_batch_title">
-        <item quantity="one">Dismiss %1$d pending bill?</item>
-        <item quantity="other">Dismiss %1$d pending bills?</item>
-    </plurals>
-    <string name="pending_dismiss_batch_message">Dismissed records will not be recorded and will be cleaned up automatically after 7 days.</string>
+    <string name="pending_empty_title">Nothing to confirm</string>
+    <string name="pending_empty_subtitle">Payments that auto bookkeeping recognized but you haven’t recorded yet stay here.</string>
+    <string name="pending_open_settings">Turn on auto bookkeeping</string>
     <plurals name="pending_dismissed_batch">
-        <item quantity="one">Dismissed %1$d pending bill</item>
-        <item quantity="other">Dismissed %1$d pending bills</item>
+        <item quantity="one">Dismissed %1$d payment</item>
+        <item quantity="other">Dismissed %1$d payments</item>
     </plurals>
-    <string name="pending_dismiss_failed">Couldn’t ignore them. Try again.</string>
+    <string name="pending_dismiss_failed">Couldn’t dismiss. Try again.</string>
     <string name="pending_category_unassigned">Category needed</string>
 
     <string name="home_auto_off_banner_title">Notification access is on, but live bookkeeping is off</string>
@@ -506,4 +489,5 @@
     <string name="add_choose_date_time">Choose date and time</string>
     <string name="add_wheel_hour">Hour</string>
     <string name="add_wheel_minute">Minute</string>
+    <string name="pending_open">Record this payment</string>
 </resources>

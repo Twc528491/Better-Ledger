@@ -40,7 +40,9 @@ import io.github.twc528491.betterledger.ui.settings.CategoriesScreen
 import io.github.twc528491.betterledger.ui.settings.LedgersScreen
 import io.github.twc528491.betterledger.ui.settings.MerchantsScreen
 import io.github.twc528491.betterledger.ui.settings.NotificationSamplesScreen
+import io.github.twc528491.betterledger.ui.settings.PaymentTroubleshootingScreen
 import io.github.twc528491.betterledger.ui.settings.RecurringChargesScreen
+import io.github.twc528491.betterledger.ui.settings.SensingDiagnosticsScreen
 import io.github.twc528491.betterledger.ui.settings.SettingsScreen
 import io.github.twc528491.betterledger.ui.settings.TagsScreen
 import io.github.twc528491.betterledger.ui.statistics.StatisticsScreen
@@ -78,6 +80,8 @@ object Routes {
     const val RECURRING_CHARGES = "recurring_charges"
     const val AUTO_BOOKKEEPING = "auto_bookkeeping"
     const val NOTIFICATION_SAMPLES = "notification_samples"
+    const val PAYMENT_TROUBLESHOOTING = "payment_troubleshooting"
+    const val SENSING_DIAGNOSTICS = "sensing_diagnostics"
     const val PENDING_PAYMENTS = "pending_payments"
     const val ACCOUNT_DETAIL = "account/{accountId}"
     const val CALIBRATION = "calibration"
@@ -161,6 +165,8 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.RECURRING_CHARGES) { RecurringChargesScreen(container, navController) }
             composable(Routes.AUTO_BOOKKEEPING) { AutoBookkeepingScreen(container, navController) }
             composable(Routes.NOTIFICATION_SAMPLES) { NotificationSamplesScreen(container, navController) }
+            composable(Routes.PAYMENT_TROUBLESHOOTING) { PaymentTroubleshootingScreen(navController) }
+            composable(Routes.SENSING_DIAGNOSTICS) { SensingDiagnosticsScreen(container, navController) }
             composable(Routes.PENDING_PAYMENTS) { PendingPaymentsScreen(container, navController) }
             composable(Routes.ADD, arguments = Routes.ADD_ARGUMENTS) { entry ->
                 val txId = entry.arguments?.getString("txId")?.ifEmpty { null }

@@ -263,19 +263,23 @@ class TransactionRepository(
     // 多选批量操作：每个方法都在单个数据库事务内完成，要么全部生效、要么全部回滚。
     // ---------------------------------------------------------------------
 
-    /** 批量软删除（进入回收站），返回实际删除的笔数；已在回收站的记录忽略。 */
-    suspend fun softDeleteAll(ids: Collection<String>): Result<Int> = batchResult {
+    /** 批量软删除（进入回收站），返回实际删除的 ID，撤销时只恢复这些；已在回收站的忽略。 */
+    suspend fun softDeleteAll(ids: Collection<String>): Result<List<String>> = batchResult {
         val now = TimeUtils.now()
         database.withTransaction {
-            ids.distinct().chunked(BATCH_CHUNK).sumOf { transactionDao.softDeleteByIds(it, now) }
+            ids.distinct().chunked(BATCH_CHUNK).flatMap { chunk ->
+                transactionDao.idsWithDeleted(chunk, deleted = false).also { transactionDao.softDeleteByIds(it, now) }
+            }
         }
     }
 
-    /** 批量从回收站恢复，返回实际恢复的笔数。 */
-    suspend fun restoreAll(ids: Collection<String>): Result<Int> = batchResult {
+    /** 批量从回收站恢复，返回实际恢复的 ID，撤销时只把这些放回回收站。 */
+    suspend fun restoreAll(ids: Collection<String>): Result<List<String>> = batchResult {
         val now = TimeUtils.now()
         database.withTransaction {
-            ids.distinct().chunked(BATCH_CHUNK).sumOf { transactionDao.restoreByIds(it, now) }
+            ids.distinct().chunked(BATCH_CHUNK).flatMap { chunk ->
+                transactionDao.idsWithDeleted(chunk, deleted = true).also { transactionDao.restoreByIds(it, now) }
+            }
         }
     }
 
@@ -307,7 +311,7 @@ class TransactionRepository(
             transactionDao.purgeRecycledByIds(chunk)
         }
 
-    private suspend fun batchResult(block: suspend () -> Int): Result<Int> = try {
+    private suspend fun <T> batchResult(block: suspend () -> T): Result<T> = try {
         Result.success(block())
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e

@@ -383,11 +383,11 @@ fun TransactionsScreen(
                                     selection = MultiSelection.None
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     val action = snackbarHostState.showSnackbar(
-                                        message = resources.getQuantityString(R.plurals.tx_deleted, deleted, deleted),
+                                        message = resources.getQuantityString(R.plurals.tx_deleted, deleted.size, deleted.size),
                                         actionLabel = resources.getString(R.string.action_undo),
                                         duration = SnackbarDuration.Long,
                                     )
-                                    if (action == SnackbarResult.ActionPerformed) vm.restoreAll(ids)
+                                    if (action == SnackbarResult.ActionPerformed) vm.restoreAll(deleted)
                                 }.onFailure {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar(resources.getString(R.string.tx_delete_failed))

@@ -159,6 +159,10 @@ interface TransactionDao {
     // 调用方负责分批（单条 SQL 的绑定参数有上限）并包在同一事务内。
     // ---------------------------------------------------------------------
 
+    /** [ids] 里目前在（[deleted] 为 true）或不在回收站的那些。 */
+    @Query("SELECT id FROM `transaction` WHERE id IN (:ids) AND isDeleted = :deleted")
+    suspend fun idsWithDeleted(ids: List<String>, deleted: Boolean): List<String>
+
     @Query("UPDATE `transaction` SET isDeleted = 1, updatedAt = :now WHERE id IN (:ids) AND isDeleted = 0")
     suspend fun softDeleteByIds(ids: List<String>, now: Long): Int
 

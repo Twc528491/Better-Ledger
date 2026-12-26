@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.twc528491.betterledger.data.repository.AccountRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
 import io.github.twc528491.betterledger.domain.calc.NetWorthHistory
-import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.AccountWithBalance
 import io.github.twc528491.betterledger.util.CurrentDate
 import io.github.twc528491.betterledger.util.TimeUtils
@@ -15,11 +14,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 data class AccountsUiState(
     /** 净资产的计价币种：当前账本的本位币。 */
@@ -80,38 +77,4 @@ class AccountsViewModel(
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountsUiState())
-
-    private var isAdding = false
-
-    fun addAccount(
-        name: String,
-        type: AccountType,
-        initialBalanceMinor: Long,
-        onDone: (Result<Unit>) -> Unit,
-    ) {
-        if (isAdding) return
-        isAdding = true
-        viewModelScope.launch {
-            try {
-                val ledger = ledgerRepository.currentLedger.first() ?: return@launch
-                // 新账户币种取当前账本本位币；创建后所有同币种账本均可使用。
-                val result = accountRepository.addAccount(
-                    name = name,
-                    type = type,
-                    currency = ledger.baseCurrency,
-                    initialBalance = initialBalanceMinor,
-                    initialBalanceTime = TimeUtils.now(),
-                )
-                onDone(result.map { Unit })
-            } finally {
-                isAdding = false
-            }
-        }
-    }
-
-    fun toggleArchive(id: String, archived: Boolean, onDone: (Result<Unit>) -> Unit) {
-        viewModelScope.launch {
-            onDone(accountRepository.setArchived(id, archived))
-        }
-    }
 }

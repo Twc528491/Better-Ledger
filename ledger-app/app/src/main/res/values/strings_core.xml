@@ -42,8 +42,8 @@
     <string name="err_root_category_not_found">一级分类不存在</string>
     <string name="err_root_category_ledger_mismatch">一级分类与账本不匹配或已删除</string>
     <string name="err_tag_duplicate">已有同名的标签</string>
-    <string name="err_initial_time_after_transactions">初始时间不能晚于已有交易时间</string>
-    <string name="err_initial_time_after_checkpoint">初始时间不能晚于已有校准时间</string>
+    <string name="err_initial_time_after_transactions">起始日期不能晚于已有的账单</string>
+    <string name="err_initial_time_after_checkpoint">起始日期不能晚于已有的校准</string>
     <string name="err_annual_rate_invalid">年化利率需在 0.01% 到 100% 之间，最多两位小数</string>
     <string name="err_checkpoint_before_account_start">校准时间不能早于账户初始时间</string>
     <string name="err_checkpoint_in_future">校准时间不能晚于现在</string>

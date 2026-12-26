@@ -86,9 +86,9 @@
         <item quantity="other">彻底删除 %1$d 笔账单？</item>
     </plurals>
     <string name="tx_recycle_empty_title">清空回收站？</string>
-    <string name="tx_recycle_purge_message">彻底删除后无法恢复，此操作不可撤销。</string>
+    <string name="tx_recycle_purge_message">彻底删除后无法恢复。</string>
     <plurals name="tx_recycle_empty_message">
-        <item quantity="other">回收站中的 %1$d 笔账单将被彻底删除，无法恢复，此操作不可撤销。</item>
+        <item quantity="other">回收站里的 %1$d 笔账单会彻底删除，无法恢复。</item>
     </plurals>
     <plurals name="tx_recycle_purged">
         <item quantity="other">已彻底删除 %1$d 笔</item>
@@ -181,13 +181,13 @@
     <string name="account_create">创建</string>
     <string name="account_details">账户详情</string>
     <string name="account_current_balance">当前余额</string>
-    <string name="account_detail_summary">类型：%1$s · 初始余额：%2$s</string>
+    <string name="account_detail_summary">%1$s · 初始余额 %2$s</string>
     <string name="account_restore">恢复账户</string>
     <string name="account_restore_hint">恢复后重新计入资产 / 负债</string>
     <string name="account_purge">彻底删除账户</string>
     <string name="account_purge_hint">同时删除所有账本中涉及该账户的账单与定时扣款</string>
     <string name="account_transactions">交易记录</string>
-    <string name="account_no_transactions">这个账户还没有交易</string>
+    <string name="account_no_transactions">这个账户还没有账单</string>
     <string name="account_no_transactions_hint">记账或转账后会显示在这里</string>
     <string name="account_purge_calculating">正在统计影响范围…</string>
     <string name="account_purge_impact">会删除这个账户和 %1$s、%2$s。</string>
@@ -206,7 +206,7 @@
     <string name="account_edit">编辑账户</string>
     <string name="account_name_short">名称</string>
     <string name="account_opening_balance">初始余额</string>
-    <string name="account_opening_date">初始时间</string>
+    <string name="account_opening_date">起始日期</string>
     <string name="account_archive">归档账户</string>
     <string name="account_name_required">名称不能为空</string>
     <string name="account_net_worth_in">净资产（%1$s）</string>
@@ -218,13 +218,13 @@
     <string name="account_other_currencies">其他币种（不计入净资产）</string>
     <string name="account_filter_all_ledgers">全部账本</string>
     <string name="account_filter_current_ledger">仅当前账本</string>
-    <string name="account_no_transactions_in_ledger">当前账本中没有这个账户的交易</string>
-    <string name="account_no_transactions_in_ledger_hint">切换到“全部账本”查看其他账本的记录</string>
-    <string name="account_merge">合并到…</string>
+    <string name="account_no_transactions_in_ledger">当前账本中没有这个账户的账单</string>
+    <string name="account_no_transactions_in_ledger_hint">切换到“全部账本”查看其他账本的账单</string>
+    <string name="account_merge">合并到其他账户</string>
     <string name="account_merge_pick_subtitle">“%1$s”的全部账单与定时扣款将转到所选账户，随后删除“%1$s”</string>
     <string name="account_merge_no_candidates">没有可合并的同币种账户</string>
     <string name="account_merge_title">合并账户</string>
-    <string name="account_merge_impact">将把“%1$s”合并到“%2$s”：所有账本中的 %3$s和 %4$s改用“%2$s”。合并后“%2$s”的初始余额为 %5$s、初始时间为 %6$s，“%1$s”将被删除。</string>
+    <string name="account_merge_impact">将把“%1$s”合并到“%2$s”：所有账本中的 %3$s和 %4$s改用“%2$s”。合并后“%2$s”的初始余额为 %5$s、起始日期为 %6$s，“%1$s”将被删除。</string>
     <plurals name="account_merge_tx_count">
         <item quantity="other">%1$d 笔账单（含回收站）</item>
     </plurals>
@@ -276,7 +276,7 @@
         <item quantity="other">校准 %1$d 个账户</item>
     </plurals>
     <string name="account_calibrate_nothing">填入余额后校准</string>
-    <string name="account_last_calibrated">上次校准：%1$s</string>
+    <string name="account_last_calibrated">%1$s校准过</string>
     <string name="account_checkpoint">余额校准 %1$s</string>
     <string name="account_checkpoint_difference">差额 %1$s</string>
     <string name="account_checkpoint_no_difference">与账单一致</string>
@@ -284,11 +284,11 @@
     <string name="account_checkpoint_delete_hint">删除后，余额恢复为按账单计算（更早校准过时，从上一次校准算起）。校准时记下的利息账单会保留。</string>
     <string name="account_checkpoint_delete_failed">删除校准失败</string>
     <string name="account_estimate">估算约 %1$s（含未入账收益约 %2$s）</string>
-    <string name="account_interest_bearing">生息账户</string>
-    <string name="account_interest_bearing_hint">余额会因利息或收益自己增长。校准时多出的部分默认记为利息。</string>
+    <string name="account_interest_bearing">会产生利息</string>
+    <string name="account_interest_bearing_hint">校准时多出的部分默认记为利息。</string>
     <string name="account_annual_rate">年化利率（%，选填）</string>
     <string name="account_annual_rate_hint">只用来估算收益，不计入余额。</string>
-    <string name="account_opening_calibrated_note">这个账户校准过余额，修改初始余额不会改变当前余额。</string>
+    <string name="account_opening_calibrated_note">已校准过，改这里不影响当前余额。</string>
 
     <string name="stats_empty_month_expense">本月暂无支出</string>
     <string name="stats_empty_trend">近 12 个月暂无收支</string>
@@ -446,32 +446,17 @@
     <string name="quick_add_already_handled">该笔待确认账单已处理完成。</string>
     <string name="quick_add_blind_mode_merchant_hint">已开启应用安全锁：为保护隐私已隐藏历史商家列表与自动补全，保存时将静默关联。</string>
 
-    <string name="pending_title">待确认账单</string>
+    <string name="pending_title">待确认</string>
     <plurals name="pending_banner_title">
         <item quantity="other">%1$d 笔付款待确认</item>
     </plurals>
-    <string name="pending_action_cleanup">清理 7 天前已处理记录</string>
     <string name="pending_action_dismiss_all">全部忽略</string>
-    <string name="pending_action_dismiss_selected">忽略所选</string>
     <string name="pending_action_dismiss">忽略</string>
-    <string name="pending_action_confirm">确认记账</string>
-    <string name="pending_action_confirm_merge">核对合并</string>
-    <plurals name="pending_cleanup_done">
-        <item quantity="other">已清理 %1$d 条过期已处理记录</item>
-    </plurals>
-    <string name="pending_cleanup_none">没有超过 7 天的已处理记录需要清理</string>
-    <string name="pending_empty_title">暂无待确认账单</string>
-    <string name="pending_empty_subtitle">开启实时支付感应后，未立即处理的付款、转账、退款或疑似重复提醒会暂存在这里。</string>
-    <string name="pending_open_settings">前往自动记账设置</string>
-    <string name="pending_hint">点按卡片弹出小窗确认，长按可多选批量忽略</string>
-    <string name="pending_hint_selecting">点按卡片切换选择，可在顶部批量忽略</string>
-    <string name="pending_dismissed_one">已忽略该条待确认账单</string>
-    <plurals name="pending_dismiss_batch_title">
-        <item quantity="other">忽略 %1$d 笔待确认账单？</item>
-    </plurals>
-    <string name="pending_dismiss_batch_message">被忽略的记录不会入账，7 天后将自动清理。</string>
+    <string name="pending_empty_title">没有待确认的付款</string>
+    <string name="pending_empty_subtitle">自动记账认出的付款，没有马上记的会留在这里。</string>
+    <string name="pending_open_settings">去开启自动记账</string>
     <plurals name="pending_dismissed_batch">
-        <item quantity="other">已忽略 %1$d 笔待确认账单</item>
+        <item quantity="other">已忽略 %1$d 笔</item>
     </plurals>
     <string name="pending_dismiss_failed">没有忽略成功，请重试</string>
     <string name="pending_category_unassigned">待选分类</string>
@@ -481,4 +466,5 @@
     <string name="add_choose_date_time">选择日期和时间</string>
     <string name="add_wheel_hour">时</string>
     <string name="add_wheel_minute">分</string>
+    <string name="pending_open">记这笔账</string>
 </resources>

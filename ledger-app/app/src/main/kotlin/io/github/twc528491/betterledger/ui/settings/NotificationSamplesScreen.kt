@@ -1,542 +1,309 @@
 package io.github.twc528491.betterledger.ui.settings
 
-import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.BuildConfig
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
-import io.github.twc528491.betterledger.domain.sensing.NotificationSourceCategory
+import io.github.twc528491.betterledger.data.repository.runRepo
 import io.github.twc528491.betterledger.sensing.CapturedNotificationSample
 import io.github.twc528491.betterledger.ui.common.EmptyState
-import io.github.twc528491.betterledger.ui.common.LedgerCard
-import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
-import io.github.twc528491.betterledger.ui.common.rememberHapticLight
-import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
-import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import io.github.twc528491.betterledger.ui.common.FieldError
+import io.github.twc528491.betterledger.ui.common.GroupDivider
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.LedgerSubPage
+import io.github.twc528491.betterledger.ui.common.PageSwitchRow
+import io.github.twc528491.betterledger.ui.common.PageTextAction
+import io.github.twc528491.betterledger.ui.common.PairedButtons
+import io.github.twc528491.betterledger.ui.common.PrimaryButton
+import io.github.twc528491.betterledger.ui.common.SecondaryButton
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.recentTimeText
+import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
+import io.github.twc528491.betterledger.ui.theme.PageMargin
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val sampleTimeFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+private val ExportFileStamp: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")
 
-private val exportFileNameFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")
-
-/**
- * 本机通知采样样本管理页：
- * - 展示 7 天 / 200 条自动清理策略与默认脱敏说明；
- * - 支持逐条勾选、全选/取消全选、删除单条与一键清空；
- * - 导出前展示脱敏 JSON 预览，支持保存为文件（SAF）、系统分享与复制到剪贴板。
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 通知样本：排查用。最上面是收集开关，下面勾选样本，底部删除或预览导出。样本保存时已经脱敏。 */
 @Composable
 fun NotificationSamplesScreen(container: AppContainer, navController: NavHostController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val hapticLight = rememberHapticLight()
-    val hapticNavigation = rememberHapticNavigation()
-    val hapticConfirm = rememberHapticConfirm()
-    val hapticReject = rememberHapticReject()
+    val undo = rememberUndoRunner()
+    val collector = container.sampleCollector
+    val coordinator = container.sensingCoordinator
+    val collecting by coordinator.notificationSamplingEnabled.collectAsStateWithLifecycle(initialValue = null)
+    val samples by collector.samples.collectAsStateWithLifecycle()
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var deleting by remember { mutableStateOf(false) }
+    // 只记所选的 ID：内容可能很长，放不进保存的界面状态。
+    var exportIds by rememberSaveable { mutableStateOf<List<String>?>(null) }
 
-    val samples by container.sampleCollector.samples.collectAsStateWithLifecycle()
-    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
-    var showClearConfirm by remember { mutableStateOf(false) }
-    var previewJson by remember { mutableStateOf<String?>(null) }
-    var previewCount by remember { mutableStateOf(0) }
+    // 进入页面时清理过期样本并刷新列表。
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { collector.listSamples() } }
+    LaunchedEffect(samples) { selected = selected.intersect(samples.mapTo(HashSet()) { it.id }) }
+    val allSelected = samples.isNotEmpty() && selected.size == samples.size
 
-    // 进入页面时触发一次 7 天/200 条过期清理并刷新列表。
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            container.sampleCollector.listSamples()
+    LedgerSubPage(
+        title = stringResource(R.string.set_samples_title),
+        onBack = { navController.popBackStack() },
+        snackbar = undo.snackbar,
+        ready = collecting != null,
+        actions = {
+            if (samples.isNotEmpty()) {
+                PageTextAction(stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all)) {
+                    selected = if (allSelected) emptySet() else samples.mapTo(HashSet()) { it.id }
+                }
+            }
+        },
+        bottomBar = if (samples.isEmpty()) null else {
+            {
+                PairedButtons(
+                    Modifier.padding(horizontal = PageMargin, vertical = 10.dp),
+                    secondary = {
+                        SecondaryButton(
+                            stringResource(R.string.action_delete), { deleting = true }, Modifier.fillMaxWidth(),
+                            enabled = selected.isNotEmpty(), danger = true,
+                        )
+                    },
+                    primary = {
+                        PrimaryButton(
+                            if (selected.isEmpty()) stringResource(R.string.set_samples_export)
+                            else stringResource(R.string.set_samples_export_count, selected.size),
+                            { exportIds = selected.toList() }, Modifier.fillMaxWidth(), enabled = selected.isNotEmpty(),
+                        )
+                    },
+                )
+            }
+        },
+    ) {
+        item(key = "collect") {
+            PageSwitchRow(
+                stringResource(R.string.set_samples_collect),
+                checked = collecting == true,
+                subtitle = stringResource(R.string.set_samples_collect_text),
+                onCheckedChange = { on -> scope.launch { coordinator.setNotificationSamplingEnabled(on) } },
+            )
+            GroupDivider()
+        }
+        if (samples.isEmpty()) item(key = "empty") {
+            EmptyState(
+                icon = LedgerIcons.Document,
+                title = stringResource(R.string.set_samples_empty_title),
+                subtitle = stringResource(R.string.set_samples_empty_subtitle),
+            )
+        }
+        items(samples, key = { it.id }) { sample ->
+            SampleRow(sample, sample.id in selected) { checked ->
+                selected = if (checked) selected + sample.id else selected - sample.id
+            }
         }
     }
 
-    // 列表变化时清理已失效的勾选 ID。
-    LaunchedEffect(samples) {
-        val validIds = samples.map { it.id }.toSet()
-        if (selectedIds.any { it !in validIds }) {
-            selectedIds = selectedIds.intersect(validIds)
-        }
+    if (deleting) {
+        val ids = selected
+        DeleteDialog(
+            title = if (allSelected) stringResource(R.string.set_samples_clear_title, ids.size)
+            else pluralStringResource(R.plurals.set_samples_delete_title, ids.size, ids.size),
+            text = stringResource(R.string.set_samples_delete_text),
+            onDismiss = { deleting = false },
+            delete = {
+                runRepo {
+                    withContext(Dispatchers.IO) { collector.deleteByIds(ids) }
+                }.onSuccess { undo.show(context.resources.getQuantityString(R.plurals.set_samples_deleted, it, it)) }
+            },
+            onDeleted = {
+                deleting = false
+                selected = emptySet()
+            },
+        )
     }
 
-    val saveJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        val content = previewJson ?: return@rememberLauncherForActivityResult
+    exportIds?.let { ids ->
+        ExportSheet(
+            count = ids.size,
+            load = { withContext(Dispatchers.IO) { collector.exportSanitizedJson(ids.toSet(), BuildConfig.VERSION_NAME) } },
+            onDismiss = { exportIds = null },
+            onDone = {
+                exportIds = null
+                undo.show(it)
+            },
+        )
+    }
+}
+
+/** 导出预览。保存时等系统返回结果、写完文件后才关闭；进程被回收过就按所选样本重新生成，不会存出空文件。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExportSheet(count: Int, load: suspend () -> String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentLoad by rememberUpdatedState(load)
+    val json by produceState<String?>(null) { value = currentLoad() }
+    var error by remember { mutableStateOf<String?>(null) }
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
+            val content = json ?: currentLoad()
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(content.toByteArray(Charsets.UTF_8))
-                    } != null
-                }.getOrDefault(false)
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                }.isSuccess
             }
-            if (saved) hapticConfirm() else hapticReject()
-            snackbarHostState.showSnackbar(
-                context.getString(
-                    if (saved) R.string.set_samples_saved_done else R.string.set_samples_saved_failed,
-                ),
-            )
+            if (saved) onDone(context.getString(R.string.set_samples_saved_done))
+            else error = context.getString(R.string.set_samples_saved_failed)
         }
     }
-
-    val allSelected = samples.isNotEmpty() && selectedIds.size == samples.size
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.set_samples_title)) },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        hapticNavigation()
-                        navController.popBackStack()
-                    }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-                actions = {
-                    if (samples.isNotEmpty()) {
-                        TextButton(
-                            onClick = {
-                                hapticLight()
-                                selectedIds = if (allSelected) {
-                                    emptySet()
-                                } else {
-                                    samples.map { it.id }.toSet()
-                                }
-                            },
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (allSelected) R.string.set_samples_deselect_all else R.string.set_samples_select_all,
-                                ),
-                            )
-                        }
-                        IconButton(onClick = {
-                            hapticLight()
-                            showClearConfirm = true
-                        }) {
-                            Icon(
-                                Icons.Outlined.DeleteSweep,
-                                contentDescription = stringResource(R.string.set_samples_clear_all),
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (samples.isNotEmpty()) {
-                Surface(
-                    color = cardColor(),
-                    tonalElevation = 0.dp,
-                ) {
-                    Column(modifier = Modifier.navigationBarsPadding()) {
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = LedgerSpacing.md, vertical = LedgerSpacing.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.set_samples_selected_count, selectedIds.size),
-                                style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            LedgerButton(
-                                enabled = selectedIds.isNotEmpty(),
-                                onClick = {
-                                    hapticLight()
-                                    val ids = selectedIds
-                                    scope.launch {
-                                        val exported = withContext(Dispatchers.IO) {
-                                            container.sampleCollector.exportSanitizedJson(
-                                                selectedIds = ids,
-                                                appVersion = BuildConfig.VERSION_NAME,
-                                            )
-                                        }
-                                        previewCount = ids.size
-                                        previewJson = exported
-                                    }
-                                },
-                            ) {
-                                Text(stringResource(R.string.set_samples_preview_export))
-                            }
-                        }
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(
-                start = LedgerSpacing.md,
-                top = LedgerSpacing.xs,
-                end = LedgerSpacing.md,
-                bottom = LedgerSpacing.xl,
-            ),
-            verticalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
-        ) {
-            item {
-                LedgerCard(containerColor = fillColor()) {
-                    Text(
-                        text = stringResource(R.string.set_samples_policy_banner, samples.size),
-                        style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (samples.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Outlined.Description,
-                        title = stringResource(R.string.set_samples_empty_title),
-                        subtitle = stringResource(R.string.set_samples_empty_subtitle),
-                    )
-                }
-            } else {
-                items(items = samples, key = { it.id }) { sample ->
-                    val checked = sample.id in selectedIds
-                    SampleItemCard(
-                        sample = sample,
-                        checked = checked,
-                        onToggle = {
-                            hapticLight()
-                            selectedIds = if (checked) selectedIds - sample.id else selectedIds + sample.id
-                        },
-                        onDelete = {
-                            hapticLight()
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    container.sampleCollector.deleteById(sample.id)
-                                }
-                                selectedIds = selectedIds - sample.id
-                                snackbarHostState.showSnackbar(
-                                    context.getString(R.string.set_samples_deleted),
-                                )
-                            }
-                        },
-                    )
-                }
-            }
-        }
-    }
-
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text(stringResource(R.string.set_samples_clear_confirm_title)) },
-            text = {
-                Text(stringResource(R.string.set_samples_clear_confirm_message, samples.size))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearConfirm = false
-                        hapticConfirm()
-                        scope.launch {
-                            withContext(Dispatchers.IO) {
-                                container.sampleCollector.clearAll()
-                            }
-                            selectedIds = emptySet()
-                            snackbarHostState.showSnackbar(
-                                context.getString(R.string.set_samples_cleared),
-                            )
-                        }
-                    },
-                ) {
-                    Text(
-                        stringResource(R.string.set_samples_clear_all),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    val currentPreview = previewJson
-    if (currentPreview != null) {
-        AlertDialog(
-            onDismissRequest = { previewJson = null },
-            title = { Text(stringResource(R.string.set_samples_preview_title, previewCount)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
-                    Text(
-                        text = stringResource(R.string.set_samples_preview_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Surface(
-                        color = fillColor(),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 120.dp, max = 320.dp),
-                    ) {
-                        Text(
-                            text = currentPreview,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(LedgerSpacing.sm),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                    ) {
-                        TextButton(
-                            onClick = {
-                                hapticLight()
-                                val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                clipboard?.setPrimaryClip(
-                                    ClipData.newPlainText("sanitized_samples", currentPreview),
-                                )
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        context.getString(R.string.set_samples_copied),
-                                    )
-                                }
-                            },
-                        ) {
-                            Text(stringResource(R.string.set_samples_action_copy))
-                        }
-                        TextButton(
-                            onClick = {
-                                hapticLight()
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(
-                                        Intent.EXTRA_SUBJECT,
-                                        context.getString(R.string.set_samples_share_subject),
-                                    )
-                                    putExtra(Intent.EXTRA_TEXT, currentPreview)
-                                }
-                                val launched = runCatching {
-                                    context.startActivity(
-                                        Intent.createChooser(
-                                            shareIntent,
-                                            context.getString(R.string.set_samples_action_share),
-                                        ),
-                                    )
-                                    true
-                                }.getOrDefault(false)
-                                if (!launched) {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            context.getString(R.string.set_samples_share_failed),
-                                        )
-                                    }
-                                }
-                            },
-                        ) {
-                            Text(stringResource(R.string.set_samples_action_share))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        hapticLight()
-                        val stamp = Instant.now()
-                            .atZone(ZoneId.systemDefault())
-                            .format(exportFileNameFormatter)
-                        saveJsonLauncher.launch("better-ledger-samples-$stamp.json")
-                    },
-                ) {
-                    Text(stringResource(R.string.set_samples_action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { previewJson = null }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun SampleItemCard(
-    sample: CapturedNotificationSample,
-    checked: Boolean,
-    onToggle: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val formattedTime = remember(sample.capturedAt) {
-        Instant.ofEpochMilli(sample.capturedAt)
-            .atZone(ZoneId.systemDefault())
-            .format(sampleTimeFormatter)
-    }
-    val bodyText = remember(sample.text, sample.bigText) {
-        val t = sample.text?.trim().orEmpty()
-        val bt = sample.bigText?.trim().orEmpty()
-        when {
-            bt.isEmpty() -> t
-            t.isEmpty() -> bt
-            bt.contains(t) -> bt
-            else -> "$t\n$bt"
-        }
-    }
-
-    LedgerCard(
-        modifier = Modifier.clickable(onClick = onToggle),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = checked, onCheckedChange = { onToggle() })
-            Spacer(Modifier.width(LedgerSpacing.xxs))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs),
-                ) {
-                    Text(
-                        text = categoryLabel(sample.sourceCategory),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                    Text(
-                        text = formattedTime,
-                        style = LedgerNumerals.of(MaterialTheme.typography.labelSmall),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = sample.packageName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Outlined.Delete,
-                    contentDescription = stringResource(R.string.set_samples_delete_item),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Text(
-            text = sample.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.set_samples_no_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (bodyText.isNotEmpty()) {
+    // 读到内容再打开：打开过程中内容变高，面板不会跟着重新定位，按钮会留在屏幕外。
+    val content = json ?: return
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
             Text(
-                text = bodyText,
-                style = MaterialTheme.typography.bodyMedium,
+                pluralStringResource(R.plurals.set_samples_preview_title, count, count),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+            )
+            Text(
+                stringResource(R.string.set_samples_preview_note),
+                Modifier.padding(top = 4.dp, bottom = 12.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 280.dp)
+                    .background(fillColor(), RoundedCornerShape(14.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
+            ) {
+                Text(content, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+            }
+            FieldError(error)
+            PairedButtons(
+                Modifier.padding(top = 14.dp),
+                secondary = {
+                    SecondaryButton(
+                        stringResource(R.string.set_samples_action_copy),
+                        {
+                            context.getSystemService(ClipboardManager::class.java)
+                                ?.setPrimaryClip(ClipData.newPlainText("sanitized_samples", content))
+                            onDone(context.getString(R.string.set_samples_copied))
+                        },
+                        Modifier.fillMaxWidth(),
+                    )
+                },
+                primary = {
+                    SecondaryButton(
+                        stringResource(R.string.set_samples_action_share),
+                        {
+                            val share = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.set_samples_share_subject))
+                                .putExtra(Intent.EXTRA_TEXT, content)
+                            runCatching { context.startActivity(Intent.createChooser(share, null)) }
+                                .onFailure { error = context.getString(R.string.set_samples_share_failed) }
+                        },
+                        Modifier.fillMaxWidth(),
+                    )
+                },
+            )
+            PrimaryButton(
+                stringResource(R.string.set_samples_action_save),
+                {
+                    error = null
+                    val stamp = Instant.now().atZone(ZoneId.systemDefault()).format(ExportFileStamp)
+                    runCatching { saveLauncher.launch("better-ledger-samples-$stamp.json") }
+                        .onFailure { error = context.getString(R.string.set_samples_saved_failed) }
+                },
+                Modifier.padding(top = 10.dp).fillMaxWidth(),
+            )
         }
     }
 }
 
 @Composable
-private fun categoryLabel(category: NotificationSourceCategory): String = stringResource(
-    when (category) {
-        NotificationSourceCategory.WECHAT -> R.string.set_samples_category_wechat
-        NotificationSourceCategory.ALIPAY -> R.string.set_samples_category_alipay
-        NotificationSourceCategory.UNIONPAY -> R.string.set_samples_category_unionpay
-        NotificationSourceCategory.BANK -> R.string.set_samples_category_bank
-        NotificationSourceCategory.SMS -> R.string.set_samples_category_sms
-    },
-)
+private fun SampleRow(sample: CapturedNotificationSample, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    val body = remember(sample) {
+        val text = sample.text?.trim().orEmpty()
+        val big = sample.bigText?.trim().orEmpty()
+        when {
+            text.isEmpty() || big.contains(text) -> big
+            big.isEmpty() -> text
+            else -> "$text\n$big"
+        }
+    }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(checked, role = Role.Checkbox, onValueChange = onToggle)
+            .padding(horizontal = PageMargin, vertical = 10.dp),
+    ) {
+        Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(top = 2.dp))
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(
+                sample.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.set_samples_no_title),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (body.isNotEmpty()) Text(body, style = MaterialTheme.typography.bodyMedium, color = muted)
+            Text(
+                stringResource(sourceCategoryLabel(sample.sourceCategory)) + " · " + recentTimeText(sample.capturedAt),
+                Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+            )
+            Text(sample.packageName, style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+    }
+}

@@ -5,12 +5,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
+import io.github.twc528491.betterledger.data.repository.AccountRepository
 import io.github.twc528491.betterledger.data.repository.BudgetRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
 import io.github.twc528491.betterledger.data.repository.MerchantRepository
 import io.github.twc528491.betterledger.data.repository.TagRepository
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
+import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.util.UserFacingException
 import kotlinx.coroutines.flow.first
@@ -184,5 +186,32 @@ class OptionEditTest {
         ledgers.renameLedger(travel.id, "日常").getOrThrow()
         ledgers.renameLedger(travel.id, "旅行").getOrThrow()
         assertEquals("旅行", ledgers.getLedger(travel.id)!!.name)
+    }
+
+    @Test
+    fun archivingAnAccountCanBeUndoneAndEditingNeverUnarchives() = runBlocking {
+        val accounts = AccountRepository(db)
+        val card = accounts.addAccount("旅行卡", AccountType.BANK, "CNY", 0, 1_000).getOrThrow()
+        accounts.setArchived(card.id, true).getOrThrow()
+        // 编辑面板拿着归档前的快照保存，不会把账户改回未归档。
+        assertTrue(accounts.updateAccount(card, "备用卡", card.type, 0, 1_000).getOrThrow().isArchived)
+        accounts.setArchived(card.id, false).getOrThrow()
+        val restored = accounts.getAccount(card.id)!!
+        assertFalse(restored.isArchived)
+        assertEquals("备用卡", restored.name)
+    }
+
+    @Test
+    fun newAccountChecksItsInterestRate() = runBlocking {
+        val accounts = AccountRepository(db)
+        val rejected = accounts.addAccount("理财", AccountType.INVESTMENT, "CNY", 0, 1_000, isInterestBearing = true, annualRateBps = 10_001)
+        assertEquals(R.string.err_annual_rate_invalid, rejected.reason())
+        assertTrue(accounts.observeAll().first().none { it.name == "理财" })
+
+        val saved = accounts.addAccount("理财", AccountType.INVESTMENT, "CNY", 0, 1_000, isInterestBearing = true, annualRateBps = 185).getOrThrow()
+        assertEquals(185, accounts.getAccount(saved.id)!!.annualRateBps)
+        // 没打开“会产生利息”时，留下的利率不保存。
+        val plain = accounts.addAccount("现金", AccountType.CASH, "CNY", 0, 1_000, annualRateBps = 185).getOrThrow()
+        assertEquals(null, accounts.getAccount(plain.id)!!.annualRateBps)
     }
 }

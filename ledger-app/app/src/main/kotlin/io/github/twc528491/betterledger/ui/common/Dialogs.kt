@@ -85,10 +85,13 @@ fun PairedButtons(modifier: Modifier = Modifier, secondary: @Composable () -> Un
     }
 }
 
-/** 次要按钮：填充块底色。 */
+/** 次要按钮：填充块底色；[danger] 时是红字，点了还要再确认。 */
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    PillButton(text, onClick, modifier, enabled, fillColor(), MaterialTheme.colorScheme.onSurface)
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false) =
+    PillButton(
+        text, onClick, modifier, enabled, fillColor(),
+        if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+    )
 
 /** 不能恢复的操作：红色实底白字。 */
 @Composable

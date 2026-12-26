@@ -89,15 +89,29 @@ class BatchTransactionTest {
         val ids = (1..3).map { addExpense(f, amount = it * 100L) }
         val keep = addExpense(f)
 
-        assertEquals(3, txRepo.softDeleteAll(ids + ids.first()).getOrThrow())
+        assertEquals(ids.toSet(), txRepo.softDeleteAll(ids + ids.first()).getOrThrow().toSet())
         assertEquals(listOf(keep), txRepo.observeByLedger(f.ledgerId).first().map { it.id })
         assertEquals(ids.toSet(), txRepo.observeRecycleBin(f.ledgerId).first().map { it.id }.toSet())
         // 已在回收站的不重复计数。
-        assertEquals(0, txRepo.softDeleteAll(ids).getOrThrow())
+        assertEquals(emptyList<String>(), txRepo.softDeleteAll(ids).getOrThrow())
 
-        assertEquals(3, txRepo.restoreAll(ids).getOrThrow())
+        assertEquals(ids.toSet(), txRepo.restoreAll(ids).getOrThrow().toSet())
         assertEquals(4, txRepo.observeByLedger(f.ledgerId).first().size)
         assertTrue(txRepo.observeRecycleBin(f.ledgerId).first().isEmpty())
+    }
+
+    @Test
+    fun undoingARestoreOnlyRecyclesWhatThatRestoreBroughtBack() = runTest {
+        val f = fixture()
+        val recycled = addExpense(f)
+        val active = addExpense(f)
+        txRepo.softDeleteAll(listOf(recycled)).getOrThrow()
+
+        // 其中一笔本来就不在回收站：恢复时不算在内，撤销也不会把它删掉。
+        val restored = txRepo.restoreAll(listOf(recycled, active)).getOrThrow()
+        assertEquals(listOf(recycled), restored)
+        assertEquals(restored, txRepo.softDeleteAll(restored).getOrThrow())
+        assertEquals(listOf(active), txRepo.observeByLedger(f.ledgerId).first().map { it.id })
     }
 
     @Test
@@ -105,7 +119,7 @@ class BatchTransactionTest {
         val f = fixture()
         val ids = (1..520).map { addExpense(f) }
 
-        assertEquals(520, txRepo.softDeleteAll(ids).getOrThrow())
+        assertEquals(520, txRepo.softDeleteAll(ids).getOrThrow().size)
         assertEquals(520, txRepo.observeRecycleBin(f.ledgerId).first().size)
         assertEquals(520, txRepo.purgeAll(ids).getOrThrow())
         assertTrue(db.transactionDao().getAll().isEmpty())

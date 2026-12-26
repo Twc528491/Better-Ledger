@@ -3,18 +3,22 @@ package io.github.twc528491.betterledger.ui.transaction
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.twc528491.betterledger.data.AppContainer
+import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.PendingPayment
 import io.github.twc528491.betterledger.domain.sensing.MerchantNameNormalizer
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class PendingPaymentListItem(
     val payment: PendingPayment,
+    /** 只有一个账本时为 null。 */
     val ledgerName: String?,
-    val categoryLabel: String?,
+    val category: Category?,
     val accountName: String?,
     val targetAccountName: String?,
     val merchantDisplay: String?,
@@ -25,71 +29,35 @@ data class PendingPaymentsUiState(
     val items: List<PendingPaymentListItem> = emptyList(),
 )
 
-class PendingPaymentsViewModel(
-    private val container: AppContainer,
-) : ViewModel() {
+class PendingPaymentsViewModel(private val container: AppContainer) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(PendingPaymentsUiState())
-    val uiState: StateFlow<PendingPaymentsUiState> = _uiState
+    val uiState: StateFlow<PendingPaymentsUiState> = combine(
+        container.pendingPaymentRepository.observePending(),
+        container.ledgerRepository.ledgers,
+        container.accountRepository.observeAll(),
+        container.categoryRepository.observeAll(),
+    ) { pending, ledgers, accounts, categories ->
+        val ledgerNames = ledgers.associate { it.id to it.name }.takeIf { it.size > 1 }.orEmpty()
+        val accountNames = accounts.associate { it.id to it.name }
+        val categoriesById = categories.associateBy { it.id }
+        PendingPaymentsUiState(
+            loading = false,
+            items = pending.map { payment ->
+                PendingPaymentListItem(
+                    payment = payment,
+                    ledgerName = ledgerNames[payment.ledgerId],
+                    category = categoriesById[payment.predictedCategoryId],
+                    accountName = accountNames[payment.predictedAccountId],
+                    targetAccountName = accountNames[payment.predictedTargetAccountId],
+                    merchantDisplay = payment.rawMerchant?.let {
+                        MerchantNameNormalizer.clean(it) ?: it.trim().takeIf(String::isNotEmpty)
+                    },
+                )
+            },
+        )
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PendingPaymentsUiState())
 
     init {
-        viewModelScope.launch {
-            runCatching { container.sensingCoordinator.cleanupExpiredProcessed() }
-        }
-        viewModelScope.launch {
-            container.pendingPaymentRepository.observePending().collectLatest { pendingList ->
-                val ledgersById = container.ledgerRepository.ledgers.first().associate { it.id to it.name }
-                val accountsById = container.accountRepository.observeAll().first().associate { it.id to it.name }
-                val categoriesByLedger = pendingList
-                    .map { it.ledgerId }
-                    .distinct()
-                    .associateWith { ledgerId ->
-                        container.categoryRepository.getByLedger(ledgerId)
-                    }
-
-                val items = pendingList.map { payment ->
-                    val ledgerCategories = categoriesByLedger[payment.ledgerId].orEmpty()
-                    val categoryLabel = CategorySelection.label(ledgerCategories, payment.predictedCategoryId)
-                    val cleanedMerchant = payment.rawMerchant?.let {
-                        MerchantNameNormalizer.clean(it) ?: it.trim().takeIf(String::isNotEmpty)
-                    }
-                    PendingPaymentListItem(
-                        payment = payment,
-                        ledgerName = ledgersById[payment.ledgerId],
-                        categoryLabel = categoryLabel,
-                        accountName = payment.predictedAccountId?.let { accountsById[it] },
-                        targetAccountName = payment.predictedTargetAccountId?.let { accountsById[it] },
-                        merchantDisplay = cleanedMerchant,
-                    )
-                }
-                _uiState.value = PendingPaymentsUiState(loading = false, items = items)
-            }
-        }
-    }
-
-    fun dismissSingle(paymentId: String, onDone: () -> Unit = {}) {
-        viewModelScope.launch {
-            // 刚好已在别处记账时列表会自己更新，不提示“已忽略”。
-            if (container.sensingCoordinator.handleDismissAction(paymentId)) onDone()
-        }
-    }
-
-    fun reopen(paymentId: String) {
-        viewModelScope.launch {
-            container.sensingCoordinator.reopenPending(paymentId)
-        }
-    }
-
-    /** 批量忽略，回调实际忽略的 ID，用于撤销。 */
-    fun dismissBatch(paymentIds: List<String>, onDone: (Result<List<String>>) -> Unit) {
-        if (paymentIds.isEmpty()) return
-        viewModelScope.launch { onDone(container.sensingCoordinator.dismissBatch(paymentIds)) }
-    }
-
-    fun cleanupExpired(onDone: (Int) -> Unit = {}) {
-        viewModelScope.launch {
-            val cleaned = runCatching { container.sensingCoordinator.cleanupExpiredProcessed() }.getOrDefault(0)
-            onDone(cleaned)
-        }
+        viewModelScope.launch { runCatching { container.sensingCoordinator.cleanupExpiredProcessed() } }
     }
 }

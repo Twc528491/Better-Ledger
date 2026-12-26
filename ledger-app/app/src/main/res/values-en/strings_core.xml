@@ -40,8 +40,8 @@
     <string name="err_root_category_not_found">Parent category not found</string>
     <string name="err_root_category_ledger_mismatch">Parent category doesn\'t belong to this ledger or has been deleted</string>
     <string name="err_tag_duplicate">A tag with this name already exists</string>
-    <string name="err_initial_time_after_transactions">Start time can\'t be later than existing transactions</string>
-    <string name="err_initial_time_after_checkpoint">Start time can\'t be later than an existing balance calibration</string>
+    <string name="err_initial_time_after_transactions">Start date can’t be later than existing transactions</string>
+    <string name="err_initial_time_after_checkpoint">Start date can’t be later than an existing calibration</string>
     <string name="err_annual_rate_invalid">Annual rate must be between 0.01% and 100%, with up to two decimals</string>
     <string name="err_checkpoint_before_account_start">The balance can\'t be calibrated before the account\'s start time</string>
     <string name="err_checkpoint_in_future">The calibration time can\'t be in the future</string>

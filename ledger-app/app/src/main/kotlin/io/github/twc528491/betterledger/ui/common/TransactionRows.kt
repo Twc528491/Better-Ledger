@@ -73,8 +73,8 @@ data class TransactionNames(
             ?: categories[tx.categoryId]?.name
             ?: transferLabel
 
-    /** 副标题：转账为“转出 → 转入”；其余为分类与账户。标题已经是分类名时改写其一级分类，不重复。 */
-    fun subtitle(tx: Transaction): String {
+    /** 副标题：转账为“转出 → 转入”；其余为分类与账户。标题已经是分类名时改写其一级分类，不重复。账户详情里不用再写账户，[withAccount] 为 false。 */
+    fun subtitle(tx: Transaction, withAccount: Boolean = true): String {
         val account = accounts[tx.accountId].orEmpty()
         val main = if (tx.type == TransactionType.TRANSFER) {
             "$account → ${accounts[tx.targetAccountId].orEmpty()}"
@@ -82,10 +82,10 @@ data class TransactionNames(
             val category = categories[tx.categoryId]
             val titled = tx.merchantId?.let { merchants[it] } != null || !tx.note.isNullOrEmpty()
             val shown = if (titled) category?.name else category?.parentId?.let { categories[it]?.name }
-            listOfNotNull(shown, account.takeIf { it.isNotEmpty() }).joinToString(" · ")
+            listOfNotNull(shown, account.takeIf { withAccount && it.isNotEmpty() }).joinToString(" · ")
         }
-        val tagged = tags[tx.id].orEmpty()
-        return if (tagged.isEmpty()) main else "$main · ${tagged.joinToString("|")}"
+        val tagged = tags[tx.id].orEmpty().joinToString("|")
+        return listOf(main, tagged).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 }
 
@@ -119,13 +119,7 @@ fun DayExpenseText(expense: Long) {
 
 /** 转账明细的金额：双向箭头 + 蓝色数字；其余类型见 [transactionAmountText]。 */
 @Composable
-fun TransactionAmount(
-    type: TransactionType,
-    amount: Long,
-    modifier: Modifier = Modifier,
-    /** 需要表明方向时（账户详情里的转账）自带符号的金额；缺省按类型决定。 */
-    text: String = transactionAmountText(type, amount),
-) {
+fun TransactionAmount(type: TransactionType, text: String, modifier: Modifier = Modifier) {
     val color = amountColor(type)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (type == TransactionType.TRANSFER) {
@@ -142,8 +136,7 @@ fun TransactionAmount(
     }
 }
 
-/** 交易列表行，首页、账单与统计的每日共用。[selected] 为 null 时不在多选状态。 */
-@OptIn(ExperimentalFoundationApi::class)
+/** 交易列表行，所有显示账单的地方共用。[selected] 为 null 时不在多选状态。 */
 @Composable
 fun TransactionRow(
     tx: Transaction,
@@ -153,56 +146,102 @@ fun TransactionRow(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     selected: Boolean? = null,
+    /** 副标题末尾的补充：回收站的日期、账户详情里其他账本的名称。 */
+    detail: String? = null,
+    showAccount: Boolean = true,
+    /** 需要表明方向时自带符号的金额；缺省按类型决定。 */
+    amountText: String = transactionAmountText(tx.type, tx.amount),
+    clickLabel: String = stringResource(R.string.tx_edit),
+    /** 行尾的单独按钮；多选时隐藏。 */
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val transferLabel = stringResource(R.string.type_transfer)
+    val title = remember(tx, names, transferLabel) { names.title(tx, transferLabel) }
+    val subtitle = remember(tx, names, detail, showAccount) { listOfNotNull(names.subtitle(tx, showAccount).ifEmpty { null }, detail).joinToString(" · ") }
+    EntryRow(
+        title = title,
+        subtitle = subtitle,
+        type = tx.type,
+        amountText = amountText,
+        badge = { TransactionBadge(tx, names, transferLabel) },
+        onClick = onClick,
+        clickLabel = clickLabel,
+        modifier = modifier,
+        onLongClick = onLongClick,
+        onLongClickLabel = onLongClickLabel,
+        selected = selected,
+        trailing = trailing,
+    )
+}
+
+/** 账单行的样式：左侧圆标、标题与副标题、右侧金额；待确认的付款也用它。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun EntryRow(
+    title: String,
+    subtitle: String,
+    type: TransactionType,
+    amountText: String,
+    badge: @Composable () -> Unit,
+    onClick: () -> Unit,
+    clickLabel: String,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    selected: Boolean? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    /** 副标题下面的补充（待确认的标记）。 */
+    below: (@Composable () -> Unit)? = null,
 ) {
     val background by animateColorAsState(
         if (selected == true) selectionHighlightColor() else Color.Transparent, tween(150), label = "tx-selected-bg",
     )
-    val transferLabel = stringResource(R.string.type_transfer)
-    val title = remember(tx, names, transferLabel) { names.title(tx, transferLabel) }
-    val subtitle = remember(tx, names) { names.subtitle(tx) }
+    // 大字体时行尾还有按钮就放不下了，金额换到名称下面。
+    val stacked = trailing != null && isLargeFont()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(background)
             .combinedClickable(
                 onClick = onClick,
-                onClickLabel = stringResource(
-                    when (selected) {
-                        null -> R.string.tx_edit
-                        true -> R.string.tx_deselect
-                        false -> R.string.tx_select
-                    },
-                ),
+                onClickLabel = when (selected) {
+                    null -> clickLabel
+                    true -> stringResource(R.string.tx_deselect)
+                    false -> stringResource(R.string.tx_select)
+                },
                 onLongClick = onLongClick,
                 onLongClickLabel = onLongClickLabel,
                 hapticFeedbackEnabled = false,
             )
             .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier)
             .heightIn(min = 58.dp)
-            .padding(horizontal = PageMargin, vertical = 6.dp),
+            .padding(start = PageMargin, end = if (trailing != null && selected == null) 0.dp else PageMargin, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
             Crossfade(selected == true, animationSpec = tween(150), label = "tx-badge") { checked ->
-                if (checked) SelectionCheckCircle(selected = true, sizeDp = 36) else TransactionBadge(tx, names, transferLabel)
+                if (checked) SelectionCheckCircle(selected = true, sizeDp = 36) else badge()
             }
             if (selected == false) {
                 SelectionCheckCircle(selected = false, sizeDp = 14, modifier = Modifier.align(Alignment.BottomEnd))
             }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 10.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotEmpty()) {
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = if (stacked) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (stacked) TransactionAmount(type, amountText)
+            below?.invoke()
         }
-        TransactionAmount(tx.type, tx.amount)
+        if (!stacked) TransactionAmount(type, amountText)
+        if (trailing != null && selected == null) Box(Modifier.padding(start = 2.dp, end = 11.dp)) { trailing() }
     }
 }
 

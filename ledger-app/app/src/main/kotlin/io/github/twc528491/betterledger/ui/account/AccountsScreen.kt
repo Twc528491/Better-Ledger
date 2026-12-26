@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,12 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,15 +48,12 @@ import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.settings.UiStyle
-import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.domain.model.AccountWithBalance
 import io.github.twc528491.betterledger.navigation.Routes
-import io.github.twc528491.betterledger.ui.common.AccountBadge
 import io.github.twc528491.betterledger.ui.common.AccountVisuals
 import io.github.twc528491.betterledger.ui.common.BigAmount
 import io.github.twc528491.betterledger.ui.common.DeltaMeaning
 import io.github.twc528491.betterledger.ui.common.DeltaText
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.LedgerProgressBar
 import io.github.twc528491.betterledger.ui.common.PageAction
@@ -69,19 +62,16 @@ import io.github.twc528491.betterledger.ui.common.PageTopBar
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
 import io.github.twc528491.betterledger.ui.common.amountText
 import io.github.twc528491.betterledger.ui.common.animatedMinor
-import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.floatingBarClearance
 import io.github.twc528491.betterledger.ui.common.overspendColor
-import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LocalUiStyle
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
-import io.github.twc528491.betterledger.util.Money
+import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.viewmodel.AccountsUiState
 import io.github.twc528491.betterledger.viewmodel.AccountsViewModel
 
@@ -94,8 +84,6 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
     var showAddDialog by remember { mutableStateOf(false) }
     val hapticLight = rememberHapticLight()
     val hapticNavigation = rememberHapticNavigation()
-    val hapticConfirm = rememberHapticConfirm()
-    val hapticReject = rememberHapticReject()
 
     // 按住曲线时选中的月份；松手后为 null，回到现在。
     var scrubIndex by remember(state.history) { mutableStateOf<Int?>(null) }
@@ -197,14 +185,15 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
     }
 
     if (showAddDialog) {
-        AddAccountDialog(
-            onConfirm = { name, type, initialMinor ->
-                vm.addAccount(name, type, initialMinor) { result ->
-                    result.onSuccess {
-                        hapticConfirm()
-                        showAddDialog = false
-                    }.onFailure { hapticReject() }
-                }
+        AccountSheet(
+            account = null,
+            currency = state.currency,
+            // 新账户币种取当前账本本位币；创建后所有同币种账本均可使用。
+            save = { form ->
+                container.accountRepository.addAccount(
+                    form.name, form.type, state.currency, form.initialBalance, form.startTime ?: TimeUtils.now(),
+                    form.isInterestBearing, form.annualRateBps,
+                )
             },
             onDismiss = { showAddDialog = false },
         )
@@ -338,126 +327,6 @@ private fun AccountRow(
                 )
             }
             if (share != null) LedgerProgressBar(share, barColor, Modifier.padding(top = 8.dp), height = 3.dp)
-        }
-    }
-}
-
-@Composable
-private fun AddAccountDialog(
-    onConfirm: (name: String, type: AccountType, initialMinor: Long) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var initialText by remember { mutableStateOf("0") }
-    var type by remember { mutableStateOf(AccountType.CASH) }
-    val hapticLight = rememberHapticLight()
-    val hapticReject = rememberHapticReject()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.account_new)) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.account_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = initialText,
-                    onValueChange = { initialText = it },
-                    label = { Text(stringResource(R.string.account_initial_balance)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    stringResource(R.string.account_type),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                AccountTypeGrid(
-                    selected = type,
-                    onSelect = { t ->
-                        hapticLight()
-                        type = t
-                    },
-                )
-            }
-        },
-        confirmButton = {
-            LedgerButton(onClick = {
-                val minor = Money.parseToMinor(initialText, allowNegative = true)
-                if (name.isNotBlank() && minor != null) {
-                    onConfirm(name.trim(), type, minor)
-                } else {
-                    hapticReject()
-                }
-            }) { Text(stringResource(R.string.account_create)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
-}
-
-/** 账户类型 3 列网格（新建 / 编辑账户共用）。 */
-@Composable
-internal fun AccountTypeGrid(
-    selected: AccountType,
-    onSelect: (AccountType) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AccountType.entries.chunked(3).forEach { rowTypes ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                rowTypes.forEach { t ->
-                    AccountTypeOptionCard(
-                        type = t,
-                        selected = selected == t,
-                        onClick = { onSelect(t) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 账户类型选择块（emoji + 名称；选中为浅品牌色底，不加粗边框）。 */
-@Composable
-private fun AccountTypeOptionCard(
-    type: AccountType,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        selected = selected,
-        shape = MaterialTheme.shapes.small,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else fillColor(),
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AccountBadge(type = type, sizeDp = 32, modifier = Modifier.padding(bottom = 4.dp))
-            Text(
-                accountTypeLabel(type),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
         }
     }
 }

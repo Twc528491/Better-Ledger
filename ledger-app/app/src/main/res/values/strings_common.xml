@@ -65,4 +65,5 @@
     <string name="name_archived">%1$s（已归档）</string>
     <string name="category_path">%1$s / %2$s</string>
     <string name="text_with_zone">%1$s（%2$s）</string>
+    <string name="action_open_settings">去设置</string>
 </resources>

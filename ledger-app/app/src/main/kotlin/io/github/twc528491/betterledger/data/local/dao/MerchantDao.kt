@@ -45,6 +45,9 @@ interface MerchantDao {
     suspend fun getById(id: String): MerchantEntity?
 
     @Query("SELECT * FROM merchant")
+    fun observeAll(): Flow<List<MerchantEntity>>
+
+    @Query("SELECT * FROM merchant")
     suspend fun getAll(): List<MerchantEntity>
 
     @Query("DELETE FROM merchant")

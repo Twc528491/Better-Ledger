@@ -44,6 +44,9 @@ class CategoryRepository(
 
     private val categoryDao = database.categoryDao()
 
+    /** 全部账本的分类（含已删除），显示账户的账单时按 ID 取名称和图标。 */
+    fun observeAll(): Flow<List<Category>> = categoryDao.observeAll().map { list -> list.map { it.toDomain() } }
+
     fun observeByLedger(ledgerId: String): Flow<List<Category>> =
         categoryDao.observeByLedger(ledgerId).map { list -> list.map { it.toDomain() } }
 

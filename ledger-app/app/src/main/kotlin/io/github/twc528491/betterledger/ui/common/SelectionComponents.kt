@@ -25,9 +25,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +35,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
 
 private val MultiSelectionSaver = listSaver<MultiSelection, String>(
@@ -59,12 +60,17 @@ fun SelectionTopBar(
     allSelected: Boolean,
     onClose: () -> Unit,
     onToggleAll: () -> Unit,
-    height: Dp = 64.dp,
+    height: Dp = 56.dp,
     actions: @Composable RowScope.() -> Unit,
 ) {
     TopAppBar(
         expandedHeight = height,
-        title = { Text(pluralStringResource(R.plurals.core_selected_count, count, count)) },
+        title = {
+            Text(
+                pluralStringResource(R.plurals.core_selected_count, count, count),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+            )
+        },
         navigationIcon = {
             IconButton(onClick = onClose) {
                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.core_exit_selection))

@@ -1,5 +1,7 @@
 package io.github.twc528491.betterledger.data.repository
 
+import androidx.compose.runtime.getValue
+import androidx.room.withTransaction
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.local.dao.AccountBalance
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
@@ -22,7 +24,7 @@ import kotlinx.coroutines.flow.map
  * 余额由 [io.github.twc528491.betterledger.data.local.dao.BalanceCheckpointDao] 统一计算：
  * 最近校准点的余额 + 其后的账单增减；没有校准过时为初始余额 + 全部账单增减。
  */
-class AccountRepository(database: AppDatabase) {
+class AccountRepository(private val database: AppDatabase) {
 
     private val accountDao = database.accountDao()
     private val transactionDao = database.transactionDao()
@@ -71,14 +73,16 @@ class AccountRepository(database: AppDatabase) {
 
     suspend fun getAccount(id: String): Account? = accountDao.getById(id)?.toDomain()
 
-    /** 新建账户（全局可用；[currency] 一般取当前账本的本位币）。 */
+    /** 新建账户（全局可用；[currency] 一般取当前账本的本位币）。没有利息时忽略利率。 */
     suspend fun addAccount(
         name: String,
         type: AccountType,
         currency: String,
         initialBalance: Long,
         initialBalanceTime: Long,
-    ): Result<Account> {
+        isInterestBearing: Boolean = false,
+        annualRateBps: Int? = null,
+    ): Result<Account> = runRepo {
         val now = TimeUtils.now()
         val account = AccountEntity(
             id = UUID.randomUUID().toString(),
@@ -90,19 +94,17 @@ class AccountRepository(database: AppDatabase) {
             createdAt = now,
             updatedAt = now,
             isArchived = false,
+            isInterestBearing = isInterestBearing,
+            annualRateBps = checkedRate(isInterestBearing, annualRateBps),
         )
-        return try {
-            accountDao.insert(account)
-            Result.success(account.toDomain())
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        accountDao.insert(account)
+        account.toDomain()
     }
 
     /**
      * 修改账户。约束（DATA_MODEL.md 第 7 节）：
      * 修改 initialBalanceTime 不得使其晚于该账户已有交易时间（全部账本，含回收站）与已有校准时刻。
-     * 关闭生息时一并清除年化利率。
+     * 关闭生息时一并清除年化利率。是否归档只由 [setArchived] 改，这里保留事务内读到的状态。
      */
     suspend fun updateAccount(
         account: Account,
@@ -110,50 +112,42 @@ class AccountRepository(database: AppDatabase) {
         newType: AccountType,
         newInitialBalance: Long,
         newInitialBalanceTime: Long,
-        newIsArchived: Boolean = account.isArchived,
         newIsInterestBearing: Boolean = account.isInterestBearing,
         newAnnualRateBps: Int? = account.annualRateBps,
-    ): Result<Account> {
-        val entity = accountDao.getById(account.id)
-            ?: return Result.failure(UserFacingException(R.string.err_account_not_found))
-        val earliestTx = transactionDao.earliestTimeForAccount(entity.id)
-        if (earliestTx != null && newInitialBalanceTime > earliestTx) {
-            return Result.failure(UserFacingException(R.string.err_initial_time_after_transactions))
-        }
-        val earliestCheckpoint = checkpointDao.earliestTime(entity.id)
-        if (earliestCheckpoint != null && newInitialBalanceTime > earliestCheckpoint) {
-            return Result.failure(UserFacingException(R.string.err_initial_time_after_checkpoint))
-        }
-        val rate = newAnnualRateBps.takeIf { newIsInterestBearing }
-        if (rate != null && rate !in InterestEstimate.RATE_BPS_RANGE) {
-            return Result.failure(UserFacingException(R.string.err_annual_rate_invalid))
-        }
-        val updated = entity.copy(
-            name = newName.trim(),
-            type = newType,
-            initialBalance = newInitialBalance,
-            initialBalanceTime = newInitialBalanceTime,
-            isArchived = newIsArchived,
-            isInterestBearing = newIsInterestBearing,
-            annualRateBps = rate,
-            updatedAt = TimeUtils.now(),
-        )
-        return try {
+    ): Result<Account> = runRepo {
+        database.withTransaction {
+            val entity = accountDao.getById(account.id) ?: throw UserFacingException(R.string.err_account_not_found)
+            val earliestTx = transactionDao.earliestTimeForAccount(entity.id)
+            if (earliestTx != null && newInitialBalanceTime > earliestTx) {
+                throw UserFacingException(R.string.err_initial_time_after_transactions)
+            }
+            val earliestCheckpoint = checkpointDao.earliestTime(entity.id)
+            if (earliestCheckpoint != null && newInitialBalanceTime > earliestCheckpoint) {
+                throw UserFacingException(R.string.err_initial_time_after_checkpoint)
+            }
+            val updated = entity.copy(
+                name = newName.trim(),
+                type = newType,
+                initialBalance = newInitialBalance,
+                initialBalanceTime = newInitialBalanceTime,
+                isInterestBearing = newIsInterestBearing,
+                annualRateBps = checkedRate(newIsInterestBearing, newAnnualRateBps),
+                updatedAt = TimeUtils.now(),
+            )
             accountDao.update(updated)
-            Result.success(updated.toDomain())
-        } catch (e: Exception) {
-            Result.failure(e)
+            updated.toDomain()
         }
     }
 
+    private fun checkedRate(interestBearing: Boolean, rate: Int?): Int? = rate.takeIf { interestBearing }?.also {
+        if (it !in InterestEstimate.RATE_BPS_RANGE) throw UserFacingException(R.string.err_annual_rate_invalid)
+    }
+
     /** 归档 / 恢复（全局生效：归档后所有账本都不再提供该账户）。 */
-    suspend fun setArchived(id: String, archived: Boolean): Result<Unit> {
-        val entity = accountDao.getById(id) ?: return Result.failure(UserFacingException(R.string.err_account_not_found))
-        return try {
+    suspend fun setArchived(id: String, archived: Boolean): Result<Unit> = runRepo {
+        database.withTransaction {
+            val entity = accountDao.getById(id) ?: throw UserFacingException(R.string.err_account_not_found)
             accountDao.update(entity.copy(isArchived = archived, updatedAt = TimeUtils.now()))
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 }

@@ -5,7 +5,6 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.sensing.NotificationSourceCategory
 import io.github.twc528491.betterledger.domain.sensing.ParseIgnoreReason
 import io.github.twc528491.betterledger.domain.sensing.PrefilterRejectionReason
-import io.github.twc528491.betterledger.sensing.SensingSetupIssue
 
 /** 诊断页上各类枚举的可读文案（纯枚举到字符串资源的映射，不涉及任何通知内容）。 */
 
@@ -36,22 +35,4 @@ fun parseIgnoreReasonLabel(reason: ParseIgnoreReason): Int = when (reason) {
     ParseIgnoreReason.FAILED_TRANSACTION_NOTICE -> R.string.sensing_parse_failed_notice
     ParseIgnoreReason.NO_MATCHING_RULE -> R.string.sensing_parse_no_rule
     ParseIgnoreReason.INVALID_AMOUNT -> R.string.sensing_parse_invalid_amount
-}
-
-@StringRes
-fun setupIssueShortLabel(issue: SensingSetupIssue): Int = when (issue) {
-    SensingSetupIssue.LISTENER_ACCESS_MISSING -> R.string.set_auto_bookkeeping_issue_listener_access_short
-    SensingSetupIssue.LISTENER_NOT_CONNECTED -> R.string.set_auto_bookkeeping_issue_not_connected_short
-    SensingSetupIssue.POST_NOTIFICATIONS_MISSING -> R.string.set_auto_bookkeeping_issue_post_short
-    SensingSetupIssue.PAYMENT_CHANNEL_BLOCKED -> R.string.set_auto_bookkeeping_issue_channel_blocked_short
-    SensingSetupIssue.PAYMENT_BANNER_DISABLED -> R.string.set_auto_bookkeeping_issue_banner_disabled_short
-}
-
-@StringRes
-fun setupIssueDetailLabel(issue: SensingSetupIssue): Int = when (issue) {
-    SensingSetupIssue.LISTENER_ACCESS_MISSING -> R.string.set_auto_bookkeeping_issue_listener_access
-    SensingSetupIssue.LISTENER_NOT_CONNECTED -> R.string.set_auto_bookkeeping_issue_not_connected
-    SensingSetupIssue.POST_NOTIFICATIONS_MISSING -> R.string.set_auto_bookkeeping_issue_post
-    SensingSetupIssue.PAYMENT_CHANNEL_BLOCKED -> R.string.set_auto_bookkeeping_issue_channel_blocked
-    SensingSetupIssue.PAYMENT_BANNER_DISABLED -> R.string.set_auto_bookkeeping_issue_banner_disabled
 }

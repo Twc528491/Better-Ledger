@@ -1,43 +1,10 @@
 package io.github.twc528491.betterledger.ui.transaction
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,114 +12,119 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.domain.model.Transaction
+import io.github.twc528491.betterledger.ui.common.ActionSheet
 import io.github.twc528491.betterledger.ui.common.EmptyState
-import io.github.twc528491.betterledger.ui.common.LedgerGroupItem
+import io.github.twc528491.betterledger.ui.common.FieldError
+import io.github.twc528491.betterledger.ui.common.LedgerConfirmDialog
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.LedgerSubPage
 import io.github.twc528491.betterledger.ui.common.MultiSelection
-import io.github.twc528491.betterledger.ui.common.SelectionCheckCircle
+import io.github.twc528491.betterledger.ui.common.PageAction
+import io.github.twc528491.betterledger.ui.common.PageTextAction
 import io.github.twc528491.betterledger.ui.common.SelectionTopBar
-import io.github.twc528491.betterledger.ui.common.TransactionAmount
-import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
+import io.github.twc528491.betterledger.ui.common.SheetAction
+import io.github.twc528491.betterledger.ui.common.TransactionNames
+import io.github.twc528491.betterledger.ui.common.TransactionRow
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
-import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.rememberMultiSelection
-import io.github.twc528491.betterledger.ui.common.selectionHighlightColor
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
+import io.github.twc528491.betterledger.ui.common.transactionAmountText
 import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.util.TimeUtils
+import io.github.twc528491.betterledger.util.userMessage
+import java.time.LocalDate
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** 回收站里待确认的不可撤销操作。 */
-private sealed interface RecyclePurgeRequest {
-    data class Selected(val ids: List<String>) : RecyclePurgeRequest
-    data class All(val ledgerId: String, val count: Int) : RecyclePurgeRequest
+private sealed interface PurgeRequest {
+    val count: Int
+
+    data class Selected(val ids: List<String>) : PurgeRequest {
+        override val count get() = ids.size
+    }
+
+    data class All(val ledgerId: String, override val count: Int) : PurgeRequest
 }
 
-@OptIn(
-    ExperimentalMaterial3Api::class,
-    ExperimentalFoundationApi::class,
-    kotlinx.coroutines.ExperimentalCoroutinesApi::class,
-)
+/** 回收站：行尾“恢复”点一下就恢复，可撤销；点行的其余部分打开操作面板；长按多选。 */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Composable
 fun RecycleBinScreen(container: AppContainer, navController: NavHostController) {
-    val scope = rememberCoroutineScope()
-    val resources = LocalContext.current.resources
-    val hapticNavigation = rememberHapticNavigation()
-    val hapticConfirm = rememberHapticConfirm()
-    val hapticReject = rememberHapticReject()
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val undo = rememberUndoRunner()
     val hapticLight = rememberHapticLight()
     val hapticLongPress = rememberHapticLongPress()
-    val hapticDelete = rememberHapticDelete()
     val repository = container.transactionRepository
-    val ledgerIdFlow = remember(container) {
-        container.ledgerRepository.currentLedger.map { it?.id.orEmpty() }
-    }
-    val ledgerId by ledgerIdFlow.collectAsStateWithLifecycle(initialValue = "")
-    val items by remember(ledgerIdFlow) {
-        ledgerIdFlow.flatMapLatest { id ->
-            if (id.isEmpty()) flowOf(emptyList()) else repository.observeRecycleBin(id)
-        }
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val ledger by container.ledgerRepository.currentLedger.collectAsStateWithLifecycle(initialValue = null)
+    val bills by remember {
+        container.ledgerRepository.currentLedger.map { it?.id }.distinctUntilChanged()
+            .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeRecycleBin(id) }
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val names by remember {
+        combine(
+            container.categoryRepository.observeAll(),
+            container.merchantRepository.observeAll(),
+            container.accountRepository.observeAll(),
+        ) { categories, merchants, accounts -> TransactionNames.of(categories, merchants, accounts) }
+    }.collectAsStateWithLifecycle(initialValue = null)
 
     var selection by rememberMultiSelection()
-    var purgeRequest by remember { mutableStateOf<RecyclePurgeRequest?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
-    val visibleIds = remember(items) { items.map { it.id } }
-    LaunchedEffect(visibleIds) { selection = selection.retain(visibleIds) }
+    var opened by remember { mutableStateOf<Transaction?>(null) }
+    var purging by remember { mutableStateOf<PurgeRequest?>(null) }
+    var restoring by remember { mutableStateOf(false) }
+    val loaded = bills
+    val shownNames = names
+    val visibleIds = remember(loaded) { loaded.orEmpty().map { it.id } }
+    // 还没读到列表时不清空旋转屏幕前的选择。
+    LaunchedEffect(loaded) { if (loaded != null) selection = selection.retain(visibleIds) }
     BackHandler(enabled = selection.active) { selection = MultiSelection.None }
 
-    fun notify(message: String) {
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message)
-        }
+    fun restore(ids: List<String>) {
+        if (restoring || ids.isEmpty()) return
+        restoring = true
+        undo.run(
+            action = { repository.restoreAll(ids).also { restoring = false } },
+            undo = { restored -> repository.softDeleteAll(restored) },
+            message = { restored ->
+                restored.size.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.tx_recycle_restored, it, it) }
+            },
+            failed = R.string.restore_failed,
+            onDone = { selection = MultiSelection.None },
+        )
     }
 
-    // 批量操作统一入口：防重复提交，成功后退出多选并提示结果。
-    fun runBatch(action: suspend () -> Result<Int>, success: (Int) -> String, failure: String) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            action()
-                .onSuccess { n ->
-                    hapticConfirm()
-                    selection = MultiSelection.None
-                    notify(success(n))
-                }
-                .onFailure {
-                    hapticReject()
-                    notify(failure)
-                }
-            busy = false
-        }
-    }
-
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            if (selection.active) {
+    LedgerSubPage(
+        title = stringResource(R.string.tx_recycle_title),
+        onBack = { navController.popBackStack() },
+        snackbar = undo.snackbar,
+        ready = loaded != null && shownNames != null,
+        actions = {
+            val ledgerId = ledger?.id
+            if (!loaded.isNullOrEmpty() && ledgerId != null) {
+                PageTextAction(stringResource(R.string.tx_recycle_empty_action)) { purging = PurgeRequest.All(ledgerId, loaded.size) }
+            }
+        },
+        topBar = if (!selection.active) null else {
+            {
                 SelectionTopBar(
                     count = selection.count,
                     allSelected = selection.allSelected(visibleIds),
@@ -162,232 +134,98 @@ fun RecycleBinScreen(container: AppContainer, navController: NavHostController) 
                         selection = selection.toggleAll(visibleIds)
                     },
                 ) {
-                    IconButton(
-                        onClick = {
-                            val ids = selection.selectedIn(visibleIds)
-                            runBatch(
-                                action = { repository.restoreAll(ids) },
-                                success = { n -> resources.getQuantityString(R.plurals.tx_recycle_restored, n, n) },
-                                failure = resources.getString(R.string.tx_recycle_restore_failed),
-                            )
-                        },
-                        enabled = selection.count > 0 && !busy,
-                    ) {
-                        Icon(Icons.Filled.Restore, contentDescription = stringResource(R.string.tx_recycle_restore_selected))
+                    val any = selection.count > 0
+                    IconButton(onClick = { restore(selection.selectedIn(visibleIds)) }, enabled = any && !restoring) {
+                        Icon(LedgerIcons.Restore, stringResource(R.string.tx_recycle_restore_selected), Modifier.size(22.dp))
                     }
-                    IconButton(
-                        onClick = { purgeRequest = RecyclePurgeRequest.Selected(selection.selectedIn(visibleIds)) },
-                        enabled = selection.count > 0 && !busy,
-                    ) {
-                        Icon(Icons.Filled.DeleteForever, contentDescription = stringResource(R.string.tx_recycle_purge_selected))
+                    IconButton(onClick = { purging = PurgeRequest.Selected(selection.selectedIn(visibleIds)) }, enabled = any) {
+                        Icon(LedgerIcons.Trash, stringResource(R.string.tx_recycle_purge_selected), Modifier.size(22.dp))
                     }
                 }
-            } else {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.tx_recycle_title)) },
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            hapticNavigation()
-                            navController.popBackStack()
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                        }
-                    },
-                    actions = {
-                        if (items.isNotEmpty() && ledgerId.isNotEmpty()) {
-                            IconButton(
-                                onClick = { purgeRequest = RecyclePurgeRequest.All(ledgerId, items.size) },
-                                enabled = !busy,
-                            ) {
-                                Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.tx_recycle_empty_bin))
-                            }
-                        }
-                    },
-                )
             }
         },
-    ) { padding ->
-        if (items.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                EmptyState(
-                    icon = Icons.Outlined.DeleteOutline,
-                    title = stringResource(R.string.tx_recycle_empty_state),
-                    modifier = Modifier.padding(top = LedgerSpacing.xxl),
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(
-                    start = LedgerSpacing.md,
-                    top = LedgerSpacing.xs,
-                    end = LedgerSpacing.md,
-                    bottom = LedgerSpacing.xl,
-                ),
-            ) {
-                item(key = "hint", contentType = "hint") {
-                    Text(
-                        stringResource(if (selection.active) R.string.tx_recycle_hint_selecting else R.string.tx_recycle_hint),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = LedgerSpacing.xxs, bottom = LedgerSpacing.xs),
-                    )
-                }
-                val count = items.size
-                itemsIndexed(items, key = { _, tx -> tx.id }) { index, tx ->
-                    LedgerGroupItem(index = index, count = count) {
-                        RecycleBinRow(
-                            tx = tx,
-                            selectionActive = selection.active,
-                            selected = tx.id in selection,
-                            onClick = {
-                                if (selection.active) {
-                                    hapticLight()
-                                    selection = selection.toggle(tx.id)
-                                }
-                            },
-                            onLongClick = {
-                                if (!selection.active) hapticLongPress() else hapticLight()
-                                selection = selection.longPress(tx.id)
-                            },
-                            onRestore = {
-                                scope.launch {
-                                    repository.restore(tx.id)
-                                        .onSuccess { hapticConfirm() }
-                                        .onFailure { hapticReject() }
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    purgeRequest?.let { request ->
-        val n = when (request) {
-            is RecyclePurgeRequest.Selected -> request.ids.size
-            is RecyclePurgeRequest.All -> request.count
-        }
-        AlertDialog(
-            onDismissRequest = { purgeRequest = null },
-            title = {
-                Text(
-                    when (request) {
-                        is RecyclePurgeRequest.Selected -> pluralStringResource(R.plurals.tx_recycle_purge_title, n, n)
-                        is RecyclePurgeRequest.All -> stringResource(R.string.tx_recycle_empty_title)
-                    },
-                )
-            },
-            text = {
-                Text(
-                    when (request) {
-                        is RecyclePurgeRequest.Selected -> stringResource(R.string.tx_recycle_purge_message)
-                        is RecyclePurgeRequest.All -> pluralStringResource(R.plurals.tx_recycle_empty_message, n, n)
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    hapticDelete()
-                    purgeRequest = null
-                    when (request) {
-                        is RecyclePurgeRequest.Selected -> runBatch(
-                            action = { repository.purgeAll(request.ids) },
-                            success = { deleted -> resources.getQuantityString(R.plurals.tx_recycle_purged, deleted, deleted) },
-                            failure = resources.getString(R.string.tx_delete_failed),
-                        )
-                        is RecyclePurgeRequest.All -> runBatch(
-                            action = { repository.emptyRecycleBin(request.ledgerId) },
-                            success = { deleted -> resources.getQuantityString(R.plurals.tx_recycle_emptied, deleted, deleted) },
-                            failure = resources.getString(R.string.tx_recycle_empty_failed),
-                        )
-                    }
-                }) {
-                    Text(
-                        stringResource(if (request is RecyclePurgeRequest.All) R.string.tx_recycle_empty_action else R.string.tx_recycle_purge_action),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { purgeRequest = null }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun RecycleBinRow(
-    tx: Transaction,
-    selectionActive: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onRestore: () -> Unit,
-) {
-    val rowBackground by animateColorAsState(
-        if (selected) selectionHighlightColor() else Color.Transparent,
-        animationSpec = tween(150),
-        label = "recycle-selected-bg",
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(rowBackground)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                onClickLabel = if (selectionActive) stringResource(if (selected) R.string.tx_deselect else R.string.tx_select) else null,
-                onLongClickLabel = if (selectionActive) null else stringResource(R.string.tx_multi_select),
-                hapticFeedbackEnabled = false,
-            )
-            .then(if (selectionActive) Modifier.semantics { this.selected = selected } else Modifier)
-            .heightIn(min = 56.dp)
-            .padding(start = LedgerSpacing.xs, end = 0.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        AnimatedVisibility(
-            visible = selectionActive,
-            enter = fadeIn(tween(150)) + expandHorizontally(tween(150)),
-            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(120)),
-        ) {
-            SelectionCheckCircle(
-                selected = selected,
-                modifier = Modifier.padding(end = LedgerSpacing.sm),
+        if (loaded.isNullOrEmpty() || shownNames == null) {
+            item(key = "empty") { EmptyState(icon = LedgerIcons.Trash, title = stringResource(R.string.tx_recycle_empty_state)) }
+            return@LedgerSubPage
+        }
+        items(loaded, key = { it.id }) { tx ->
+            TransactionRow(
+                tx = tx,
+                names = shownNames,
+                detail = DateLabels.shortDate(TimeUtils.localDateOf(tx.transactionTime), LocalDate.now(), locale),
+                clickLabel = stringResource(R.string.action_more),
+                selected = if (selection.active) tx.id in selection else null,
+                onClick = {
+                    hapticLight()
+                    if (selection.active) selection = selection.toggle(tx.id) else opened = tx
+                },
+                onLongClickLabel = stringResource(R.string.tx_multi_select),
+                onLongClick = {
+                    if (selection.active) hapticLight() else hapticLongPress()
+                    selection = selection.longPress(tx.id)
+                },
+                trailing = {
+                    val title = shownNames.title(tx, stringResource(R.string.type_transfer))
+                    PageAction(
+                        LedgerIcons.Restore,
+                        stringResource(R.string.action_on_target_cd, stringResource(R.string.action_restore), title),
+                    ) { restore(listOf(tx.id)) }
+                },
             )
         }
-        Column(modifier = Modifier.weight(1f).padding(end = LedgerSpacing.sm)) {
-            Text(
-                tx.note ?: stringResource(R.string.tx_no_note),
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                DateLabels.monthDay(TimeUtils.localDateOf(tx.transactionTime), LocalConfiguration.current.locales[0]),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        TransactionAmount(
-            tx.type,
-            tx.amount,
-            modifier = Modifier.padding(end = if (selectionActive) LedgerSpacing.sm else 0.dp),
+    }
+
+    opened?.let { tx ->
+        ActionSheet(
+            title = shownNames?.title(tx, stringResource(R.string.type_transfer)).orEmpty(),
+            subtitle = transactionAmountText(tx.type, tx.amount) + " · " +
+                DateLabels.shortDate(TimeUtils.localDateOf(tx.transactionTime), LocalDate.now(), locale),
+            onDismiss = { opened = null },
+            actions = listOf(
+                SheetAction(LedgerIcons.Restore, stringResource(R.string.action_restore)) { restore(listOf(tx.id)) },
+                SheetAction(LedgerIcons.Trash, stringResource(R.string.action_purge), danger = true) {
+                    purging = PurgeRequest.Selected(listOf(tx.id))
+                },
+            ),
         )
-        // 多选时隐藏单条恢复按钮，避免与批量操作混淆。
-        if (!selectionActive) {
-            IconButton(onClick = onRestore) {
-                Icon(
-                    Icons.Filled.Restore,
-                    contentDescription = stringResource(R.string.action_restore),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+    }
+
+    purging?.let { request ->
+        val n = request.count
+        val all = request is PurgeRequest.All
+        var error by remember(request) { mutableStateOf<String?>(null) }
+        var working by remember(request) { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        val hapticDelete = rememberHapticDelete()
+        LedgerConfirmDialog(
+            title = if (all) stringResource(R.string.tx_recycle_empty_title) else pluralStringResource(R.plurals.tx_recycle_purge_title, n, n),
+            text = if (all) pluralStringResource(R.plurals.tx_recycle_empty_message, n, n) else stringResource(R.string.tx_recycle_purge_message),
+            confirmLabel = stringResource(if (all) R.string.tx_recycle_empty_action else R.string.action_purge),
+            working = working,
+            onDismiss = { purging = null },
+            onConfirm = {
+                hapticDelete()
+                working = true
+                error = null
+                scope.launch {
+                    when (request) {
+                        is PurgeRequest.Selected -> repository.purgeAll(request.ids)
+                        is PurgeRequest.All -> repository.emptyRecycleBin(request.ledgerId)
+                    }.onSuccess { purged ->
+                        purging = null
+                        selection = MultiSelection.None
+                        undo.show(
+                            context.resources.getQuantityString(
+                                if (all) R.plurals.tx_recycle_emptied else R.plurals.tx_recycle_purged, purged, purged,
+                            ),
+                        )
+                    }.onFailure {
+                        error = it.userMessage(context, if (all) R.string.tx_recycle_empty_failed else R.string.tx_delete_failed)
+                        working = false
+                    }
+                }
+            },
+        ) { FieldError(error) }
     }
 }

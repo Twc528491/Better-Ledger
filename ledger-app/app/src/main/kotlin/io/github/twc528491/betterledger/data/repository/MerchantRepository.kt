@@ -18,6 +18,9 @@ class MerchantRepository(private val database: AppDatabase) {
     private val categoryDao = database.categoryDao()
     private val linkDao = database.merchantCategoryDao()
 
+    /** 全部账本的商家（含已删除），显示账户的账单时按 ID 取名称。 */
+    fun observeAll(): Flow<List<Merchant>> = merchantDao.observeAll().map { list -> list.map { it.toDomain() } }
+
     fun observeByLedger(ledgerId: String): Flow<List<Merchant>> =
         merchantDao.observeByLedger(ledgerId).map { list -> list.map { it.toDomain() } }
 
