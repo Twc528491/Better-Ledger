@@ -93,11 +93,6 @@ fun rememberHapticDelete(): () -> Unit {
     }
 }
 
-@Composable
-fun rememberHapticReject(): () -> Unit {
-    return remember { {} }
-}
-
 private fun performPredefinedHaptic(context: Context, view: View, effect: Int, fallback: Int) {
     if (!systemHapticsEnabled(context)) return
     val vibrator = vibrator(context)

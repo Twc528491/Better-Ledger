@@ -2,7 +2,6 @@ package io.github.twc528491.betterledger.ui.common
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ fun MonthPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = { SheetDragHandle() },
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             Row(
@@ -62,7 +64,7 @@ fun MonthPickerSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { year-- }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.core_previous_year))
+                    Icon(LedgerIcons.ChevronLeft, stringResource(R.string.core_previous_year), Modifier.size(22.dp))
                 }
                 Text(
                     stringResource(R.string.core_year, year),
@@ -71,11 +73,11 @@ fun MonthPickerSheet(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = { year++ }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.core_next_year))
+                    Icon(LedgerIcons.ChevronRight, stringResource(R.string.core_next_year), Modifier.size(22.dp))
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 (1..12).chunked(3).forEach { rowMonths ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         rowMonths.forEach { m ->
@@ -97,7 +99,8 @@ fun MonthPickerSheet(
                                             1.5.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium,
                                         ) else Modifier,
                                     )
-                                    .clickable(onClickLabel = yearMonthLabel) { onPick(ym) },
+                                    .selectable(selected, role = Role.RadioButton) { onPick(ym) }
+                                    .semantics { contentDescription = yearMonthLabel },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(

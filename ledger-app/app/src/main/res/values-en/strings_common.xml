@@ -10,8 +10,6 @@
     <string name="action_add">Add</string>
     <string name="action_edit">Edit</string>
     <string name="action_delete">Delete</string>
-    <string name="action_confirm_delete">Delete</string>
-    <string name="action_rename">Rename</string>
     <string name="action_archive">Archive</string>
     <string name="action_restore">Restore</string>
     <string name="action_undo">Undo</string>
@@ -31,7 +29,6 @@
     <string name="discard_keep">Keep editing</string>
     <string name="action_clear">Clear</string>
     <string name="dialog_notice">Notice</string>
-    <string name="label_archived_suffix"> (archived)</string>
 
     <string name="type_expense">Expense</string>
     <string name="type_income">Income</string>

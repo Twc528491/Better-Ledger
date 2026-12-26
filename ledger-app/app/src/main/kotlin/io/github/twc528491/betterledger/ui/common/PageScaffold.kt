@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +69,7 @@ fun floatingBarClearance(): Dp = floatingBarBottomGap() + FloatingBarHeight + 30
 /** 主页面的 Snackbar：放在悬浮导航的渐隐区域之上，否则下半截会被盖淡。 */
 @Composable
 fun TabSnackbarHost(state: SnackbarHostState) =
-    SnackbarHost(state, Modifier.padding(bottom = floatingBarBottomGap() + FloatingBarHeight + FloatingBarFade))
+    LedgerSnackbarHost(state, Modifier.padding(bottom = floatingBarBottomGap() + FloatingBarHeight + FloatingBarFade))
 
 /** 主页面顶栏：左侧标题（或可点的选择项），右侧图标按钮。 */
 @Composable

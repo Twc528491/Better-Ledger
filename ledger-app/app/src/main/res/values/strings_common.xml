@@ -11,8 +11,6 @@
     <string name="action_add">添加</string>
     <string name="action_edit">编辑</string>
     <string name="action_delete">删除</string>
-    <string name="action_confirm_delete">确认删除</string>
-    <string name="action_rename">重命名</string>
     <string name="action_archive">归档</string>
     <string name="action_restore">恢复</string>
     <string name="action_undo">撤销</string>
@@ -32,7 +30,6 @@
     <string name="discard_keep">继续编辑</string>
     <string name="action_clear">清除</string>
     <string name="dialog_notice">提示</string>
-    <string name="label_archived_suffix">（已归档）</string>
 
     <string name="type_expense">支出</string>
     <string name="type_income">收入</string>

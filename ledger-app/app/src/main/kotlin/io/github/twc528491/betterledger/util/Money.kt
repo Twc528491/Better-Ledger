@@ -27,10 +27,6 @@ object Money {
         }
     }
 
-    /** 完整展示：币种符号 + 带符号金额，如 "¥-1,980.00"。 */
-    fun formatWithSymbol(minor: Long, symbol: String = "¥"): String =
-        "$symbol${formatSignedMinor(minor)}"
-
     /** 常见币种展示符号；未知币种保留代码，避免误导为人民币。 */
     fun symbolFor(currency: String): String = when (currency.trim().uppercase(Locale.ROOT)) {
         "CNY" -> "¥"
@@ -41,8 +37,9 @@ object Money {
         else -> currency.trim().uppercase(Locale.ROOT).let { if (it.isEmpty()) "" else "$it " }
     }
 
+    /** 带币种符号的金额，负号在最前："−¥1,980.00"。 */
     fun formatWithCurrency(minor: Long, currency: String): String =
-        "${symbolFor(currency)}${formatSignedMinor(minor)}"
+        (if (minor < 0) "\u2212" else "") + symbolFor(currency) + formatSignedMinor(minor).removePrefix("-")
 
     /**
      * 用户输入的十进制金额文本 → 最小货币单位整数。

@@ -40,9 +40,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,6 +90,7 @@ import io.github.twc528491.betterledger.navigation.AddPrefill
 import io.github.twc528491.betterledger.navigation.Routes
 import io.github.twc528491.betterledger.ui.common.CategoryDot
 import io.github.twc528491.betterledger.ui.common.CategoryVisuals
+import io.github.twc528491.betterledger.ui.common.LedgerConfirmDialog
 import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.PageAction
 import io.github.twc528491.betterledger.ui.common.ShrinkToFit
@@ -100,9 +99,7 @@ import io.github.twc528491.betterledger.ui.common.TonalIconBadge
 import io.github.twc528491.betterledger.ui.common.bigAmountText
 import io.github.twc528491.betterledger.ui.common.categoryTone
 import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.rememberHapticSave
 import io.github.twc528491.betterledger.ui.settings.CategoryDraft
 import io.github.twc528491.betterledger.ui.settings.NewCategorySheet
@@ -154,8 +151,6 @@ fun AddTransactionScreen(
     val pagerScope = rememberCoroutineScope()
     val hapticSave = rememberHapticSave()
     val hapticLongPress = rememberHapticLongPress()
-    val hapticConfirm = rememberHapticConfirm()
-    val hapticReject = rememberHapticReject()
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
@@ -363,7 +358,7 @@ fun AddTransactionScreen(
                                                                 DropdownMenuItem(
                                                                     text = { Text(stringResource(R.string.add_add_subcategory)) },
                                                                     leadingIcon = {
-                                                                        Icon(Icons.Filled.Add, contentDescription = null)
+                                                                        Icon(LedgerIcons.Add, contentDescription = null, Modifier.size(22.dp))
                                                                     },
                                                                     onClick = {
                                                                         rootMenuId = null
@@ -522,7 +517,7 @@ fun AddTransactionScreen(
             title = stringResource(R.string.add_choose_merchant),
             subtitle = root?.let { stringResource(R.string.add_merchants_in_category, it.name) },
             options = merchantItems.map { merchant ->
-                EntryPickerOption(merchant.id, merchant.name, emoji = merchant.name.trim().take(1),
+                EntryPickerOption(merchant.id, merchant.name, initial = merchant.name.trim().take(1),
                     selected = merchant.id == state.merchantId)
             },
             hint = if (state.categoryId == null) stringResource(R.string.add_merchant_hint_choose_category) else null,
@@ -547,7 +542,7 @@ fun AddTransactionScreen(
             title = stringResource(R.string.add_choose_tags),
             subtitle = stringResource(R.string.add_tags_hint),
             options = state.tags.map { tag ->
-                EntryPickerOption(tag.id, tag.name, emoji = "#", selected = tag.id in state.selectedTagIds)
+                EntryPickerOption(tag.id, tag.name, initial = "#", selected = tag.id in state.selectedTagIds)
             },
             onPick = {},
             multiSelect = true,
@@ -618,22 +613,18 @@ private fun MoveAccountStartDialog(
     val today = LocalDate.now()
     fun dateLabel(ms: Long) = DateLabels.shortDate(TimeUtils.localDateOf(ms), today, locale)
     val transactionDate = dateLabel(transactionTime)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_move_start_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                accounts.forEach { Text(accountStartsLaterText(it, transactionTime)) }
-                Text(
-                    stringResource(
-                        if (keepsBalance) R.string.add_move_start_effect_calibrated else R.string.add_move_start_effect,
-                        transactionDate,
-                    ),
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.add_move_start_confirm)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    LedgerConfirmDialog(
+        title = stringResource(R.string.add_move_start_title),
+        text = (
+            accounts.map { accountStartsLaterText(it, transactionTime) } + stringResource(
+                if (keepsBalance) R.string.add_move_start_effect_calibrated else R.string.add_move_start_effect,
+                transactionDate,
+            )
+        ).joinToString("\n"),
+        confirmLabel = stringResource(R.string.add_move_start_confirm),
+        danger = false,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 

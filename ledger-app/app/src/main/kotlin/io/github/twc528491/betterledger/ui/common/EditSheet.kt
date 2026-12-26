@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -264,9 +265,28 @@ private fun SheetHandle(onClose: () -> Unit, modifier: Modifier = Modifier) {
             }
             .padding(top = 12.dp, bottom = 8.dp, start = 24.dp, end = 24.dp),
     ) {
-        Box(Modifier.size(width = 36.dp, height = 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
+        HandleBar()
     }
 }
+
+@Composable
+private fun HandleBar() =
+    Box(Modifier.size(width = 36.dp, height = 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
+
+/** 其他底部面板的拖动条，样子与编辑面板相同；读屏的“关闭”由 Material 处理。 */
+@Composable
+fun SheetDragHandle() {
+    val label = stringResource(R.string.action_close)
+    Box(Modifier.semantics { contentDescription = label }.padding(top = 12.dp, bottom = 12.dp, start = 24.dp, end = 24.dp)) { HandleBar() }
+}
+
+/** 底部面板的标题。 */
+@Composable
+fun SheetTitle(text: String, modifier: Modifier = Modifier) = Text(
+    text,
+    modifier.semantics { heading() },
+    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+)
 
 /** 字段上方的小标题；[trailing] 为右侧的补充说明（“可选多个”）。 */
 @Composable
@@ -303,21 +323,31 @@ fun SheetTextField(
     autoFocus: Boolean = false,
     enabled: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
+    /** 只读给读屏、不写在上方的标题：搜索框、面板里唯一的输入框。 */
+    showLabel: Boolean = true,
+    /** 大于 1 时为多行输入，回车换行。 */
+    minLines: Int = 1,
 ) {
     val focus = remember { FocusRequester() }
     val hideKeyboard = rememberHideKeyboard()
     if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
     val style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     Column(modifier) {
-        SheetLabel(label)
+        if (showLabel) SheetLabel(label)
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
-            singleLine = true,
+            singleLine = minLines == 1,
+            minLines = minLines,
+            maxLines = if (minLines == 1) 1 else maxOf(minLines, 5),
             textStyle = style,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(
+                capitalization = if (minLines > 1) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+                keyboardType = keyboardType,
+                imeAction = if (minLines > 1) ImeAction.Default else ImeAction.Done,
+            ),
             keyboardActions = KeyboardActions(onDone = { hideKeyboard() }),
             modifier = Modifier
                 .fillMaxWidth()
@@ -333,7 +363,7 @@ fun SheetTextField(
                         .background(fillColor(), RoundedCornerShape(14.dp))
                         .heightIn(min = 50.dp)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.CenterStart,
+                    contentAlignment = if (minLines > 1) Alignment.TopStart else Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(placeholder, style = style, color = MaterialTheme.colorScheme.outline, maxLines = 1)

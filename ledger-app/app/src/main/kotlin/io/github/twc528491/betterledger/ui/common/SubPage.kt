@@ -181,7 +181,7 @@ suspend fun SnackbarHostState.showMessage(message: String) {
 /** 带“撤销”的提示；返回用户是否点了撤销。 */
 suspend fun SnackbarHostState.offerUndo(message: String, undoLabel: String): Boolean {
     currentSnackbarData?.dismiss()
-    return showSnackbar(message, undoLabel, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+    return showSnackbar(message, undoLabel, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed
 }
 
 /** 小标题下、列表末尾的说明文字。 */

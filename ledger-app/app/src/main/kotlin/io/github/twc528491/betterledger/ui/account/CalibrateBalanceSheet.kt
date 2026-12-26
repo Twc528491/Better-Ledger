@@ -1,8 +1,6 @@
 package io.github.twc528491.betterledger.ui.account
 
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +12,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -37,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
@@ -51,10 +47,14 @@ import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.TransactionType
 import io.github.twc528491.betterledger.navigation.AddPrefill
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
+import io.github.twc528491.betterledger.ui.common.PairedButtons
+import io.github.twc528491.betterledger.ui.common.PrimaryButton
+import io.github.twc528491.betterledger.ui.common.SecondaryButton
+import io.github.twc528491.betterledger.ui.common.SheetDragHandle
+import io.github.twc528491.betterledger.ui.common.SheetTitle
 import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
 import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
@@ -79,7 +79,6 @@ internal fun CalibrateBalanceSheet(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val hapticConfirm = rememberHapticConfirm()
-    val hapticReject = rememberHapticReject()
     val hapticLight = rememberHapticLight()
 
     var bookBalance by remember { mutableStateOf(target.balance) }
@@ -115,11 +114,7 @@ internal fun CalibrateBalanceSheet(
     fun submit() {
         val actual = input.minor
         val diff = difference
-        if (saving) return
-        if (actual == null || diff == null) {
-            hapticReject()
-            return
-        }
+        if (saving || actual == null || diff == null) return
         val dest = destination
         when (choice) {
             CalibrationChoice.ADD_BILL -> {
@@ -150,7 +145,6 @@ internal fun CalibrateBalanceSheet(
                     hapticConfirm()
                     onDismiss()
                 }.onFailure {
-                    hapticReject()
                     saving = false
                     error = it.userMessage(context, R.string.account_calibrate_failed)
                 }
@@ -160,16 +154,13 @@ internal fun CalibrateBalanceSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = { SheetDragHandle() },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
+                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
         ) {
-            Text(
-                stringResource(R.string.account_calibrate),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
+            SheetTitle(stringResource(R.string.account_calibrate))
             Text(
                 stringResource(
                     R.string.account_calibrate_book,
@@ -238,26 +229,21 @@ internal fun CalibrateBalanceSheet(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                FilledTonalButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-                LedgerButton(
-                    onClick = ::submit,
-                    enabled = difference != null && !saving,
-                    modifier = Modifier.weight(2f).heightIn(min = 48.dp),
-                ) {
-                    Text(
+            PairedButtons(
+                Modifier.padding(top = 18.dp),
+                secondary = { SecondaryButton(stringResource(R.string.action_cancel), onDismiss, Modifier.fillMaxWidth()) },
+                primary = {
+                    PrimaryButton(
                         stringResource(
                             if (choice == CalibrationChoice.ADD_BILL) R.string.account_calibrate_open_add
                             else R.string.account_calibrate_confirm,
                         ),
+                        ::submit,
+                        Modifier.fillMaxWidth(),
+                        enabled = difference != null && !saving,
                     )
-                }
-            }
+                },
+            )
         }
     }
 

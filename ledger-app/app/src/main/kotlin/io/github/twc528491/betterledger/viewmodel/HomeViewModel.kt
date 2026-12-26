@@ -17,6 +17,8 @@ import io.github.twc528491.betterledger.ui.home.HomeChartData
 import io.github.twc528491.betterledger.ui.home.IncomeDay
 import io.github.twc528491.betterledger.util.CurrentDate
 import io.github.twc528491.betterledger.util.TimeUtils
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,8 +29,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.YearMonth
 
 /** 首页最近账单中的一天。 */
 data class RecentDay(val date: LocalDate, val transactions: List<Transaction>) {
@@ -36,6 +36,7 @@ data class RecentDay(val date: LocalDate, val transactions: List<Transaction>) {
 }
 
 data class HomeUiState(
+    val ledgerId: String? = null,
     val ledgerName: String = "",
     val baseCurrency: String = "CNY",
     val today: LocalDate = LocalDate.now(),
@@ -62,10 +63,6 @@ class HomeViewModel(
 
     fun switchLedger(id: String) {
         viewModelScope.launch { ledgerRepository.setCurrentLedger(id) }
-    }
-
-    fun delete(id: String, onDone: (Result<Unit>) -> Unit = {}) {
-        viewModelScope.launch { onDone(transactionRepository.softDelete(id)) }
     }
 
     /** 首页始终显示本月，跨天、跨月后自动更新。 */
@@ -98,6 +95,7 @@ class HomeViewModel(
                     .map { (day, list) -> IncomeDay(day, list.sumOf { it.amount }) }
                     .sortedBy { it.day }
                 HomeUiState(
+                    ledgerId = ledger.id,
                     ledgerName = ledger.name,
                     baseCurrency = ledger.baseCurrency,
                     today = today,

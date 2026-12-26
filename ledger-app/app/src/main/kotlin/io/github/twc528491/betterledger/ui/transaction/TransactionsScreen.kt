@@ -34,20 +34,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,7 +59,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -99,6 +92,7 @@ import io.github.twc528491.betterledger.ui.common.SelectionTopBar
 import io.github.twc528491.betterledger.ui.common.ShrinkingAmount
 import io.github.twc528491.betterledger.ui.common.SummaryFigure
 import io.github.twc528491.betterledger.ui.common.TabSnackbarHost
+import io.github.twc528491.betterledger.ui.common.TransactionDeleteDialog
 import io.github.twc528491.betterledger.ui.common.TransactionRow
 import io.github.twc528491.betterledger.ui.common.amountText
 import io.github.twc528491.betterledger.ui.common.animatedMinor
@@ -108,11 +102,11 @@ import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.floatingBarClearance
 import io.github.twc528491.betterledger.ui.common.incomeColor
 import io.github.twc528491.betterledger.ui.common.keepHorizontalDrag
-import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberMultiSelection
+import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
@@ -122,7 +116,6 @@ import io.github.twc528491.betterledger.viewmodel.TransactionsViewModel
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 @Composable
 fun TransactionsScreen(
@@ -153,14 +146,12 @@ fun TransactionsScreen(
     var showFilterSheet by remember { mutableStateOf(false) }
     var selection by rememberMultiSelection()
     var confirmBatchDelete by remember { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val undo = rememberUndoRunner()
     val scope = rememberCoroutineScope()
-    val resources = LocalContext.current.resources
     val locale = LocalConfiguration.current.locales[0]
     val hapticLight = rememberHapticLight()
     val hapticLongPress = rememberHapticLongPress()
     val hapticNavigation = rememberHapticNavigation()
-    val hapticDelete = rememberHapticDelete()
 
     // 多选只针对当前月份、当前筛选下可见的账单；不再可见的 id 自动移出选择。
     val visibleIds = remember(state.transactions) { state.transactions.map { it.id } }
@@ -188,7 +179,7 @@ fun TransactionsScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { TabSnackbarHost(snackbarHostState) },
+        snackbarHost = { TabSnackbarHost(undo.snackbar) },
         topBar = {
           if (selection.active) {
             SelectionTopBar(
@@ -199,14 +190,12 @@ fun TransactionsScreen(
                     hapticLight()
                     selection = selection.toggleAll(visibleIds)
                 },
-                // 与平时的顶栏同高，进入多选时列表不跳动。
-                height = 56.dp,
             ) {
                 IconButton(
                     onClick = { confirmBatchDelete = true },
                     enabled = selection.count > 0,
                 ) {
-                    Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.tx_delete_selected))
+                    Icon(LedgerIcons.Trash, stringResource(R.string.tx_delete_selected), Modifier.size(22.dp))
                 }
             }
           } else {
@@ -366,44 +355,10 @@ fun TransactionsScreen(
     }
 
     if (confirmBatchDelete) {
-        val ids = selection.selectedIn(visibleIds)
-        val n = ids.size
-        AlertDialog(
-            onDismissRequest = { confirmBatchDelete = false },
-            title = { Text(pluralStringResource(R.plurals.tx_delete_title, n, n)) },
-            text = { Text(stringResource(R.string.tx_delete_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        hapticDelete()
-                        confirmBatchDelete = false
-                        vm.deleteAll(ids) { result ->
-                            scope.launch {
-                                result.onSuccess { deleted ->
-                                    selection = MultiSelection.None
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    val action = snackbarHostState.showSnackbar(
-                                        message = resources.getQuantityString(R.plurals.tx_deleted, deleted.size, deleted.size),
-                                        actionLabel = resources.getString(R.string.action_undo),
-                                        duration = SnackbarDuration.Long,
-                                    )
-                                    if (action == SnackbarResult.ActionPerformed) vm.restoreAll(deleted)
-                                }.onFailure {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(resources.getString(R.string.tx_delete_failed))
-                                }
-                            }
-                        }
-                    },
-                    enabled = n > 0,
-                ) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmBatchDelete = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
+        TransactionDeleteDialog(
+            selection.selectedIn(visibleIds), container.transactionRepository, undo,
+            onDeleted = { selection = MultiSelection.None },
+        ) { confirmBatchDelete = false }
     }
 }
 

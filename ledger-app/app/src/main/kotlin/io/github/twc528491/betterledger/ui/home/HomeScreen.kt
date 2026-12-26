@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -41,6 +43,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +68,8 @@ import io.github.twc528491.betterledger.ui.common.PageTitle
 import io.github.twc528491.betterledger.ui.common.PageTopBar
 import io.github.twc528491.betterledger.ui.common.ShrinkingAmount
 import io.github.twc528491.betterledger.ui.common.SummaryFigure
-import io.github.twc528491.betterledger.ui.common.TransactionDeleteDialogs
+import io.github.twc528491.betterledger.ui.common.TabSnackbarHost
+import io.github.twc528491.betterledger.ui.common.TransactionDeleteDialog
 import io.github.twc528491.betterledger.ui.common.TransactionRow
 import io.github.twc528491.betterledger.ui.common.amountText
 import io.github.twc528491.betterledger.ui.common.animatedMinor
@@ -74,6 +80,7 @@ import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
 import io.github.twc528491.betterledger.ui.common.rememberHapticLongPress
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
+import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
 import io.github.twc528491.betterledger.ui.common.signedMoney
 import io.github.twc528491.betterledger.ui.settings.UpdateDialogs
 import io.github.twc528491.betterledger.ui.settings.rememberSensingPermissionStatus
@@ -123,6 +130,7 @@ fun HomeScreen(container: AppContainer, navController: NavHostController, isCurr
             }
         }
     }
+    val undo = rememberUndoRunner()
     var deleteCandidate by remember { mutableStateOf<Transaction?>(null) }
     val hapticLight = rememberHapticLight()
     val hapticLongPress = rememberHapticLongPress()
@@ -147,6 +155,7 @@ fun HomeScreen(container: AppContainer, navController: NavHostController, isCurr
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { TabSnackbarHost(undo.snackbar) },
         topBar = {
             PageTopBar(
                 // “面”风格的顶栏与下面的色块连成一片，向上滚动后仍保留。
@@ -169,8 +178,18 @@ fun HomeScreen(container: AppContainer, navController: NavHostController, isCurr
                                 )
                                 DropdownMenu(expanded = ledgerMenuOpen, onDismissRequest = { ledgerMenuOpen = false }) {
                                     ledgers.filter { !it.isArchived }.forEach { ledger ->
+                                        val isCurrent = ledger.id == state.ledgerId
                                         DropdownMenuItem(
-                                            text = { Text(ledger.name) },
+                                            text = { Text(ledger.name, fontWeight = if (isCurrent) FontWeight.SemiBold else null) },
+                                            modifier = Modifier.semantics { selected = isCurrent },
+                                            trailingIcon = if (!isCurrent) null else {
+                                                {
+                                                    Icon(
+                                                        LedgerIcons.Check, null, Modifier.size(20.dp),
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            },
                                             onClick = {
                                                 ledgerMenuOpen = false
                                                 vm.switchLedger(ledger.id)
@@ -315,11 +334,9 @@ fun HomeScreen(container: AppContainer, navController: NavHostController, isCurr
         }
     }
 
-    TransactionDeleteDialogs(
-        transaction = deleteCandidate,
-        onDismiss = { deleteCandidate = null },
-        onDelete = { tx, onFinished -> vm.delete(tx.id) { onFinished() } },
-    )
+    deleteCandidate?.let { tx ->
+        TransactionDeleteDialog(listOf(tx.id), container.transactionRepository, undo) { deleteCandidate = null }
+    }
 
     // 滑到其他主页面时首页仍在，更新提示只在首页弹出。
     HomeUpdateDialogs(container, isCurrent)

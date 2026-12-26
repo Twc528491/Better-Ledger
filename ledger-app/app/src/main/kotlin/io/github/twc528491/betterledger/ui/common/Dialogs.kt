@@ -196,7 +196,7 @@ fun ActionSheet(title: String, onDismiss: () -> Unit, actions: List<SheetAction>
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, dragHandle = { SheetDragHandle() }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             Text(
                 title,

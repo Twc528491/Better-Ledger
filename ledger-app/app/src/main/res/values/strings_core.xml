@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ===== 数据层错误（UserFacingException） ===== -->
-    <!-- 交易校验 -->
+    <!-- 账单校验 -->
     <string name="err_amount_positive">金额必须大于 0</string>
     <string name="err_amount_too_large">金额过大</string>
     <string name="err_select_category">请选择分类</string>
-    <string name="err_category_type_mismatch">分类类型与交易类型不一致</string>
+    <string name="err_category_type_mismatch">分类类型与账单类型不一致</string>
     <string name="err_transfer_no_category">转账不设置分类</string>
     <string name="err_select_source_account">请选择转出账户</string>
     <string name="err_select_target_account">请选择转入账户</string>
     <string name="err_same_transfer_accounts">转出与转入账户不能相同</string>
-    <string name="err_transaction_not_found">交易不存在</string>
-    <string name="err_transaction_move_ledger">交易不能移动到其他账本</string>
+    <string name="err_transaction_not_found">账单不存在</string>
+    <string name="err_transaction_move_ledger">账单不能移动到其他账本</string>
     <string name="err_ledger_not_found">账本不存在</string>
     <string name="err_currency_mismatch">币种必须与账本一致</string>
     <string name="err_account_not_found">账户不存在</string>
@@ -106,7 +106,7 @@
     <string name="err_backup_checkpoint_dup_id">余额校准 ID 重复</string>
     <string name="err_backup_checkpoint_account">余额校准缺少所属账户</string>
     <string name="err_backup_recurring_dup_id">定时扣款 ID 重复</string>
-    <string name="err_backup_tx_dup_id">交易 ID 重复</string>
+    <string name="err_backup_tx_dup_id">账单 ID 重复</string>
     <string name="err_backup_recurring_invalid_rule">定时扣款规则包含无效频率、日期或时区</string>
     <string name="err_backup_recurring_amount">定时扣款金额必须大于 0</string>
     <string name="err_backup_recurring_time">定时扣款时间无效</string>
@@ -120,10 +120,10 @@
     <string name="err_backup_recurring_currency">定时扣款币种与账本不匹配</string>
     <string name="err_backup_recurring_expense">定时扣款必须使用同账本的支出分类</string>
     <string name="err_backup_occurrence_rule">定时扣款执行记录缺少所属规则</string>
-    <string name="err_backup_occurrence_tx">定时扣款执行记录缺少交易</string>
-    <string name="err_backup_occurrence_ledger">定时扣款执行交易与规则账本不匹配</string>
+    <string name="err_backup_occurrence_tx">定时扣款执行记录缺少账单</string>
+    <string name="err_backup_occurrence_ledger">定时扣款生成的账单与规则的账本不匹配</string>
     <string name="err_backup_occurrence_dup">定时扣款执行记录重复</string>
-    <string name="err_backup_occurrence_tx_dup">定时扣款执行交易重复</string>
+    <string name="err_backup_occurrence_tx_dup">定时扣款生成的账单重复</string>
     <string name="err_backup_merchant_link_dup">商家分类关联重复</string>
     <string name="err_backup_merchant_link_merchant">商家分类关联缺少商家</string>
     <string name="err_backup_merchant_link_category">商家分类关联缺少分类</string>
@@ -354,9 +354,6 @@
     </plurals>
     <string name="core_exit_selection">退出多选</string>
 
-    <string name="core_tx_actions_title">账单操作</string>
-    <string name="core_tx_actions_message">要对这笔账单做什么？</string>
-    <string name="core_tx_delete_message">删除后账单会进入回收站，仍可恢复。</string>
 
     <string name="core_tab_home">首页</string>
     <string name="core_tab_transactions">账单</string>

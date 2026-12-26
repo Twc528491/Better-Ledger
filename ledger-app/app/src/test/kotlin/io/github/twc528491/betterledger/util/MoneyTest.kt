@@ -22,7 +22,6 @@ class MoneyTest {
         assertEquals("-0.01", Money.formatSignedMinor(-1))
         assertEquals("0.00", Money.formatSignedMinor(0))
         assertEquals("0.00", Money.formatSignedMinor(0, explicitPlus = true))
-        assertEquals("¥0.00", Money.formatWithSymbol(0))
     }
 
     @Test
@@ -31,6 +30,7 @@ class MoneyTest {
         assertEquals("$25.36", Money.formatWithCurrency(2536, "usd"))
         assertEquals("€25.36", Money.formatWithCurrency(2536, "EUR"))
         assertEquals("GBP 25.36", Money.formatWithCurrency(2536, "gbp"))
+        assertEquals("\u2212¥1,980.00", Money.formatWithCurrency(-198000, "CNY"))
     }
 
     @Test

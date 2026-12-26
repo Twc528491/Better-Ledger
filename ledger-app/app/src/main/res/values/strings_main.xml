@@ -16,8 +16,8 @@
     <string name="add_root_categories">一级分类</string>
     <string name="add_category">分类</string>
     <string name="add_next_category_page">下一页分类</string>
-    <string name="add_no_categories">暂无可用分类</string>
-    <string name="add_manage_categories">前往分类管理</string>
+    <string name="add_no_categories">还没有可用的分类</string>
+    <string name="add_manage_categories">去分类页</string>
     <string name="add_add_subcategory">添加二级分类</string>
     <string name="add_direct_root">直接记入</string>
     <string name="add_field_account">账户</string>
@@ -39,9 +39,6 @@
     <string name="add_choose_tags">选择标签</string>
     <string name="add_tags_hint">可多选，点“完成”后生效</string>
     <string name="add_new_subcategory">新建二级分类</string>
-    <string name="add_subcategory_parent">属于“%1$s”</string>
-    <string name="add_create">创建</string>
-    <string name="add_error_create_failed">创建失败</string>
     <string name="add_editing_expense">编辑支出</string>
     <string name="add_editing_income">编辑收入</string>
     <string name="add_editing_transfer">编辑转账</string>
@@ -60,9 +57,6 @@
     <string name="add_picker_no_match">没有匹配的内容</string>
     <string name="add_picker_name">名称</string>
     <string name="add_picker_add_failed">新建失败，请重试</string>
-    <string name="add_picker_creating">创建中…</string>
-    <string name="add_note_subtitle">为这笔账单添加说明</string>
-    <string name="add_note_label">备注内容</string>
 
     <string name="add_move_start_title">提前账户的起始日期？</string>
     <string name="add_move_start_account">“%1$s”从 %2$s开始记账，这笔账是 %3$s的。</string>
@@ -74,14 +68,10 @@
     <plurals name="tx_recycle_restored">
         <item quantity="other">已恢复 %1$d 笔</item>
     </plurals>
-    <string name="tx_recycle_restore_failed">恢复失败，请重试</string>
     <string name="tx_recycle_restore_selected">恢复所选账单</string>
     <string name="tx_recycle_purge_selected">彻底删除所选账单</string>
     <string name="tx_recycle_title">回收站</string>
-    <string name="tx_recycle_empty_bin">清空回收站</string>
-    <string name="tx_recycle_empty_state">回收站为空</string>
-    <string name="tx_recycle_hint_selecting">点按账单切换选择</string>
-    <string name="tx_recycle_hint">长按账单可多选，批量恢复或彻底删除</string>
+    <string name="tx_recycle_empty_state">回收站是空的</string>
     <plurals name="tx_recycle_purge_title">
         <item quantity="other">彻底删除 %1$d 笔账单？</item>
     </plurals>
@@ -99,11 +89,9 @@
     </plurals>
     <string name="tx_recycle_empty_failed">清空失败，请重试</string>
     <string name="tx_recycle_empty_action">清空</string>
-    <string name="tx_recycle_purge_action">彻底删除</string>
     <string name="tx_deselect">取消选择</string>
     <string name="tx_select">选择</string>
     <string name="tx_multi_select">多选</string>
-    <string name="tx_no_note">无备注</string>
     <string name="tx_delete_selected">删除所选账单</string>
     <string name="tx_search_hint">搜索备注、商家、分类或金额</string>
     <string name="tx_clear_search">清除搜索</string>
@@ -113,7 +101,7 @@
     </plurals>
     <string name="tx_clear_filters">清除筛选</string>
     <string name="tx_empty_filtered">没有符合条件的账单</string>
-    <string name="tx_empty_month">本月暂无交易</string>
+    <string name="tx_empty_month">本月还没有账单</string>
     <string name="tx_empty_filtered_hint">试试调整或清除筛选条件</string>
     <string name="tx_deselect_day">取消选择当天</string>
     <string name="tx_select_day">选择当天</string>
@@ -175,21 +163,11 @@
     <string name="account_no_assets">暂无资产账户</string>
     <string name="account_no_assets_hint">点右上角 + 新建</string>
     <string name="account_archived">已归档</string>
-    <string name="account_name">账户名称</string>
-    <string name="account_initial_balance">初始余额（负数表示负债）</string>
     <string name="account_type">类型</string>
-    <string name="account_create">创建</string>
-    <string name="account_details">账户详情</string>
     <string name="account_current_balance">当前余额</string>
     <string name="account_detail_summary">%1$s · 初始余额 %2$s</string>
-    <string name="account_restore">恢复账户</string>
-    <string name="account_restore_hint">恢复后重新计入资产 / 负债</string>
-    <string name="account_purge">彻底删除账户</string>
-    <string name="account_purge_hint">同时删除所有账本中涉及该账户的账单与定时扣款</string>
-    <string name="account_transactions">交易记录</string>
     <string name="account_no_transactions">这个账户还没有账单</string>
     <string name="account_no_transactions_hint">记账或转账后会显示在这里</string>
-    <string name="account_purge_calculating">正在统计影响范围…</string>
     <string name="account_purge_impact">会删除这个账户和 %1$s、%2$s。</string>
     <plurals name="account_purge_ledgers_note">
         <item quantity="other">这些账单分布在 %1$d 个账本中。</item>
@@ -202,13 +180,9 @@
     </plurals>
     <string name="account_purge_impact_with_note">%1$s%2$s</string>
     <string name="account_purge_transfer_note">转账被删除后，转账另一端账户的余额会随之变化。</string>
-    <string name="account_update_failed">保存失败</string>
     <string name="account_edit">编辑账户</string>
-    <string name="account_name_short">名称</string>
     <string name="account_opening_balance">初始余额</string>
     <string name="account_opening_date">起始日期</string>
-    <string name="account_archive">归档账户</string>
-    <string name="account_name_required">名称不能为空</string>
     <string name="account_net_worth_in">净资产（%1$s）</string>
     <string name="account_net_worth_month_end">%1$s末净资产</string>
     <string name="account_previous_month_end">上月末</string>
@@ -234,7 +208,6 @@
     <plurals name="account_merge_self_transfers">
         <item quantity="other">两者之间的 %1$d 笔转账（含回收站）合并后会变成自己转给自己，将被删除；它们对合并后余额的影响为零。</item>
     </plurals>
-    <string name="account_merge_backup_first">合并前先立即备份</string>
     <string name="account_merge_working_backup">正在备份并合并…</string>
     <string name="account_merge_working">正在合并…</string>
     <string name="account_merge_confirm">合并</string>
@@ -282,7 +255,6 @@
     <string name="account_checkpoint_no_difference">与账单一致</string>
     <string name="account_checkpoint_delete">删除这次校准？</string>
     <string name="account_checkpoint_delete_hint">删除后，余额恢复为按账单计算（更早校准过时，从上一次校准算起）。校准时记下的利息账单会保留。</string>
-    <string name="account_checkpoint_delete_failed">删除校准失败</string>
     <string name="account_estimate">估算约 %1$s（含未入账收益约 %2$s）</string>
     <string name="account_interest_bearing">会产生利息</string>
     <string name="account_interest_bearing_hint">校准时多出的部分默认记为利息。</string>
@@ -336,14 +308,11 @@
     <string name="stats_day_cd">%1$s 支出 %2$s</string>
     <string name="stats_day_with_income_cd">%1$s 支出 %2$s，收入 %3$s</string>
 
-    <string name="chart_expense">支出</string>
     <string name="chart_list_separator">，</string>
-    <string name="chart_ring_item">%1$s，%2$s，%3$d%%</string>
-    <string name="chart_ring_description">%1$s，%2$s</string>
     <string name="chart_day_axis">%1$d日</string>
     <string name="chart_last_month">上月</string>
 
-    <!-- 支付感应渠道名、锁屏隐私通知、透明记账小窗与待确认收件箱 -->
+    <!-- 支付感应渠道名、锁屏隐私通知、付款面板与待确认 -->
     <string name="sensing_channel_wechat_pay">微信支付</string>
     <string name="sensing_channel_wechat_lqt">微信零钱通</string>
     <string name="sensing_channel_alipay">支付宝</string>
@@ -356,19 +325,19 @@
     <string name="sensing_channel_other">支付渠道</string>
 
     <string name="notif_payment_channel_name">自动记账提醒</string>
-    <string name="notif_payment_channel_desc">检测到支付动账时发送带锁屏隐私遮罩的快捷记账提醒</string>
+    <string name="notif_payment_channel_desc">认出付款时提醒你记账，锁屏上不显示内容</string>
     <string name="notif_payment_quiet_channel_name">自动记账提醒（静音）</string>
-    <string name="notif_payment_quiet_channel_desc">悬浮胶囊消失后留在通知栏的待确认账单，不响也不弹出</string>
+    <string name="notif_payment_quiet_channel_desc">悬浮胶囊消失后留在通知栏的待确认付款，不响也不弹出</string>
     <string name="notif_payment_public_title">Better Ledger</string>
-    <string name="notif_payment_public_text">检测到一笔新账单，解锁后查看</string>
-    <string name="notif_payment_action_open_quick_add">打开小窗确认</string>
+    <string name="notif_payment_public_text">有一笔付款待确认，解锁后查看</string>
+    <string name="notif_payment_action_open_quick_add">去核对</string>
     <string name="notif_payment_action_record">记为 %1$s</string>
     <string name="notif_payment_action_choose_category">选择分类</string>
     <string name="notif_payment_action_dismiss">忽略</string>
     <string name="notif_payment_flag_duplicate">疑似重复</string>
     <string name="notif_payment_flag_merged">跨源合并</string>
     <string name="notif_payment_flag_refund">退款</string>
-    <string name="notif_payment_needs_review_text">需人工核对，请点开记账小窗确认</string>
+    <string name="notif_payment_needs_review_text">需要核对，点一下打开</string>
 
     <!-- 悬浮胶囊 -->
     <string name="capsule_guess">%1$s？</string>
@@ -443,8 +412,8 @@
         <item quantity="other">还有 %1$d 笔</item>
     </plurals>
     <string name="quick_add_ledger_label">账本</string>
-    <string name="quick_add_already_handled">该笔待确认账单已处理完成。</string>
-    <string name="quick_add_blind_mode_merchant_hint">已开启应用安全锁：为保护隐私已隐藏历史商家列表与自动补全，保存时将静默关联。</string>
+    <string name="quick_add_already_handled">这笔付款已经处理过了</string>
+    <string name="quick_add_blind_mode_merchant_hint">安全锁已开启，这里不显示以前的商家。填的名称和已有商家相同时，会自动对应上。</string>
 
     <string name="pending_title">待确认</string>
     <plurals name="pending_banner_title">
@@ -461,7 +430,7 @@
     <string name="pending_dismiss_failed">没有忽略成功，请重试</string>
     <string name="pending_category_unassigned">待选分类</string>
 
-    <string name="home_auto_off_banner_title">已授予通知使用权，但实时记账还没开启</string>
+    <string name="home_auto_off_banner_title">通知使用权已打开，但自动记账还没开启</string>
     <string name="home_auto_off_banner_dismiss">不再提示</string>
     <string name="add_choose_date_time">选择日期和时间</string>
     <string name="add_wheel_hour">时</string>

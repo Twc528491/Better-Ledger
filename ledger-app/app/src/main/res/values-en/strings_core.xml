@@ -350,9 +350,6 @@
     </plurals>
     <string name="core_exit_selection">Exit selection</string>
 
-    <string name="core_tx_actions_title">Transaction</string>
-    <string name="core_tx_actions_message">What would you like to do with this transaction?</string>
-    <string name="core_tx_delete_message">The transaction will move to the Recycle bin, where you can still restore it.</string>
 
     <string name="core_tab_home">Home</string>
     <string name="core_tab_transactions">Transactions</string>

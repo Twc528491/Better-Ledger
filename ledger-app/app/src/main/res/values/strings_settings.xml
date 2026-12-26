@@ -1,18 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 设置与数据管理页面（key 前缀 set_）。 -->
+    <!-- 设置和它的下级页面（key 前缀 set_）。 -->
 
-    <!-- 设置首页与记账设置 -->
+    <!-- 设置 -->
     <string name="set_title">设置</string>
     <string name="set_group_bookkeeping">记账</string>
-    <string name="set_bookkeeping_title">记账设置</string>
-    <string name="set_bookkeeping_subtitle">分类、商家、标签、预算与账本</string>
     <string name="set_recurring_title">定时扣款</string>
-    <string name="set_recurring_entry_subtitle">按周期在本地账本生成支出记录</string>
-    <string name="set_group_data">数据</string>
-    <string name="set_data_title">数据管理</string>
-    <string name="set_data_subtitle">导出 / 恢复 / 自动备份</string>
-    <string name="set_group_app">应用</string>
     <string name="set_appearance">外观</string>
     <string name="set_appearance_preview_cd">%1$s风格预览</string>
     <string name="set_ui_style">风格</string>
@@ -33,22 +26,14 @@
     <string name="palette_clay">柿橙</string>
     <string name="palette_graphite">纯墨</string>
     <string name="set_security_lock">安全锁</string>
-    <string name="set_security_lock_subtitle">生物识别 / 设备凭据；冷启动和长时间离开后验证</string>
     <string name="set_security_lock_unavailable">先在系统设置里设一个锁屏密码，才能打开安全锁</string>
     <string name="set_about">关于</string>
     <string name="set_ledger_unavailable">当前账本不可用</string>
-    <string name="set_group_items">记账项</string>
     <string name="set_categories_title">分类</string>
-    <string name="set_categories_subtitle">收入 / 支出分类，最多两级</string>
     <string name="set_merchants_title">商家</string>
-    <string name="set_merchants_subtitle">常去商家，记账快速选择</string>
     <string name="set_tags_title">标签</string>
-    <string name="set_tags_subtitle">自定义标签，一笔可多个</string>
     <string name="set_budgets_title">预算</string>
-    <string name="set_budgets_subtitle">月总预算与分类预算</string>
-    <string name="set_group_ledger">账本</string>
     <string name="set_ledgers_title">账本</string>
-    <string name="set_ledger_current">当前：%1$s</string>
     <string name="set_ledger_new_title">新建账本</string>
     <string name="set_purge_counting">正在统计影响范围…</string>
     <string name="set_ledger_purge_impact">会删除这个账本和里面的全部数据：%1$s。</string>
@@ -89,19 +74,15 @@
         <item quantity="other">%1$d 条定时扣款</item>
     </plurals>
 
-    <!-- 数据管理 -->
-    <string name="set_backup_location_custom">自定义文件夹：%1$s</string>
-    <string name="set_backup_location_default">默认目录：%1$s</string>
+    <!-- 备份与恢复 -->
     <string name="set_export_csv_done">已导出表格</string>
     <string name="set_export_csv_failed">表格没有导出成功</string>
     <string name="set_export_json_done">已导出完整备份</string>
     <string name="set_export_json_failed">完整备份没有导出成功</string>
     <string name="set_export_sqlite_done">已导出数据库文件</string>
     <string name="set_export_sqlite_failed">数据库文件没有导出成功</string>
-    <string name="set_group_backup">备份</string>
     <string name="set_backup_working">正在备份…</string>
     <string name="set_backup_now">立即备份</string>
-    <string name="set_backup_last">上次备份：%1$s</string>
     <string name="set_backup_never">从未备份</string>
     <string name="set_backup_time_unknown">时间未知</string>
     <string name="set_backup_fell_back">自定义文件夹无法访问，备份已保存到默认目录：%1$s</string>
@@ -118,36 +99,23 @@
     <string name="set_group_restore">恢复</string>
     <string name="set_restore_from_file">从文件恢复</string>
     <string name="set_restore_from_file_subtitle">会替换现在的全部数据，替换前自动备份</string>
-    <string name="set_restore_footnote">恢复为整库覆盖，不做合并；恢复前会自动备份当前数据。</string>
 
-    <!-- 备份管理 -->
+    <!-- 备份文件 -->
     <string name="set_backup_custom_folder_set">以后的备份会存到这个文件夹</string>
     <string name="set_backup_folder_unusable">无法使用该文件夹：%1$s</string>
     <string name="set_backup_saved_as">已另存备份</string>
     <string name="set_backup_save_as_failed">另存失败：%1$s</string>
-    <string name="set_group_backup_location">备份位置</string>
-    <string name="set_loading">正在读取…</string>
-    <string name="set_backup_custom_folder">自定义文件夹</string>
-    <string name="set_backup_default_folder">默认目录</string>
-    <string name="set_backup_change_folder">更改文件夹</string>
-    <string name="set_backup_use_custom_folder">改用自定义文件夹</string>
-    <string name="set_backup_pick_folder_subtitle">通过系统文件选择器选择</string>
     <string name="set_backup_reset_folder">恢复默认目录</string>
-    <string name="set_backup_reset_folder_subtitle">自定义文件夹中已有的备份不会被删除</string>
     <string name="set_backup_custom_unavailable_note">打不开这个文件夹，可能已被删除或授权失效。备份会先存到默认目录，请重新选择文件夹。</string>
     <string name="set_backup_default_shared_note">卸载应用后这里的备份仍会保留。重新安装后，用“备份与恢复 → 从文件恢复”选择它们。</string>
     <string name="set_backup_default_app_files_note">卸载应用时，这里的备份会一起删除。想长期保存，请选择别的文件夹，或把备份另存出去。</string>
-    <string name="set_group_auto_backup">自动备份</string>
     <string name="set_auto_backup">自动备份</string>
     <string name="set_auto_backup_subtitle">每天一次，旧的会自动清理</string>
     <string name="set_backup_files">备份文件</string>
-    <string name="set_backup_files_count">备份文件（%1$d）</string>
     <string name="set_backup_list_error">无法读取备份文件</string>
     <string name="set_backup_empty">还没有备份</string>
     <string name="set_backup_empty_hint">在上一页点“立即备份”</string>
     <string name="set_backup_list_footnote">自动备份的旧文件会自动清理，恢复前备份不会，需要自己删除。</string>
-    <string name="set_backup_internal_count">应用内部的恢复前备份（%1$d）</string>
-    <string name="set_backup_internal_footnote">当备份位置不可写时，恢复前备份会保存在应用内部，卸载应用时会一并删除。</string>
     <string name="set_backup_save_as">另存为…</string>
     <string name="set_backup_delete_title">删除这个备份文件？</string>
     <string name="set_backup_delete_message">%1$s\n\n删除后无法恢复。</string>
@@ -161,7 +129,7 @@
     <string name="set_backup_size_unknown">未知大小</string>
     <string name="set_backup_entry_subtitle">%1$s · %2$s</string>
 
-    <!-- 分类管理 -->
+    <!-- 分类 -->
     <string name="set_category_new_sub">新建二级分类</string>
     <string name="set_category_parent">属于“%1$s”</string>
     <string name="set_category_supplement_button">补充常用分类</string>
@@ -194,14 +162,14 @@
     <string name="set_icon_auto">自动</string>
     <string name="set_icon_auto_subtitle">按分类名称匹配图标</string>
 
-    <!-- 商家管理 -->
+    <!-- 商家 -->
     <string name="set_merchant_new">新建商家</string>
     <string name="set_merchant_categories">所属分类</string>
     <plurals name="set_merchant_purge_impact">
         <item quantity="other">%1$d 笔账单会不再显示这个商家，账单本身保留。</item>
     </plurals>
 
-    <!-- 标签管理 -->
+    <!-- 标签 -->
     <string name="set_tag_new">新建标签</string>
     <string name="set_tag_empty">还没有标签</string>
     <string name="set_tag_empty_hint">点右上角的加号新建</string>
@@ -209,8 +177,7 @@
         <item quantity="other">%1$d 笔账单会去掉这个标签，账单本身保留。</item>
     </plurals>
 
-    <!-- 预算设置 -->
-    <string name="set_budgets_title_month">预算设置 · %1$s</string>
+    <!-- 预算 -->
     <string name="set_budget_prev_month">上一月</string>
     <string name="set_budget_next_month">下一月</string>
     <string name="set_budget_monthly_total">每月总预算</string>
@@ -222,50 +189,22 @@
     <plurals name="set_budget_carry_over_categories">
         <item quantity="other">%1$d 个分类预算</item>
     </plurals>
-    <string name="set_budget_category_title">分类预算（%1$s）</string>
     <string name="set_budget_amount">预算金额</string>
-    <string name="set_budget_delete">删除预算</string>
 
     <!-- 定时扣款 -->
-    <string name="set_recurring_add_fab">添加扣款</string>
     <string name="set_recurring_info">到期时自动记一笔支出，不会真的付款。</string>
-    <string name="set_recurring_info_detail">开始日期早于现在时会补记已到期扣款；每次最多补 200 笔。后台执行受系统省电和调度影响，打开应用时也会检查补记。</string>
-    <string name="set_recurring_resumed">已恢复，将从当前时间起安排下一次扣款。</string>
-    <string name="set_recurring_paused_notice">已暂停定时扣款。</string>
-    <string name="set_recurring_retry_done">已重新安排检查。</string>
-    <string name="set_recurring_no_ledger">当前没有可用账本。</string>
     <string name="set_recurring_empty">还没有定时扣款</string>
-    <string name="set_recurring_empty_hint">添加后可设置金额、账户、支出分类、开始日期和重复周期。</string>
-    <string name="set_recurring_saved">定时扣款已保存。</string>
     <string name="set_recurring_delete_title">删除“%1$s”？</string>
     <string name="set_recurring_delete_message">以后不再自动记账，已经生成的账单会保留。删除后无法恢复。</string>
-    <string name="set_recurring_deleted">定时扣款已删除。</string>
     <string name="set_recurring_summary">%1$s · %2$s</string>
     <string name="set_recurring_account_unavailable">账户不可用</string>
-    <string name="set_recurring_category_unavailable">分类不可用</string>
     <string name="set_recurring_generate_failed">生成失败：%1$s</string>
     <string name="set_recurring_retry">重新检查</string>
-    <string name="set_recurring_paused">已暂停</string>
     <string name="set_recurring_next">下次 %1$s</string>
-    <string name="set_recurring_resume">恢复</string>
     <string name="set_recurring_pause">暂停</string>
-    <string name="set_recurring_add_title">添加定时扣款</string>
     <string name="set_recurring_edit_title">编辑定时扣款</string>
-    <string name="set_recurring_name">名称</string>
-    <string name="set_recurring_amount">金额（%1$s）</string>
-    <string name="set_recurring_account">扣款账户</string>
-    <string name="set_recurring_category">支出分类</string>
-    <string name="set_recurring_frequency">重复周期</string>
-    <string name="set_recurring_start_date">开始日期（yyyy-MM-dd）</string>
-    <string name="set_recurring_time">本地时间（HH:mm）</string>
-    <string name="set_recurring_zone_note">时区：%1$s。开始日期早于当前日期时，已到期周期会补记。</string>
-    <string name="set_recurring_error_name">请填写名称</string>
-    <string name="set_recurring_error_amount">请输入大于 0 的有效金额</string>
     <string name="set_recurring_error_account">请选择账户</string>
     <string name="set_recurring_error_category">请选择支出分类</string>
-    <string name="set_recurring_error_date">日期格式应为 yyyy-MM-dd</string>
-    <string name="set_recurring_error_time">时间格式应为 HH:mm</string>
-    <string name="set_saving">保存中…</string>
     <string name="set_please_choose">请选择</string>
     <string name="set_freq_daily">每天</string>
     <string name="set_freq_weekly">每周</string>
@@ -274,13 +213,8 @@
 
     <!-- 应用内更新 -->
     <string name="set_update_check_title">检查更新</string>
-    <string name="set_update_check_subtitle">当前版本 v%1$s · 仅从 GitHub Releases 获取</string>
     <string name="set_update_auto_title">自动检查更新</string>
     <string name="set_update_auto_subtitle">每天最多一次，从 GitHub 获取</string>
-    <string name="set_update_checking_title">正在检查更新</string>
-    <string name="set_update_checking_message">正在连接 GitHub Releases…</string>
-    <string name="set_update_up_to_date_title">已是最新版本</string>
-    <string name="set_update_up_to_date_message">当前版本（v%1$s）已是最新可用版本。</string>
     <string name="set_update_available_title">发现新版本 v%1$s</string>
     <string name="set_update_available_size">安装包大小：%1$s</string>
     <string name="set_update_action_download">立即更新</string>
@@ -322,7 +256,7 @@
     <string name="sensing_prefilter_no_amount">没有金额</string>
     <string name="sensing_prefilter_no_keyword">看不出是付款</string>
     <string name="sensing_parse_prefilter">不是付款通知</string>
-    <string name="sensing_parse_failed_notice">交易失败通知</string>
+    <string name="sensing_parse_failed_notice">付款失败通知</string>
     <string name="sensing_parse_no_rule">还不认识这种写法</string>
     <string name="sensing_parse_invalid_amount">金额无效</string>
 

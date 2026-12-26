@@ -16,8 +16,8 @@
     <string name="add_root_categories">Categories</string>
     <string name="add_category">Category</string>
     <string name="add_next_category_page">More categories</string>
-    <string name="add_no_categories">No categories available</string>
-    <string name="add_manage_categories">Manage categories</string>
+    <string name="add_no_categories">No categories yet</string>
+    <string name="add_manage_categories">Go to Categories</string>
     <string name="add_add_subcategory">Add subcategory</string>
     <string name="add_direct_root">General</string>
     <string name="add_field_account">Account</string>
@@ -39,9 +39,6 @@
     <string name="add_choose_tags">Choose tags</string>
     <string name="add_tags_hint">Select any number, then tap “Done” to apply</string>
     <string name="add_new_subcategory">New subcategory</string>
-    <string name="add_subcategory_parent">Under “%1$s”</string>
-    <string name="add_create">Create</string>
-    <string name="add_error_create_failed">Couldn\'t create</string>
     <string name="add_editing_expense">Edit expense</string>
     <string name="add_editing_income">Edit income</string>
     <string name="add_editing_transfer">Edit transfer</string>
@@ -60,9 +57,6 @@
     <string name="add_picker_no_match">No matches</string>
     <string name="add_picker_name">Name</string>
     <string name="add_picker_add_failed">Couldn\'t add. Please try again.</string>
-    <string name="add_picker_creating">Creating…</string>
-    <string name="add_note_subtitle">Add a description for this transaction</string>
-    <string name="add_note_label">Note</string>
 
     <string name="add_move_start_title">Move the account\'s start date?</string>
     <string name="add_move_start_account">“%1$s” starts on %2$s, but this transaction is dated %3$s.</string>
@@ -75,14 +69,10 @@
         <item quantity="one">Restored %1$d transaction</item>
         <item quantity="other">Restored %1$d transactions</item>
     </plurals>
-    <string name="tx_recycle_restore_failed">Couldn\'t restore. Please try again.</string>
     <string name="tx_recycle_restore_selected">Restore selected transactions</string>
     <string name="tx_recycle_purge_selected">Permanently delete selected transactions</string>
     <string name="tx_recycle_title">Recycle bin</string>
-    <string name="tx_recycle_empty_bin">Empty Recycle bin</string>
     <string name="tx_recycle_empty_state">Recycle bin is empty</string>
-    <string name="tx_recycle_hint_selecting">Tap transactions to select or deselect</string>
-    <string name="tx_recycle_hint">Long-press to select multiple, then restore or delete them permanently</string>
     <plurals name="tx_recycle_purge_title">
         <item quantity="one">Permanently delete %1$d transaction?</item>
         <item quantity="other">Permanently delete %1$d transactions?</item>
@@ -104,11 +94,9 @@
     </plurals>
     <string name="tx_recycle_empty_failed">Couldn\'t empty the Recycle bin. Please try again.</string>
     <string name="tx_recycle_empty_action">Empty</string>
-    <string name="tx_recycle_purge_action">Delete permanently</string>
     <string name="tx_deselect">Deselect</string>
     <string name="tx_select">Select</string>
     <string name="tx_multi_select">Select multiple</string>
-    <string name="tx_no_note">No note</string>
     <string name="tx_delete_selected">Delete selected transactions</string>
     <string name="tx_search_hint">Note, merchant, category or amount</string>
     <string name="tx_clear_search">Clear search</string>
@@ -185,21 +173,11 @@
     <string name="account_no_assets">No asset accounts yet</string>
     <string name="account_no_assets_hint">Tap + at the top right to add one</string>
     <string name="account_archived">Archived</string>
-    <string name="account_name">Account name</string>
-    <string name="account_initial_balance">Opening balance (negative for liabilities)</string>
     <string name="account_type">Type</string>
-    <string name="account_create">Create</string>
-    <string name="account_details">Account details</string>
     <string name="account_current_balance">Current balance</string>
     <string name="account_detail_summary">%1$s · Opening balance %2$s</string>
-    <string name="account_restore">Restore account</string>
-    <string name="account_restore_hint">Counts toward assets / liabilities again once restored</string>
-    <string name="account_purge">Delete account permanently</string>
-    <string name="account_purge_hint">Also deletes transactions and recurring charges involving this account in all ledgers</string>
-    <string name="account_transactions">Transactions</string>
     <string name="account_no_transactions">No transactions in this account yet</string>
     <string name="account_no_transactions_hint">Transactions and transfers will show up here</string>
-    <string name="account_purge_calculating">Calculating what will be deleted…</string>
     <string name="account_purge_impact">This deletes the account along with %1$s and %2$s.</string>
     <plurals name="account_purge_ledgers_note">
         <item quantity="one">These transactions are in %1$d ledger.</item>
@@ -215,13 +193,9 @@
     </plurals>
     <string name="account_purge_impact_with_note">%1$s %2$s</string>
     <string name="account_purge_transfer_note">Deleting transfers also changes the balance of the account on the other side.</string>
-    <string name="account_update_failed">Couldn\'t save</string>
     <string name="account_edit">Edit account</string>
-    <string name="account_name_short">Name</string>
     <string name="account_opening_balance">Opening balance</string>
     <string name="account_opening_date">Start date</string>
-    <string name="account_archive">Archive account</string>
-    <string name="account_name_required">Name can\'t be empty</string>
     <string name="account_net_worth_in">Net worth (%1$s)</string>
     <string name="account_net_worth_month_end">Net worth at end of %1$s</string>
     <string name="account_previous_month_end">the end of last month</string>
@@ -250,7 +224,6 @@
         <item quantity="one">%1$d transfer between them (incl. Recycle bin) would become a transfer to itself and will be deleted; it has no effect on the merged balance.</item>
         <item quantity="other">%1$d transfers between them (incl. Recycle bin) would become transfers to itself and will be deleted; they have no effect on the merged balance.</item>
     </plurals>
-    <string name="account_merge_backup_first">Back up before merging</string>
     <string name="account_merge_working_backup">Backing up and merging…</string>
     <string name="account_merge_working">Merging…</string>
     <string name="account_merge_confirm">Merge</string>
@@ -300,7 +273,6 @@
     <string name="account_checkpoint_no_difference">Matches transactions</string>
     <string name="account_checkpoint_delete">Delete this calibration?</string>
     <string name="account_checkpoint_delete_hint">The balance goes back to being worked out from transactions, starting from the previous calibration if there is one. Interest recorded while calibrating is kept.</string>
-    <string name="account_checkpoint_delete_failed">Couldn’t delete the calibration</string>
     <string name="account_estimate">About %1$s (including about %2$s of unrecorded interest)</string>
     <string name="account_interest_bearing">Earns interest</string>
     <string name="account_interest_bearing_hint">When you calibrate, any extra is recorded as interest by default.</string>
@@ -357,10 +329,7 @@
     <string name="stats_day_cd">%1$s: spending %2$s</string>
     <string name="stats_day_with_income_cd">%1$s: spending %2$s, income %3$s</string>
 
-    <string name="chart_expense">Expense</string>
     <string name="chart_list_separator">", "</string>
-    <string name="chart_ring_item">%1$s, %2$s, %3$d%%</string>
-    <string name="chart_ring_description">%1$s: %2$s</string>
     <string name="chart_day_axis">%1$d</string>
     <string name="chart_last_month">Last month</string>
 
@@ -375,20 +344,20 @@
     <string name="sensing_channel_bank_card_last4">Card ending %1$s</string>
     <string name="sensing_channel_other">Payment channel</string>
 
-    <string name="notif_payment_channel_name">Auto-bookkeeping alerts</string>
-    <string name="notif_payment_channel_desc">Shows lock-screen-private quick-add reminders when a payment notification is detected</string>
-    <string name="notif_payment_quiet_channel_name">Payment reminders (silent)</string>
+    <string name="notif_payment_channel_name">Auto bookkeeping alerts</string>
+    <string name="notif_payment_channel_desc">Reminds you to record a payment. Details stay hidden on the lock screen</string>
+    <string name="notif_payment_quiet_channel_name">Auto bookkeeping alerts (silent)</string>
     <string name="notif_payment_quiet_channel_desc">Payments left to confirm after the floating capsule goes away. No sound or pop-up</string>
     <string name="notif_payment_public_title">Better Ledger</string>
-    <string name="notif_payment_public_text">New bill detected. Unlock to view</string>
-    <string name="notif_payment_action_open_quick_add">Open quick add</string>
+    <string name="notif_payment_public_text">A payment to confirm. Unlock to view</string>
+    <string name="notif_payment_action_open_quick_add">Review</string>
     <string name="notif_payment_action_record">Record as %1$s</string>
     <string name="notif_payment_action_choose_category">Choose category</string>
     <string name="notif_payment_action_dismiss">Dismiss</string>
     <string name="notif_payment_flag_duplicate">Possible duplicate</string>
     <string name="notif_payment_flag_merged">Cross-source merged</string>
     <string name="notif_payment_flag_refund">Refund</string>
-    <string name="notif_payment_needs_review_text">Needs review. Tap to confirm in Quick Add</string>
+    <string name="notif_payment_needs_review_text">Needs review. Tap to open</string>
 
     <!-- 悬浮胶囊 -->
     <string name="capsule_guess">%1$s?</string>
@@ -464,8 +433,8 @@
         <item quantity="other">%1$d more</item>
     </plurals>
     <string name="quick_add_ledger_label">Ledger</string>
-    <string name="quick_add_already_handled">This pending bill has already been handled.</string>
-    <string name="quick_add_blind_mode_merchant_hint">App lock is enabled: existing merchant list and autocomplete are hidden for privacy and will be linked silently on save.</string>
+    <string name="quick_add_already_handled">This payment has already been handled</string>
+    <string name="quick_add_blind_mode_merchant_hint">App lock is on, so earlier merchants aren’t shown here. A name that matches an existing merchant is linked automatically.</string>
 
     <string name="pending_title">To confirm</string>
     <plurals name="pending_banner_title">
@@ -484,7 +453,7 @@
     <string name="pending_dismiss_failed">Couldn’t dismiss. Try again.</string>
     <string name="pending_category_unassigned">Category needed</string>
 
-    <string name="home_auto_off_banner_title">Notification access is on, but live bookkeeping is off</string>
+    <string name="home_auto_off_banner_title">Notification access is on, but auto bookkeeping is off</string>
     <string name="home_auto_off_banner_dismiss">Dismiss</string>
     <string name="add_choose_date_time">Choose date and time</string>
     <string name="add_wheel_hour">Hour</string>

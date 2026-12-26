@@ -34,7 +34,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 data class TransactionsUiState(
     val baseCurrency: String = "CNY",
@@ -173,18 +172,6 @@ class TransactionsViewModel(
 
     /** 清除筛选面板中的条件，保留搜索词。 */
     fun clearConditions() = filter.update { it.withoutConditions() }
-
-    /** 多选批量删除：单个事务内全部软删除进回收站，回调实际删除的 ID。 */
-    fun deleteAll(ids: List<String>, onDone: (Result<List<String>>) -> Unit = {}) {
-        if (ids.isEmpty()) return
-        viewModelScope.launch { onDone(transactionRepository.softDeleteAll(ids)) }
-    }
-
-    /** 撤销批量删除。 */
-    fun restoreAll(ids: List<String>, onDone: (Result<List<String>>) -> Unit = {}) {
-        if (ids.isEmpty()) return
-        viewModelScope.launch { onDone(transactionRepository.restoreAll(ids)) }
-    }
 }
 
 private const val MIN_STRIP_MONTHS = 6L

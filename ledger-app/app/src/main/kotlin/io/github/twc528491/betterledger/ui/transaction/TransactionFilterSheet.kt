@@ -1,34 +1,20 @@
 package io.github.twc528491.betterledger.ui.transaction
 
-import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.LedgerButton
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -42,25 +28,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.domain.calc.CategoryTree
 import io.github.twc528491.betterledger.domain.calc.TransactionFilter
 import io.github.twc528491.betterledger.domain.calc.transactionType
-import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
 import io.github.twc528491.betterledger.domain.model.TransactionType
-import io.github.twc528491.betterledger.ui.common.CategoryVisuals
-import io.github.twc528491.betterledger.ui.common.amountColor
-import io.github.twc528491.betterledger.ui.common.categoryTone
-import io.github.twc528491.betterledger.ui.common.rememberHapticLight
+import io.github.twc528491.betterledger.ui.common.CategoryChipBadge
+import io.github.twc528491.betterledger.ui.common.ChoiceChip
+import io.github.twc528491.betterledger.ui.common.PrimaryButton
+import io.github.twc528491.betterledger.ui.common.SegmentedControl
+import io.github.twc528491.betterledger.ui.common.SheetDragHandle
+import io.github.twc528491.betterledger.ui.common.SheetTitle
 import io.github.twc528491.betterledger.ui.common.transactionTypeLabel
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.viewmodel.TransactionsUiState
@@ -84,16 +69,13 @@ internal fun TransactionFilterSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = { SheetDragHandle() },
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = LedgerSpacing.xs),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 24.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.action_filter),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
-            )
+            SheetTitle(stringResource(R.string.action_filter), Modifier.weight(1f))
             if (filter.hasConditions) {
                 TextButton(onClick = onClear) { Text(stringResource(R.string.tx_filter_clear_all)) }
             }
@@ -102,11 +84,15 @@ internal fun TransactionFilterSheet(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 24.dp)
                 .padding(top = LedgerSpacing.xs, bottom = LedgerSpacing.md),
             verticalArrangement = Arrangement.spacedBy(LedgerSpacing.lg),
         ) {
-            TypeFilterSwitcher(filter.type, onType)
+            val types = listOf(null) + TransactionType.entries
+            SegmentedControl(
+                types.map { type -> type?.let { transactionTypeLabel(it) } ?: stringResource(R.string.tx_filter_all) },
+                selected = types.indexOf(filter.type),
+            ) { onType(types[it]) }
             if (filter.type != TransactionType.TRANSFER) {
                 CategoryFilterSection(state, onCategory)
             }
@@ -115,27 +101,22 @@ internal fun TransactionFilterSheet(
             }
             if (accounts.size > 1) {
                 FilterSection(stringResource(R.string.tx_filter_account)) {
-                    ChoiceChips(accounts.map { it.id to it.name }, filter.accountId, onAccount)
+                    OptionChips(accounts.map { it.id to it.name }, filter.accountId, onAccount)
                 }
             }
             val tags = state.tags.filter { !it.isArchived || it.id == filter.tagId }
             if (tags.isNotEmpty()) {
                 FilterSection(stringResource(R.string.tx_filter_tag)) {
-                    ChoiceChips(tags.map { it.id to it.name }, filter.tagId, onTag)
+                    OptionChips(tags.map { it.id to it.name }, filter.tagId, onTag)
                 }
             }
         }
         val count = state.transactions.size
-        LedgerButton(
-            onClick = onDismiss,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(top = LedgerSpacing.xs, bottom = LedgerSpacing.md)
-                .height(48.dp),
-        ) {
-            Text(pluralStringResource(R.plurals.tx_filter_show, count, count))
-        }
+        PrimaryButton(
+            pluralStringResource(R.plurals.tx_filter_show, count, count),
+            onDismiss,
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 52.dp),
+        )
     }
 }
 
@@ -144,9 +125,9 @@ private fun FilterSection(title: String, content: @Composable () -> Unit) {
     Column {
         Text(
             title,
-            style = MaterialTheme.typography.titleSmall,
+            Modifier.padding(bottom = 2.dp).semantics { heading() },
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = LedgerSpacing.xxs),
         )
         content()
     }
@@ -155,39 +136,10 @@ private fun FilterSection(title: String, content: @Composable () -> Unit) {
 /** 单选条件：再次点按已选项即取消，不另设“全部”。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChoiceChips(options: List<Pair<String, String>>, selectedId: String?, onSelect: (String?) -> Unit) {
+private fun OptionChips(options: List<Pair<String, String>>, selectedId: String?, onSelect: (String?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
-        options.forEach { (id, label) -> ChoiceChip(label, id == selectedId) { onSelect(id.takeIf { it != selectedId }) } }
+        options.forEach { (id, label) -> ChoiceChip(label, { onSelect(id.takeIf { it != selectedId }) }, selected = id == selectedId) }
     }
-}
-
-@Composable
-private fun ChoiceChip(
-    label: String,
-    selected: Boolean,
-    leadingIcon: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    val hapticLight = rememberHapticLight()
-    FilterChip(
-        selected = selected,
-        onClick = {
-            hapticLight()
-            onClick()
-        },
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = leadingIcon,
-        shape = CircleShape,
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = MaterialTheme.colorScheme.outlineVariant,
-        ),
-    )
 }
 
 @Composable
@@ -223,7 +175,7 @@ private fun CategoryFilterSection(state: TransactionsUiState, onCategory: (Strin
             }
         }
         if (hasHidden) {
-            TextButton(onClick = { showAll = !showAll }) {
+            TextButton(onClick = { showAll = !showAll }, modifier = Modifier.offset(x = (-12).dp)) {
                 Text(stringResource(if (showAll) R.string.tx_filter_fewer_categories else R.string.tx_filter_more_categories))
             }
         }
@@ -243,94 +195,31 @@ private fun CategoryGroupChips(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
         nodes.forEach { node ->
             val selected = node === selectedNode
+            val root = node.root
             ChoiceChip(
-                label = node.root.name,
+                root.name,
+                onClick = { onCategory(root.id.takeIf { !selected }) },
                 selected = selected,
-                leadingIcon = { CategoryChipIcon(node.root) },
-            ) { onCategory(node.root.id.takeIf { !selected }) }
+                leading = { CategoryChipBadge(root.name, root.type, root.id, root.iconKey) },
+            )
         }
     }
     if (selectedNode != null && selectedNode.children.isNotEmpty()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = LedgerSpacing.xs)
-                .background(fillColor(), MaterialTheme.shapes.medium)
-                .padding(horizontal = LedgerSpacing.sm, vertical = LedgerSpacing.xs),
-        ) {
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
             Text(
                 stringResource(R.string.tx_filter_subcategory, selectedNode.root.name),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
                 ChoiceChip(
-                    label = stringResource(R.string.tx_filter_all),
+                    stringResource(R.string.tx_filter_all),
+                    onClick = { onCategory(selectedNode.root.id) },
                     selected = selectedId == selectedNode.root.id,
-                ) { onCategory(selectedNode.root.id) }
-                selectedNode.children.forEach { child ->
-                    ChoiceChip(label = child.name, selected = selectedId == child.id) { onCategory(child.id) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategoryChipIcon(category: Category) {
-    Icon(
-        CategoryVisuals.iconFor(category.name, category.type, category.iconKey),
-        contentDescription = null,
-        tint = categoryTone(category.id).icon,
-        modifier = Modifier.size(FilterChipDefaults.IconSize),
-    )
-}
-
-/** 全部 / 支出 / 收入 / 转账：等宽胶囊切换，与记一笔顶栏的类型切换同一样式。 */
-@Composable
-private fun TypeFilterSwitcher(selected: TransactionType?, onSelect: (TransactionType?) -> Unit) {
-    val hapticLight = rememberHapticLight()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(fillColor(), CircleShape)
-            .padding(3.dp)
-            .selectableGroup(),
-    ) {
-        (listOf(null) + TransactionType.entries).forEach { type ->
-            val isSelected = type == selected
-            val container by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-                animationSpec = tween(160),
-                label = "filter-type-bg",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 40.dp)
-                    .background(container, CircleShape)
-                    .selectable(selected = isSelected, role = Role.Tab) {
-                        hapticLight()
-                        onSelect(type)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                val style = MaterialTheme.typography.labelLarge
-                // 英文加大字体时四等分放不下，自动缩小字号而不是截断。
-                BasicText(
-                    type?.let { transactionTypeLabel(it) } ?: stringResource(R.string.tx_filter_all),
-                    modifier = Modifier.padding(horizontal = LedgerSpacing.xxs),
-                    style = style.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = when {
-                            !isSelected -> MaterialTheme.colorScheme.onSurfaceVariant
-                            type == null -> MaterialTheme.colorScheme.onSurface
-                            else -> amountColor(type)
-                        },
-                    ),
-                    maxLines = 1,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
                 )
+                selectedNode.children.forEach { child ->
+                    ChoiceChip(child.name, onClick = { onCategory(child.id) }, selected = selectedId == child.id)
+                }
             }
         }
     }

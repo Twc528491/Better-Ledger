@@ -55,6 +55,7 @@ import io.github.twc528491.betterledger.ui.common.ChoiceChip
 import io.github.twc528491.betterledger.ui.common.PairedButtons
 import io.github.twc528491.betterledger.ui.common.PrimaryButton
 import io.github.twc528491.betterledger.ui.common.SecondaryButton
+import io.github.twc528491.betterledger.ui.common.SheetDragHandle
 import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.isLargeFont
 import io.github.twc528491.betterledger.ui.common.rememberHapticTick
@@ -111,6 +112,7 @@ internal fun DateWheelSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = { SheetDragHandle() },
     ) {
         val splitTime = withTime && (isLargeFont() || LocalConfiguration.current.screenWidthDp < 400)
         val visibleItems = if (splitTime) 3 else WheelVisibleItems

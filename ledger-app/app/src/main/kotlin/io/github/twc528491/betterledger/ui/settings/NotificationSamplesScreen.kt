@@ -60,6 +60,7 @@ import io.github.twc528491.betterledger.ui.common.PageTextAction
 import io.github.twc528491.betterledger.ui.common.PairedButtons
 import io.github.twc528491.betterledger.ui.common.PrimaryButton
 import io.github.twc528491.betterledger.ui.common.SecondaryButton
+import io.github.twc528491.betterledger.ui.common.SheetDragHandle
 import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.recentTimeText
 import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
@@ -206,7 +207,7 @@ private fun ExportSheet(count: Int, load: suspend () -> String, onDismiss: () ->
     }
     // 读到内容再打开：打开过程中内容变高，面板不会跟着重新定位，按钮会留在屏幕外。
     val content = json ?: return
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = { SheetDragHandle() }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
             Text(
                 pluralStringResource(R.plurals.set_samples_preview_title, count, count),

@@ -53,6 +53,7 @@ import io.github.twc528491.betterledger.ui.common.LibraryIcon
 import io.github.twc528491.betterledger.ui.common.PairedButtons
 import io.github.twc528491.betterledger.ui.common.PrimaryButton
 import io.github.twc528491.betterledger.ui.common.SecondaryButton
+import io.github.twc528491.betterledger.ui.common.SheetDragHandle
 import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.ui.theme.PageMargin
@@ -75,6 +76,7 @@ internal fun CategoryIconSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = { SheetDragHandle() },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val maxSheetHeight = maxHeight * 0.9f
