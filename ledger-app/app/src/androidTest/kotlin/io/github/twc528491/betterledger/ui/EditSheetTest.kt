@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui
 
+import android.view.inspector.WindowInspector
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,6 +83,9 @@ class EditSheetTest {
 
     /** 键盘可能还开着：第一次返回只收键盘。 */
     private fun back() {
+        // 等面板自己的窗口出现并拿到焦点，否则 Espresso 会选中下面的页面窗口，一直等不到焦点。
+        composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+        composeRule.waitUntil(5_000) { WindowInspector.getGlobalWindowViews().let { it.size > 1 && it.last().hasWindowFocus() } }
         Espresso.closeSoftKeyboard()
         composeRule.waitForIdle()
         Espresso.pressBack()
