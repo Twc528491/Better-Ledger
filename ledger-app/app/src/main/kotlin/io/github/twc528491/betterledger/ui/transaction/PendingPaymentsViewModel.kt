@@ -80,12 +80,10 @@ class PendingPaymentsViewModel(
         }
     }
 
-    fun dismissBatch(paymentIds: List<String>, onDone: (Int) -> Unit = {}) {
+    /** 批量忽略，回调实际忽略的 ID，用于撤销。 */
+    fun dismissBatch(paymentIds: List<String>, onDone: (Result<List<String>>) -> Unit) {
         if (paymentIds.isEmpty()) return
-        viewModelScope.launch {
-            val count = container.sensingCoordinator.dismissBatch(paymentIds).getOrDefault(0)
-            onDone(count)
-        }
+        viewModelScope.launch { onDone(container.sensingCoordinator.dismissBatch(paymentIds)) }
     }
 
     fun cleanupExpired(onDone: (Int) -> Unit = {}) {

@@ -827,14 +827,12 @@ class SensingCoordinator(
     }
 
     /** 批量忽略待确认记录并撤掉全部对应通知。 */
-    suspend fun dismissBatch(paymentIds: List<String>): Result<Int> = actionMutex.withLock {
-        val result = pendingPaymentRepository.markDismissedBatch(paymentIds)
-        if (result.isSuccess) {
-            bannerScheduler.cancelAll(paymentIds)
-            paymentNotificationPresenter.cancelAll(paymentIds)
-            mainScope.launch { paymentIds.forEach(capsule::onHandled) }
+    suspend fun dismissBatch(paymentIds: List<String>): Result<List<String>> = actionMutex.withLock {
+        pendingPaymentRepository.markDismissedBatch(paymentIds).onSuccess { dismissed ->
+            bannerScheduler.cancelAll(dismissed)
+            paymentNotificationPresenter.cancelAll(dismissed)
+            mainScope.launch { dismissed.forEach(capsule::onHandled) }
         }
-        result
     }
 
     /** 撤销忽略（恢复为 PENDING）；记录已不是“已忽略”时失败。 */

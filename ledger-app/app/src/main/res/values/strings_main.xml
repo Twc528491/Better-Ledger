@@ -473,6 +473,7 @@
     <plurals name="pending_dismissed_batch">
         <item quantity="other">已忽略 %1$d 笔待确认账单</item>
     </plurals>
+    <string name="pending_dismiss_failed">没有忽略成功，请重试</string>
     <string name="pending_category_unassigned">待选分类</string>
 
     <string name="home_auto_off_banner_title">已授予通知使用权，但实时记账还没开启</string>

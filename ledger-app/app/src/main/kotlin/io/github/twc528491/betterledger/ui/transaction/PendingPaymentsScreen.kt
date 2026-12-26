@@ -91,6 +91,7 @@ import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.ui.theme.PageMargin
 import io.github.twc528491.betterledger.util.DateLabels
+import io.github.twc528491.betterledger.util.userMessage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -370,16 +371,23 @@ fun PendingPaymentsScreen(container: AppContainer, navController: NavHostControl
                 LedgerButton(
                     onClick = {
                         confirmDismissIds = null
-                        selection = MultiSelection.None
-                        vm.dismissBatch(ids) { dismissedCount ->
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    context.resources.getQuantityString(
-                                        R.plurals.pending_dismissed_batch,
-                                        dismissedCount,
-                                        dismissedCount,
-                                    ),
-                                )
+                        vm.dismissBatch(ids) { result ->
+                            result.onSuccess { dismissed ->
+                                selection = MultiSelection.None
+                                if (dismissed.isEmpty()) return@onSuccess
+                                val count = dismissed.size
+                                scope.launch {
+                                    val res = snackbarHostState.showSnackbar(
+                                        context.resources.getQuantityString(R.plurals.pending_dismissed_batch, count, count),
+                                        context.getString(R.string.action_undo),
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                    if (res == SnackbarResult.ActionPerformed) dismissed.forEach(vm::reopen)
+                                }
+                            }.onFailure {
+                                // 没写进去：保留原来的选择，可以直接再试。
+                                val message = it.userMessage(context, R.string.pending_dismiss_failed)
+                                scope.launch { snackbarHostState.showSnackbar(message) }
                             }
                         }
                     },

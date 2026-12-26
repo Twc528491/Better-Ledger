@@ -75,7 +75,8 @@ internal fun EntryPickerSheet(
     clearLabel: String? = null,
     onClear: (() -> Unit)? = null,
     addLabel: String? = null,
-    onAdd: ((String, (Result<Unit>) -> Unit) -> Unit)? = null,
+    /** 新建一项，成功时回传它的 ID；多选时自动勾选。 */
+    onAdd: ((String, (Result<String>) -> Unit) -> Unit)? = null,
     closeOnAddSuccess: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -206,8 +207,9 @@ internal fun EntryPickerSheet(
                                 isAdding = true
                                 onAdd(newName.trim()) { result ->
                                     isAdding = false
-                                    result.onSuccess {
+                                    result.onSuccess { id ->
                                         newName = ""
+                                        if (multiSelect) stagedIds = stagedIds + id
                                         if (closeOnAddSuccess) onDismiss()
                                     }.onFailure { addError = it.userMessage(context, R.string.add_picker_add_failed) }
                                 }

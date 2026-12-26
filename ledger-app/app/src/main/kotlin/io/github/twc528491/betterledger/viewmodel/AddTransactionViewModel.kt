@@ -295,7 +295,7 @@ class AddTransactionViewModel(
         _uiState.value = _uiState.value.copy(selectedTagIds = ids)
     }
 
-    fun addMerchant(name: String, onDone: (Result<Unit>) -> Unit) {
+    fun addMerchant(name: String, onDone: (Result<String>) -> Unit) {
         val start = _uiState.value
         val ledgerId = start.ledgerId
         if (ledgerId == null) {
@@ -319,13 +319,13 @@ class AddTransactionViewModel(
                             merchantId = if (sameScope) m.id else current.merchantId,
                         )
                     }
-                    onDone(Result.success(Unit))
+                    onDone(Result.success(m.id))
                 }
                 .onFailure { onDone(Result.failure(it)) }
         }
     }
 
-    fun addTag(name: String, onDone: (Result<Unit>) -> Unit) {
+    fun addTag(name: String, onDone: (Result<String>) -> Unit) {
         val ledgerId = _uiState.value.ledgerId
         if (ledgerId == null) {
             onDone(Result.failure(UserFacingException(R.string.add_error_ledger_not_ready)))
@@ -340,7 +340,7 @@ class AddTransactionViewModel(
                             tags = current.tags + t,
                         )
                     }
-                    onDone(Result.success(Unit))
+                    onDone(Result.success(t.id))
                 }
                 .onFailure { onDone(Result.failure(it)) }
         }

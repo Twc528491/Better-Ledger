@@ -80,6 +80,7 @@ fun TagsScreen(container: AppContainer, navController: NavHostController) {
                 actions = {
                     IconButton(onClick = {
                         hapticNavigation()
+                        error = null
                         showAdd = true
                     }) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.set_tag_new))
@@ -114,18 +115,13 @@ fun TagsScreen(container: AppContainer, navController: NavHostController) {
                         title = tag.name,
                         leading = { LedgerIconTile(Icons.Outlined.Sell) },
                         trailing = {
-                            Text(
-                                stringResource(R.string.action_archive),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        },
-                        onClick = {
-                            scope.launch {
-                                container.tagRepository.setArchived(tag.id, true)
-                                    .onSuccess { hapticConfirm() }
-                                    .onFailure { hapticReject() }
-                            }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    container.tagRepository.setArchived(tag.id, true)
+                                        .onSuccess { hapticConfirm() }
+                                        .onFailure { hapticReject() }
+                                }
+                            }) { Text(stringResource(R.string.action_archive)) }
                         },
                     )
                 }

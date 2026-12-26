@@ -211,13 +211,17 @@ class PendingPaymentRepository(private val database: AppDatabase) {
     suspend fun reopenAsPending(id: String, from: PendingPaymentStatus, now: Long = TimeUtils.now()): Result<Unit> =
         updateStatus(id, from, PendingPaymentStatus.PENDING, now)
 
-    suspend fun markDismissedBatch(ids: List<String>, now: Long = TimeUtils.now()): Result<Int> = runRepo {
-        if (ids.isEmpty()) return@runRepo 0
+    /** 批量忽略，返回这次真正改成已忽略的 ID；期间已在别处处理的不在其中，撤销时也就不会动到它们。 */
+    suspend fun markDismissedBatch(ids: List<String>, now: Long = TimeUtils.now()): Result<List<String>> = runRepo {
         database.withTransaction {
-            ids.distinct().chunked(BATCH_CHUNK).sumOf { chunk ->
-                pendingDao.updateStatusBatch(
-                    chunk, PendingPaymentStatus.PENDING.name, PendingPaymentStatus.DISMISSED.name, now,
-                )
+            ids.distinct().chunked(BATCH_CHUNK).flatMap { chunk ->
+                val pending = pendingDao.filterByStatus(chunk, PendingPaymentStatus.PENDING.name).toSet()
+                if (pending.isNotEmpty()) {
+                    pendingDao.updateStatusBatch(
+                        pending.toList(), PendingPaymentStatus.PENDING.name, PendingPaymentStatus.DISMISSED.name, now,
+                    )
+                }
+                chunk.filter { it in pending }
             }
         }
     }

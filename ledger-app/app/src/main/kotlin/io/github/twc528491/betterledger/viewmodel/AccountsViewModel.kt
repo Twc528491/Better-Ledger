@@ -81,23 +81,31 @@ class AccountsViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountsUiState())
 
+    private var isAdding = false
+
     fun addAccount(
         name: String,
         type: AccountType,
         initialBalanceMinor: Long,
         onDone: (Result<Unit>) -> Unit,
     ) {
+        if (isAdding) return
+        isAdding = true
         viewModelScope.launch {
-            val ledger = ledgerRepository.currentLedger.first() ?: return@launch
-            // 新账户币种取当前账本本位币；创建后所有同币种账本均可使用。
-            val result = accountRepository.addAccount(
-                name = name,
-                type = type,
-                currency = ledger.baseCurrency,
-                initialBalance = initialBalanceMinor,
-                initialBalanceTime = TimeUtils.now(),
-            )
-            onDone(result.map { Unit })
+            try {
+                val ledger = ledgerRepository.currentLedger.first() ?: return@launch
+                // 新账户币种取当前账本本位币；创建后所有同币种账本均可使用。
+                val result = accountRepository.addAccount(
+                    name = name,
+                    type = type,
+                    currency = ledger.baseCurrency,
+                    initialBalance = initialBalanceMinor,
+                    initialBalanceTime = TimeUtils.now(),
+                )
+                onDone(result.map { Unit })
+            } finally {
+                isAdding = false
+            }
         }
     }
 

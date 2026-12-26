@@ -69,6 +69,9 @@ interface PendingPaymentDao {
     @Query("UPDATE pending_payment SET status = :to, updatedAt = :updatedAt WHERE id = :id AND status = :from")
     suspend fun updateStatus(id: String, from: String, to: String, updatedAt: Long): Int
 
+    @Query("SELECT id FROM pending_payment WHERE id IN (:ids) AND status = :status")
+    suspend fun filterByStatus(ids: List<String>, status: String): List<String>
+
     @Query("UPDATE pending_payment SET status = :to, updatedAt = :updatedAt WHERE id IN (:ids) AND status = :from")
     suspend fun updateStatusBatch(ids: List<String>, from: String, to: String, updatedAt: Long): Int
 

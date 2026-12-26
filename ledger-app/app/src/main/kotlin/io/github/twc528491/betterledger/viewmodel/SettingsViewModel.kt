@@ -36,6 +36,7 @@ data class SettingsUiState(
     val securityLockEnabled: Boolean = false,
     val ledgers: List<Ledger> = emptyList(),
     val currentLedgerName: String = "",
+    val currentLedgerId: String? = null,
 )
 
 class SettingsViewModel(
@@ -56,6 +57,7 @@ class SettingsViewModel(
             securityLockEnabled = lock,
             ledgers = ledgers,
             currentLedgerName = current?.name ?: "",
+            currentLedgerId = current?.id,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -79,12 +81,17 @@ class SettingsViewModel(
         viewModelScope.launch { ledgerRepository.setCurrentLedger(id) }
     }
 
+    private var isCreatingLedger = false
+
     fun createLedger(name: String, onDone: (Result<Unit>) -> Unit) {
+        if (isCreatingLedger) return
+        isCreatingLedger = true
         viewModelScope.launch {
             val result = runCatching {
                 val ledger = ledgerRepository.createLedger(name.trim())
                 ledgerRepository.setCurrentLedger(ledger.id)
             }
+            isCreatingLedger = false
             onDone(result)
         }
     }

@@ -380,13 +380,15 @@ fun CategoriesScreen(container: AppContainer, navController: NavHostController) 
             onDismissRequest = { editingCategory = null },
             title = { Text(stringResource(R.string.set_category_rename_title)) },
             text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.set_category_name)) },
-                    singleLine = true,
-                )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Column {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it; error = null },
+                        label = { Text(stringResource(R.string.set_category_name)) },
+                        singleLine = true,
+                    )
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {

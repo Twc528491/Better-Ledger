@@ -185,7 +185,10 @@ class LedgerRepository(
             ?: all.firstOrNull { !it.isArchived }?.toDomain()
     }
 
-    suspend fun setCurrentLedger(id: String) = settings.setCurrentLedgerId(id)
+    /** 切换当前账本。已归档或不存在的账本不写入：写进去会让 [currentLedger] 悄悄落到另一个账本。 */
+    suspend fun setCurrentLedger(id: String) {
+        if (ledgerDao.getById(id)?.isArchived == false) settings.setCurrentLedgerId(id)
+    }
 
     suspend fun getLedger(id: String): Ledger? = ledgerDao.getById(id)?.toDomain()
 

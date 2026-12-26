@@ -480,6 +480,11 @@ class DataLayerTest {
             db.categoryDao().getByLedger(second.id).size,
         )
         assertEquals(1, db.accountDao().getAll().size)
+
+        // 已归档的账本不能设为当前账本：否则会悄悄落到另一个账本。
+        ledgerRepo.setCurrentLedger(second.id)
+        ledgerRepo.setCurrentLedger(first.id)
+        assertEquals(second.id, settings.currentLedgerId.first())
     }
 
     @Test

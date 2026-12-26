@@ -28,6 +28,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,7 +84,10 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
     val hapticLight = rememberHapticLight()
     val hapticNavigation = rememberHapticNavigation()
 
+    val snackbar = remember { SnackbarHostState() }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.set_title)) },
@@ -197,6 +202,11 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
                                             io.github.twc528491.betterledger.ui.security.promptForEnrollment(
                                                 activity = activity,
                                                 onSuccess = { vm.setSecurityLockEnabled(true) },
+                                                onUnavailable = {
+                                                    coroutineScope.launch {
+                                                        snackbar.showSnackbar(context.getString(R.string.set_security_lock_unavailable))
+                                                    }
+                                                },
                                             )
                                         } else {
                                             vm.setSecurityLockEnabled(true)

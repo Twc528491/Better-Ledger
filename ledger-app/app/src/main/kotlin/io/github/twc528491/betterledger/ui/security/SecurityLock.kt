@@ -107,11 +107,11 @@ fun LockedCover() {
 fun promptForEnrollment(
     activity: FragmentActivity,
     onSuccess: () -> Unit,
-    onDismiss: () -> Unit = {},
+    /** 手机没有设置锁屏密码或生物识别，没法开启；用户自己取消验证时不调用。 */
+    onUnavailable: () -> Unit,
 ) {
-    if (BiometricManager.from(activity).canAuthenticate(AUTHENTICATORS) != BiometricManager.BIOMETRIC_SUCCESS
-    ) {
-        onDismiss()
+    if (BiometricManager.from(activity).canAuthenticate(AUTHENTICATORS) != BiometricManager.BIOMETRIC_SUCCESS) {
+        onUnavailable()
         return
     }
     val prompt = BiometricPrompt(
@@ -120,10 +120,6 @@ fun promptForEnrollment(
         object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 onSuccess()
-            }
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                onDismiss()
             }
         },
     )

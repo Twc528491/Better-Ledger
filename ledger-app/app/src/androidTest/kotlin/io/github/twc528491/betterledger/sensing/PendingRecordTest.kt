@@ -102,7 +102,7 @@ class PendingRecordTest {
         val bill = (coordinator.recordPending(id, PendingRecord(draft())) as PendingRecordResult.Recorded).transactionId
         assertFalse(coordinator.handleDismissAction(id))
         assertTrue(coordinator.reopenPending(id).isFailure)
-        assertEquals(0, coordinator.dismissBatch(listOf(id)).getOrThrow())
+        assertEquals(emptyList<String>(), coordinator.dismissBatch(listOf(id)).getOrThrow())
         assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(id))
 
         assertTrue(coordinator.undoConfirmation(id, bill))
@@ -112,6 +112,36 @@ class PendingRecordTest {
         assertEquals(PendingPaymentStatus.DISMISSED, statusOf(id))
         assertTrue(coordinator.reopenPending(id).isSuccess)
         assertEquals(PendingPaymentStatus.PENDING, statusOf(id))
+    }
+
+    @Test
+    fun undoingABatchIgnoreOnlyReopensThatBatch() = runBlocking {
+        fixture.seedHistory()
+        val recorded = fixture.pay("已支付¥31.00", key = "a")
+        val earlier = fixture.pay("已支付¥32.00", key = "b")
+        val first = fixture.pay("已支付¥33.00", key = "c")
+        val second = fixture.pay("已支付¥34.00", key = "d")
+        coordinator.recordPending(recorded, PendingRecord(draft()))
+        assertTrue(coordinator.handleDismissAction(earlier))
+
+        val dismissed = coordinator.dismissBatch(listOf(recorded, earlier, first, second, first)).getOrThrow()
+        assertEquals(listOf(first, second), dismissed)
+        dismissed.forEach { assertTrue(coordinator.reopenPending(it).isSuccess) }
+        assertEquals(PendingPaymentStatus.CONFIRMED, statusOf(recorded))
+        assertEquals(PendingPaymentStatus.DISMISSED, statusOf(earlier))
+        assertEquals(PendingPaymentStatus.PENDING, statusOf(first))
+        assertEquals(PendingPaymentStatus.PENDING, statusOf(second))
+    }
+
+    @Test
+    fun aBatchIgnoreThatCannotBeWrittenChangesNothing() = runBlocking {
+        fixture.seedHistory()
+        val ids = listOf(fixture.pay("已支付¥31.00", key = "a"), fixture.pay("已支付¥32.00", key = "b"))
+        fixture.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER no_mark BEFORE UPDATE OF status ON pending_payment BEGIN SELECT RAISE(ABORT, 'no'); END",
+        )
+        assertTrue(coordinator.dismissBatch(ids).isFailure)
+        ids.forEach { assertEquals(PendingPaymentStatus.PENDING, statusOf(it)) }
     }
 
     @Test

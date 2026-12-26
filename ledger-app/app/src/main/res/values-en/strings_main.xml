@@ -498,6 +498,7 @@
         <item quantity="one">Dismissed %1$d pending bill</item>
         <item quantity="other">Dismissed %1$d pending bills</item>
     </plurals>
+    <string name="pending_dismiss_failed">Couldn’t ignore them. Try again.</string>
     <string name="pending_category_unassigned">Category needed</string>
 
     <string name="home_auto_off_banner_title">Notification access is on, but live bookkeeping is off</string>

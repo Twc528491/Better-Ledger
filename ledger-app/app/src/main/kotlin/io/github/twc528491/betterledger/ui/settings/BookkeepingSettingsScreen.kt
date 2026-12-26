@@ -169,7 +169,7 @@ fun BookkeepingSettingsScreen(container: AppContainer, navController: NavHostCon
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .clickable(enabled = !ledger.isArchived) {
                                     hapticLight()
                                     vm.switchLedger(ledger.id)
                                     showLedgerDialog = false
@@ -178,7 +178,7 @@ fun BookkeepingSettingsScreen(container: AppContainer, navController: NavHostCon
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
-                                selected = ledger.name == state.currentLedgerName,
+                                selected = ledger.id == state.currentLedgerId,
                                 onClick = null,
                             )
                             Text(
@@ -187,7 +187,7 @@ fun BookkeepingSettingsScreen(container: AppContainer, navController: NavHostCon
                                     .weight(1f)
                                     .padding(start = 8.dp),
                             )
-                            if (ledger.name != state.currentLedgerName) {
+                            if (ledger.id != state.currentLedgerId) {
                                 TextButton(onClick = {
                                     vm.setLedgerArchived(ledger.id, !ledger.isArchived) { result ->
                                         result.onSuccess { hapticConfirm() }
