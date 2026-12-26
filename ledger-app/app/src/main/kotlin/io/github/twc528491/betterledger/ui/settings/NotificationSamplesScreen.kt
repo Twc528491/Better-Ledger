@@ -38,8 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +59,7 @@ import io.github.twc528491.betterledger.ui.common.PairedButtons
 import io.github.twc528491.betterledger.ui.common.PrimaryButton
 import io.github.twc528491.betterledger.ui.common.SecondaryButton
 import io.github.twc528491.betterledger.ui.common.SheetDragHandle
+import io.github.twc528491.betterledger.ui.common.SheetTitle
 import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.recentTimeText
 import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
@@ -194,14 +193,17 @@ private fun ExportSheet(count: Int, load: suspend () -> String, onDismiss: () ->
     var error by remember { mutableStateOf<String?>(null) }
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val content = json ?: currentLoad()
-            val saved = withContext(Dispatchers.IO) {
-                runCatching {
+        val shown = json
+        scope.launchSurviving(
+            context,
+            {
+                val content = shown ?: currentLoad()
+                withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-                }.isSuccess
-            }
-            if (saved) onDone(context.getString(R.string.set_samples_saved_done))
+                }
+            },
+        ) { result ->
+            if (result.isSuccess) onDone(context.getString(R.string.set_samples_saved_done))
             else error = context.getString(R.string.set_samples_saved_failed)
         }
     }
@@ -209,11 +211,7 @@ private fun ExportSheet(count: Int, load: suspend () -> String, onDismiss: () ->
     val content = json ?: return
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = { SheetDragHandle() }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
-            Text(
-                pluralStringResource(R.plurals.set_samples_preview_title, count, count),
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-            )
+            SheetTitle(pluralStringResource(R.plurals.set_samples_preview_title, count, count))
             Text(
                 stringResource(R.string.set_samples_preview_note),
                 Modifier.padding(top = 4.dp, bottom = 12.dp),

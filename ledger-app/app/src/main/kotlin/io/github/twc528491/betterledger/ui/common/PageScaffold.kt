@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -42,8 +43,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -168,7 +171,23 @@ fun SegmentedControl(
     onSelect: (Int) -> Unit,
 ) {
     val selectedColor = if (LocalLedgerDarkTheme.current) MaterialTheme.colorScheme.surfaceBright else cardColor()
-    Box(modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val base = LedgerNumerals.of(MaterialTheme.typography.bodyLarge)
+    val inset = if (isLargeFont()) 2.dp else 8.dp
+    BoxWithConstraints(modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+        // 各段用同一个字号：大字体或窄屏时按最长的一项和高度缩小，不切掉。
+        val fontSize = remember(options, base, density, maxWidth, visualHeight, inset) {
+            with(density) {
+                val full = 14.sp.toPx()
+                val widest = options.maxOf {
+                    measurer.measure(it, base.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), softWrap = false, maxLines = 1).size.width
+                }
+                val width = (maxWidth / options.size - 8.dp - inset * 2).toPx()
+                val height = (visualHeight - 8.dp).toPx()
+                (full * minOf(1f, width * 0.98f / widest, height / (full * SEGMENT_LINE_HEIGHT))).toSp()
+            }
+        }
         Box(Modifier.fillMaxWidth().height(visualHeight).background(fillColor(), CircleShape))
         Row(Modifier.fillMaxSize().selectableGroup()) {
             options.forEachIndexed { index, text ->
@@ -186,14 +205,16 @@ fun SegmentedControl(
                             .height(visualHeight)
                             .padding(4.dp)
                             .background(if (isSelected) selectedColor else Color.Transparent, CircleShape)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = inset),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ShrinkingAmount(
+                        Text(
                             text,
-                            if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            14.sp,
-                            weight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            style = base.copy(fontSize = fontSize, lineHeight = fontSize * SEGMENT_LINE_HEIGHT),
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -201,6 +222,8 @@ fun SegmentedControl(
         }
     }
 }
+
+private const val SEGMENT_LINE_HEIGHT = 1.25f
 
 /** 列表上方的小标题，下面有一条细线。 */
 @Composable

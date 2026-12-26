@@ -233,7 +233,8 @@ class PurgeRepositoryTest {
         val ledgerId = seededLedgerId()
         val root = expenseCategory(ledgerId)
         val child = categoryRepo.addCategory(ledgerId, "午餐", CategoryType.EXPENSE, root).getOrThrow().id
-        categoryRepo.setArchived(listOf(root), true).getOrThrow()
+        // 现在归档一级会连同二级，这种情况只可能来自旧数据，所以直接写库。
+        db.categoryDao().update(db.categoryDao().getById(root)!!.copy(isArchived = true))
 
         val plan = purgeRepo.categoryPlan(root)
         assertTrue(plan.blocked)

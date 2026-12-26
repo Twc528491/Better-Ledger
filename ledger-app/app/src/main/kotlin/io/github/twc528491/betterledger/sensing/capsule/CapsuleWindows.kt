@@ -314,11 +314,11 @@ internal class CapsuleWindows(
             height = LayoutParams.MATCH_PARENT
             flags = flags or LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_NOT_TOUCHABLE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setFitInsetsTypes(0)
-            layoutInDisplayCutoutMode = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                else -> 0
-            }.also { if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return@apply }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
         @Suppress("DEPRECATION")
         manager.defaultDisplay.supportedModes.maxOfOrNull { it.refreshRate }?.let { pane.params.preferredRefreshRate = it }

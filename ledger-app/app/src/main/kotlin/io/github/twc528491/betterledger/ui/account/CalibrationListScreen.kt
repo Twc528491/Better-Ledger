@@ -46,7 +46,7 @@ import io.github.twc528491.betterledger.ui.common.LedgerIcons
 import io.github.twc528491.betterledger.ui.common.LedgerSubPage
 import io.github.twc528491.betterledger.ui.common.LedgerSwitch
 import io.github.twc528491.betterledger.ui.common.PageHint
-import io.github.twc528491.betterledger.ui.common.signedMoney
+import io.github.twc528491.betterledger.ui.common.accountMoney
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.ui.theme.PageMargin
@@ -66,6 +66,7 @@ fun CalibrationListScreen(container: AppContainer, navController: NavHostControl
         )
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val currentLedger by container.ledgerRepository.currentLedger.collectAsStateWithLifecycle(initialValue = null)
     // 正在为哪一行的利息选分类（按账户 id）。
     var pickingFor by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
@@ -135,6 +136,7 @@ fun CalibrationListScreen(container: AppContainer, navController: NavHostControl
         itemsIndexed(state.rows, key = { _, row -> row.account.id }) { index, row ->
             CalibrationRowView(
                 row = row,
+                base = currentLedger?.baseCurrency,
                 isLast = index == count - 1,
                 onInput = { vm.setInput(row.account.id, it) },
                 focusRequester = fieldFocus[index],
@@ -185,6 +187,7 @@ fun CalibrationListScreen(container: AppContainer, navController: NavHostControl
 @Composable
 private fun CalibrationRowView(
     row: CalibrationRow,
+    base: String?,
     isLast: Boolean,
     focusRequester: FocusRequester,
     onInput: (BalanceInput) -> Unit,
@@ -208,7 +211,7 @@ private fun CalibrationRowView(
                 Text(
                     stringResource(
                         R.string.account_calibrate_book_short,
-                        signedMoney(row.bookBalance, account.currency),
+                        accountMoney(row.bookBalance, account.currency, base),
                     ),
                     style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -218,6 +221,7 @@ private fun CalibrationRowView(
                 input = row.input,
                 onChange = onInput,
                 currency = account.currency,
+                base = base,
                 description = stringResource(R.string.account_calibrate_input, account.name),
                 modifier = Modifier.width(172.dp).balanceFieldBackground().focusRequester(focusRequester),
                 style = MaterialTheme.typography.bodyLarge,
@@ -229,7 +233,7 @@ private fun CalibrationRowView(
         val difference = row.difference
         if (difference != null) {
             Text(
-                differenceLabel(difference, account.currency),
+                differenceLabel(difference, account.currency, base),
                 style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
                 color = differenceColor(difference),
                 modifier = Modifier.padding(start = 48.dp, top = 6.dp),

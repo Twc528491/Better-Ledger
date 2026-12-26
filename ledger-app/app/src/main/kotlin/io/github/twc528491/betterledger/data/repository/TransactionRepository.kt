@@ -216,7 +216,6 @@ class TransactionRepository(
     }
 
     /** 校验通过返回 null，否则返回错误文案的字符串资源 ID。 */
-    @StringRes
     private suspend fun validate(draft: TransactionDraft): Int? {
         // 纯规则：金额、分类类型匹配、转账账户。
         TransactionRules.validateAmount(draft.amount)?.let { return it }

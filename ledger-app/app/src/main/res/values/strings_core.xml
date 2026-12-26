@@ -16,11 +16,11 @@
     <string name="err_currency_mismatch">币种必须与账本一致</string>
     <string name="err_account_not_found">账户不存在</string>
     <string name="err_account_not_in_ledger">账户不属于当前账本</string>
-    <string name="err_time_before_account_start">时间不能早于账户初始时间</string>
+    <string name="err_time_before_account_start">时间不能早于账户的起始日期</string>
     <string name="err_category_not_in_ledger">分类不属于当前账本</string>
     <string name="err_target_account_not_found">转入账户不存在</string>
     <string name="err_target_account_not_in_ledger">转入账户不属于当前账本</string>
-    <string name="err_time_before_target_start">时间不能早于转入账户初始时间</string>
+    <string name="err_time_before_target_start">时间不能早于转入账户的起始日期</string>
     <string name="err_merchant_not_found">商家不存在</string>
     <string name="err_merchant_not_in_ledger">商家不属于当前账本</string>
     <string name="err_tag_not_found">标签不存在</string>
@@ -45,7 +45,7 @@
     <string name="err_initial_time_after_transactions">起始日期不能晚于已有的账单</string>
     <string name="err_initial_time_after_checkpoint">起始日期不能晚于已有的校准</string>
     <string name="err_annual_rate_invalid">年化利率需在 0.01% 到 100% 之间，最多两位小数</string>
-    <string name="err_checkpoint_before_account_start">校准时间不能早于账户初始时间</string>
+    <string name="err_checkpoint_before_account_start">账户的起始日期还没到，先改起始日期再校准</string>
     <string name="err_checkpoint_in_future">校准时间不能晚于现在</string>
     <string name="err_checkpoint_not_found">校准记录不存在</string>
     <string name="err_interest_not_positive">余额没有增加，不能记为利息</string>
@@ -58,26 +58,26 @@
     <string name="err_replacement_removed">替代分类不能是将被删除的分类</string>
     <string name="err_replacement_other_ledger">替代分类必须属于同一账本</string>
     <string name="err_replacement_type">替代分类类型必须一致</string>
-    <string name="err_replacement_archived">替代分类已归档</string>
-    <string name="err_replacement_parent_archived">替代分类的上级分类已归档</string>
+    <string name="err_replacement_archived">替代分类已删除</string>
+    <string name="err_replacement_parent_archived">替代分类的上级分类已删除</string>
     <string name="err_purge_active_children">这个分类下还有 %1$d 个使用中的二级分类，请先删除它们</string>
     <string name="err_keep_one_ledger">至少需要保留一个未归档账本</string>
-    <string name="err_purge_archived_tag">只能彻底删除已归档的标签，请先归档</string>
-    <string name="err_purge_archived_merchant">只能彻底删除已归档的商家，请先归档</string>
-    <string name="err_purge_archived_category">只能彻底删除已归档的分类，请先归档</string>
-    <string name="err_purge_archived_account">只能彻底删除已归档的账户，请先归档</string>
-    <string name="err_purge_archived_ledger">只能彻底删除已归档的账本，请先归档</string>
+    <string name="err_purge_archived_tag">先删除这个标签，才能彻底删除</string>
+    <string name="err_purge_archived_merchant">先删除这个商家，才能彻底删除</string>
+    <string name="err_purge_archived_category">先删除这个分类，才能彻底删除</string>
+    <string name="err_purge_archived_account">先归档这个账户，才能彻底删除</string>
+    <string name="err_purge_archived_ledger">先归档这个账本，才能彻底删除</string>
 
     <!-- 定时扣款 -->
     <string name="err_recurring_not_found">定时扣款不存在</string>
     <string name="err_recurring_move_ledger">定时扣款不能移动到其他账本</string>
     <string name="err_recurring_ledger_unavailable">账本已归档或不存在，请恢复账本后重试</string>
-    <string name="err_recurring_account_unavailable">账户已归档或不可用，请恢复账户或编辑扣款规则</string>
-    <string name="err_recurring_category_unavailable">支出分类已归档或不可用，请恢复分类或编辑扣款规则</string>
+    <string name="err_recurring_account_unavailable">账户已归档或不可用，请恢复账户或编辑这条扣款</string>
+    <string name="err_recurring_category_unavailable">支出分类已删除或不可用，请恢复分类或编辑这条扣款</string>
     <string name="err_recurring_generate_failed">生成扣款失败</string>
     <string name="err_select_valid_time">请选择有效的扣款时间</string>
     <string name="err_ledger_archived">账本已归档</string>
-    <string name="err_account_archived_unusable">不能使用已归档账户</string>
+    <string name="err_account_archived_unusable">这个账户已归档，请选别的账户</string>
     <string name="err_account_currency_mismatch">账户币种与账本不一致</string>
     <string name="err_target_account_currency_mismatch">转入账户币种与账本不一致</string>
     <string name="err_merge_target_not_found">目标账户不存在</string>
@@ -86,7 +86,7 @@
     <string name="err_merge_target_archived">不能合并到已归档账户</string>
     <string name="err_expense_category_not_found">支出分类不存在</string>
     <string name="err_select_expense_category">请选择支出分类</string>
-    <string name="err_category_archived_unusable">不能使用已归档分类</string>
+    <string name="err_category_archived_unusable">这个分类已删除，请选别的分类</string>
 
     <!-- 备份 / 恢复 -->
     <string name="err_db_file_missing">数据库文件不存在</string>
@@ -368,4 +368,5 @@
     <string name="err_ledger_duplicate">已有同名的账本</string>
     <string name="err_duplicate_deleted">“%1$s”在已删除里，可以先恢复它</string>
     <string name="err_duplicate_archived">“%1$s”在已归档里，可以先恢复它</string>
+    <string name="err_archive_current_ledger">正在使用这个账本，先切换到别的账本再归档</string>
 </resources>

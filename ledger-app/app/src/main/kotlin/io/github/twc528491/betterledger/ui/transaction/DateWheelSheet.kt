@@ -49,13 +49,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.ui.common.ChoiceChip
 import io.github.twc528491.betterledger.ui.common.PairedButtons
 import io.github.twc528491.betterledger.ui.common.PrimaryButton
 import io.github.twc528491.betterledger.ui.common.SecondaryButton
 import io.github.twc528491.betterledger.ui.common.SheetDragHandle
+import io.github.twc528491.betterledger.ui.common.SheetTitle
 import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.common.isLargeFont
 import io.github.twc528491.betterledger.ui.common.rememberHapticTick
@@ -120,10 +120,7 @@ internal fun DateWheelSheet(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 20.dp),
         ) {
-            Text(
-                stringResource(if (withTime) R.string.add_choose_date_time else R.string.add_choose_date),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-            )
+            SheetTitle(stringResource(if (withTime) R.string.add_choose_date_time else R.string.add_choose_date))
             Text(
                 DatePickerSelection.longLabel(selectedDate, locale) + if (withTime) " %02d:%02d".format(hour, minute) else "",
                 style = LedgerNumerals.of(MaterialTheme.typography.bodyLarge),

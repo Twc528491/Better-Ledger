@@ -1,6 +1,7 @@
 package io.github.twc528491.betterledger.ui.account
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,8 +20,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
@@ -29,6 +33,7 @@ import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.AccountType
 import io.github.twc528491.betterledger.ui.common.AccountVisuals
 import io.github.twc528491.betterledger.ui.common.AmountDraft
+import io.github.twc528491.betterledger.ui.common.ChipIconSpace
 import io.github.twc528491.betterledger.ui.common.ChoiceChip
 import io.github.twc528491.betterledger.ui.common.EditSheet
 import io.github.twc528491.betterledger.ui.common.EditSheetState
@@ -39,7 +44,6 @@ import io.github.twc528491.betterledger.ui.common.SheetPickerRow
 import io.github.twc528491.betterledger.ui.common.SheetSwitchRow
 import io.github.twc528491.betterledger.ui.common.SheetTextField
 import io.github.twc528491.betterledger.ui.common.accountTypeLabel
-import io.github.twc528491.betterledger.ui.common.isLargeFont
 import io.github.twc528491.betterledger.ui.common.rememberEditSheetState
 import io.github.twc528491.betterledger.ui.transaction.DateWheelSheet
 import io.github.twc528491.betterledger.util.DateLabels
@@ -79,6 +83,8 @@ private fun fieldOf(error: Throwable): AccountField = when ((error as? UserFacin
 internal fun AccountSheet(
     account: Account?,
     currency: String,
+    /** 当前账本的本位币：只有外币才写币种。 */
+    base: String?,
     save: suspend (AccountForm) -> Result<*>,
     onDismiss: () -> Unit,
     isCalibrated: Boolean = false,
@@ -153,6 +159,7 @@ internal fun AccountSheet(
             input = balance,
             onChange = { balance = it },
             currency = currency,
+            base = base,
             description = stringResource(R.string.account_opening_balance),
             modifier = Modifier.fillMaxWidth().balanceFieldBackground(),
             style = MaterialTheme.typography.bodyLarge,
@@ -214,24 +221,31 @@ private fun FieldNote(text: String) = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
-/** 账户类型：三列等宽的胶囊，大字体时两列。 */
+/** 账户类型：三列等宽的胶囊；名称放不下时（大字体、窄屏上的英文）减为两列、一列。 */
 @Composable
 private fun AccountTypeGrid(selected: AccountType, onSelect: (AccountType) -> Unit) {
-    val columns = if (isLargeFont()) 2 else 3
-    Column(Modifier.selectableGroup()) {
-        AccountType.entries.chunked(columns).forEach { types ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                types.forEach { type ->
-                    ChoiceChip(
-                        accountTypeLabel(type),
-                        onClick = { onSelect(type) },
-                        modifier = Modifier.weight(1f),
-                        selected = type == selected,
-                        icon = AccountVisuals.iconFor(type),
-                        fill = true,
-                    )
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    val labels = AccountType.entries.map { accountTypeLabel(it) }
+    val density = LocalDensity.current
+    val widest = remember(labels, density) { with(density) { labels.maxOf { measurer.measure(it, style, maxLines = 1).size.width }.toDp() } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = (3 downTo 2).firstOrNull { (maxWidth - 8.dp * (it - 1)) / it >= widest + ChipIconSpace } ?: 1
+        Column(Modifier.selectableGroup()) {
+            AccountType.entries.chunked(columns).forEach { types ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    types.forEach { type ->
+                        ChoiceChip(
+                            accountTypeLabel(type),
+                            onClick = { onSelect(type) },
+                            modifier = Modifier.weight(1f),
+                            selected = type == selected,
+                            icon = AccountVisuals.iconFor(type),
+                            fill = true,
+                        )
+                    }
+                    repeat(columns - types.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(columns - types.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

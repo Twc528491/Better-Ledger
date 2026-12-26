@@ -114,6 +114,7 @@ fun SettingsScreen(container: AppContainer, navController: NavHostController) {
                 icon = LedgerIcons.Backup,
                 subtitle = overview?.backupWarning,
                 subtitleColor = MaterialTheme.colorScheme.error,
+                subtitleMaxLines = 2,
                 value = overview?.let { o -> o.lastBackupAt?.let { recentTimeText(it) } ?: stringResource(R.string.set_backup_never) },
                 chevron = true,
                 onClick = open(Routes.BACKUPS),

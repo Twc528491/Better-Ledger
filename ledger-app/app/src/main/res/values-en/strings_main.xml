@@ -70,22 +70,22 @@
         <item quantity="other">Restored %1$d transactions</item>
     </plurals>
     <string name="tx_recycle_restore_selected">Restore selected transactions</string>
-    <string name="tx_recycle_purge_selected">Permanently delete selected transactions</string>
+    <string name="tx_recycle_purge_selected">Delete selected transactions forever</string>
     <string name="tx_recycle_title">Recycle bin</string>
     <string name="tx_recycle_empty_state">Recycle bin is empty</string>
     <plurals name="tx_recycle_purge_title">
-        <item quantity="one">Permanently delete %1$d transaction?</item>
-        <item quantity="other">Permanently delete %1$d transactions?</item>
+        <item quantity="one">Delete %1$d transaction forever?</item>
+        <item quantity="other">Delete %1$d transactions forever?</item>
     </plurals>
     <string name="tx_recycle_empty_title">Empty Recycle bin?</string>
-    <string name="tx_recycle_purge_message">They can’t be restored after this.</string>
+    <string name="tx_recycle_purge_message">This can’t be undone.</string>
     <plurals name="tx_recycle_empty_message">
         <item quantity="one">%1$d transaction will be deleted for good.</item>
         <item quantity="other">%1$d transactions will be deleted for good.</item>
     </plurals>
     <plurals name="tx_recycle_purged">
-        <item quantity="one">Permanently deleted %1$d transaction</item>
-        <item quantity="other">Permanently deleted %1$d transactions</item>
+        <item quantity="one">Deleted %1$d transaction forever</item>
+        <item quantity="other">Deleted %1$d transactions forever</item>
     </plurals>
     <string name="tx_delete_failed">Couldn\'t delete. Please try again.</string>
     <plurals name="tx_recycle_emptied">
@@ -210,7 +210,7 @@
     <string name="account_merge">Merge into another account</string>
     <string name="account_merge_pick_subtitle">All transactions and recurring charges of “%1$s” move to the account you pick, then “%1$s” is deleted</string>
     <string name="account_merge_no_candidates">No other account with the same currency</string>
-    <string name="account_merge_title">Merge accounts</string>
+    <string name="account_merge_title">Merge accounts?</string>
     <string name="account_merge_impact">“%1$s” will be merged into “%2$s”: %3$s and %4$s in all ledgers will use “%2$s”. Afterwards “%2$s” has an opening balance of %5$s and a start date of %6$s, and “%1$s” is deleted.</string>
     <plurals name="account_merge_tx_count">
         <item quantity="one">%1$d transaction (incl. Recycle bin)</item>

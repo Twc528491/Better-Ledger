@@ -90,6 +90,11 @@ class OptionEditTest {
         // 恢复一级只恢复它自己。
         assertEquals(listOf(root), categories.restore(root).getOrThrow())
         assertEquals(setOf(child, other), archivedCategories())
+
+        // 撤销时，期间新加的二级也一起归档，不留下看不见父级的。
+        val added = categories.addCategory(ledgerId, "针线", CategoryType.EXPENSE, root).getOrThrow().id
+        categories.setArchived(listOf(root), true).getOrThrow()
+        assertEquals(setOf(root, child, other, added), archivedCategories())
     }
 
     @Test
@@ -186,6 +191,18 @@ class OptionEditTest {
         ledgers.renameLedger(travel.id, "日常").getOrThrow()
         ledgers.renameLedger(travel.id, "旅行").getOrThrow()
         assertEquals("旅行", ledgers.getLedger(travel.id)!!.name)
+    }
+
+    @Test
+    fun theLedgerInUseIsNeverArchived() = runBlocking {
+        val travel = ledgers.createLedger("旅行")
+        ledgers.archiveLedger(travel.id).getOrThrow()
+        ledgers.setLedgerArchived(travel.id, false).getOrThrow()
+        // 恢复后又切换了过去：撤销“恢复”会被拒绝，当前账本不变。
+        ledgers.setCurrentLedger(travel.id)
+        assertEquals(R.string.err_archive_current_ledger, ledgers.archiveLedger(travel.id).reason())
+        assertEquals(travel.id, ledgers.currentLedger.first()!!.id)
+        assertFalse(ledgers.getLedger(travel.id)!!.isArchived)
     }
 
     @Test

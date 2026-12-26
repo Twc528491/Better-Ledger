@@ -84,7 +84,8 @@ internal fun PanelRoot(
     val density = LocalDensity.current
     val layer = rememberGraphicsLayer()
     val graphics = LocalGraphicsContext.current
-    remember(stage, graphics) { stage.graphics = graphics }
+    // 要在第一次绘制之前放好，等不到 SideEffect。
+    remember(stage, graphics) { graphics.also { stage.graphics = it } }
     LaunchedEffect(stage) { stage.drive() }
     DisposableEffect(stage) { onDispose { stage.dispose() } }
     SideEffect {

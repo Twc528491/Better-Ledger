@@ -240,7 +240,8 @@ fun CategoriesScreen(container: AppContainer, navController: NavHostController) 
                     undo.run(
                         action = { repository.delete(category.id) },
                         undo = { repository.setArchived(it, false) },
-                        message = { context.getString(R.string.undo_deleted, category.name) },
+                        // 连点两次时第二次没有可删的，不要顶掉第一次的“撤销”。
+                        message = { ids -> context.getString(R.string.undo_deleted, category.name).takeIf { ids.isNotEmpty() } },
                         failed = R.string.set_delete_failed,
                         onDone = sheet::close,
                         onFailed = onFailed,

@@ -196,10 +196,17 @@ class CategoryRepository(
         else UserFacingException(R.string.err_category_duplicate)
     }
 
-    /** 把这几个分类一起归档或恢复，用于撤销 [delete] 和 [restore]；期间被彻底删除的跳过。 */
+    /**
+     * 把这几个分类一起归档或恢复，用于撤销 [delete] 和 [restore]；期间被彻底删除的跳过。
+     * 归档一级分类时，期间新加的二级也一起归档，不留下看不见父级的二级分类。
+     */
     suspend fun setArchived(ids: Collection<String>, archived: Boolean): Result<Unit> = runRepo {
         database.withTransaction {
-            ids.forEach { id -> categoryDao.getById(id)?.let { categoryDao.update(it.copy(isArchived = archived)) } }
+            val targets = ids.mapNotNull { categoryDao.getById(it) }
+            val children = if (!archived) emptyList() else targets.filter { it.parentId == null }.flatMap { root ->
+                categoryDao.getByLedger(root.ledgerId).filter { it.parentId == root.id && !it.isArchived && it.id !in ids }
+            }
+            (targets + children).forEach { categoryDao.update(it.copy(isArchived = archived)) }
         }
     }
 

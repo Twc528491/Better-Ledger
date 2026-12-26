@@ -308,6 +308,12 @@ class LedgerRepository(
         }
     }
 
+    /** 归档账本；正在使用的不能归档，否则会悄悄换到另一个账本（撤销“恢复”时也可能遇到）。 */
+    suspend fun archiveLedger(id: String): Result<Unit> = runRepo {
+        if (currentLedger.first()?.id == id) throw UserFacingException(R.string.err_archive_current_ledger)
+        setLedgerArchived(id, true).getOrThrow()
+    }
+
     /** 恢复后当前账本 ID 失效时，自动选择第一个有效账本。 */
     suspend fun fallbackCurrentLedgerIfInvalid() {
         val currentId = settings.currentLedgerId.first()

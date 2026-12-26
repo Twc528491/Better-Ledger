@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,7 +51,8 @@ fun BackupFilesScreen(container: AppContainer, navController: NavHostController)
     var reloadKey by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Pair<BackupStore, BackupEntry>?>(null) }
     var deleting by remember { mutableStateOf<Pair<BackupStore, BackupEntry>?>(null) }
-    var savingAs by remember { mutableStateOf<Pair<BackupStore, BackupEntry>?>(null) }
+    // 选位置时页面可能重建：只记是哪个文件，回来后重新找到它，不留下空文件。
+    var savingAs by rememberSaveable { mutableStateOf<String?>(null) }
     var restoring by remember { mutableStateOf<RestoreRequest?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(reloadKey) { listing = repository.listBackups() }
@@ -58,9 +60,17 @@ fun BackupFilesScreen(container: AppContainer, navController: NavHostController)
     val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupConstants.MIME_JSON)) { uri ->
         val target = savingAs
         savingAs = null
-        if (uri != null && target != null) scope.launch {
-            repository.copyBackupTo(target.first, target.second, uri)
-                .onSuccess { undo.show(context.getString(R.string.set_backup_saved_as)) }
+        if (uri != null) scope.launchSurviving(
+            context,
+            {
+                val files = repository.listBackups()
+                val (store, entry) = files.entries.firstOrNull { it.location == target }?.let { files.location.store to it }
+                    ?: files.internalEntries.firstOrNull { it.location == target }?.let { files.internalStore to it }
+                    ?: throw UserFacingException(R.string.err_invalid_file_location)
+                repository.copyBackupTo(store, entry, uri).getOrThrow()
+            },
+        ) { result ->
+            result.onSuccess { undo.show(context.getString(R.string.set_backup_saved_as)) }
                 .onFailure { problem = context.getString(R.string.set_backup_save_as_failed, it.userMessage(context)) }
         }
     }
@@ -105,7 +115,7 @@ fun BackupFilesScreen(container: AppContainer, navController: NavHostController)
                     restoring = RestoreRequest(Uri.parse(entry.location), entry.name)
                 },
                 SheetAction(LedgerIcons.Download, stringResource(R.string.set_backup_save_as), chevron = true) {
-                    savingAs = target
+                    savingAs = entry.location
                     saveAs.launch(entry.name)
                 },
                 SheetAction(LedgerIcons.Trash, stringResource(R.string.action_delete), danger = true) { deleting = target },
@@ -117,7 +127,11 @@ fun BackupFilesScreen(container: AppContainer, navController: NavHostController)
         DeleteDialog(
             title = stringResource(R.string.set_backup_delete_title),
             text = stringResource(R.string.set_backup_delete_message, entry.name),
-            onDismiss = { deleting = null },
+            // 没删成时文件多半已经不在了，重新读一次列表。
+            onDismiss = {
+                deleting = null
+                reloadKey++
+            },
             delete = {
                 if (store.delete(entry)) Result.success(Unit)
                 else Result.failure<Unit>(UserFacingException(R.string.set_backup_delete_failed))

@@ -3,6 +3,7 @@ package io.github.twc528491.betterledger.ui.settings
 import android.Manifest
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -43,10 +46,14 @@ import io.github.twc528491.betterledger.ui.common.PageSwitchRow
 import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
 import io.github.twc528491.betterledger.ui.theme.PageMargin
+import io.github.twc528491.betterledger.ui.theme.findActivity
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerOption
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+
+/** 比这更快得到“拒绝”，说明系统没有弹窗：人来不及点。 */
+private const val NO_DIALOG_MS = 600L
 
 /** 需要处理的一件事：标题、说明和一两个动作。 */
 private class PageIssue(@StringRes val title: Int, @StringRes val text: Int, val actions: List<Pair<Int, () -> Unit>>)
@@ -66,7 +73,7 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
     val samples by coordinator.samples.collectAsStateWithLifecycle()
     val diagnostics by coordinator.diagnostics.snapshot.collectAsStateWithLifecycle()
     var permissions by remember { mutableStateOf(coordinator.checkPermissionStatus()) }
-    var askedToPost by remember { mutableStateOf(false) }
+    var askedToPostAt by remember { mutableLongStateOf(0L) }
     var pickingDelay by remember { mutableStateOf(false) }
     val xiaomi = remember { SensingPermissions.isXiaomiFamilyDevice() }
 
@@ -85,13 +92,18 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
 
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissions = coordinator.checkPermissionStatus()
-        // 拒绝过两次后系统不再弹窗，只能去设置里开。
-        if (!granted && askedToPost) open(SensingPermissions::openAppNotificationSettings)
-        askedToPost = true
+        // 拒绝过两次后系统不再弹窗，立刻回答“拒绝”：直接带到设置里去开。
+        if (!granted && SystemClock.elapsedRealtime() - askedToPostAt < NO_DIALOG_MS) {
+            open(SensingPermissions::openAppNotificationSettings)
+        }
     }
 
     fun openPost() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissions.hasPostNotificationsPermission) {
+        // 问过一次、系统又不要求解释：不会再弹窗了。
+        val finalNo = askedToPostAt > 0L &&
+            context.findActivity()?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS) } == false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissions.hasPostNotificationsPermission && !finalNo) {
+            askedToPostAt = SystemClock.elapsedRealtime()
             postLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             open(SensingPermissions::openAppNotificationSettings)

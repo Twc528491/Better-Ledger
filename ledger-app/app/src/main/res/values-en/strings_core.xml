@@ -15,11 +15,11 @@
     <string name="err_currency_mismatch">Currency must match the ledger</string>
     <string name="err_account_not_found">Account not found</string>
     <string name="err_account_not_in_ledger">Account doesn\'t belong to this ledger</string>
-    <string name="err_time_before_account_start">Time can\'t be earlier than the account\'s start time</string>
+    <string name="err_time_before_account_start">The time can’t be earlier than the account’s start date</string>
     <string name="err_category_not_in_ledger">Category doesn\'t belong to this ledger</string>
     <string name="err_target_account_not_found">Destination account not found</string>
     <string name="err_target_account_not_in_ledger">Destination account doesn\'t belong to this ledger</string>
-    <string name="err_time_before_target_start">Time can\'t be earlier than the destination account\'s start time</string>
+    <string name="err_time_before_target_start">The time can’t be earlier than the destination account’s start date</string>
     <string name="err_merchant_not_found">Merchant not found</string>
     <string name="err_merchant_not_in_ledger">Merchant doesn\'t belong to this ledger</string>
     <string name="err_tag_not_found">Tag not found</string>
@@ -43,7 +43,7 @@
     <string name="err_initial_time_after_transactions">Start date can’t be later than existing transactions</string>
     <string name="err_initial_time_after_checkpoint">Start date can’t be later than an existing calibration</string>
     <string name="err_annual_rate_invalid">Annual rate must be between 0.01% and 100%, with up to two decimals</string>
-    <string name="err_checkpoint_before_account_start">The balance can\'t be calibrated before the account\'s start time</string>
+    <string name="err_checkpoint_before_account_start">This account’s start date is still ahead. Change it before calibrating.</string>
     <string name="err_checkpoint_in_future">The calibration time can\'t be in the future</string>
     <string name="err_checkpoint_not_found">Balance calibration not found</string>
     <string name="err_interest_not_positive">The balance hasn\'t increased, so there is no interest to record</string>
@@ -55,25 +55,25 @@
     <string name="err_replacement_removed">The replacement can\'t be a category that\'s being deleted</string>
     <string name="err_replacement_other_ledger">The replacement must be in the same ledger</string>
     <string name="err_replacement_type">The replacement must be the same type</string>
-    <string name="err_replacement_archived">The replacement category is archived</string>
-    <string name="err_replacement_parent_archived">The replacement\'s parent category is archived</string>
+    <string name="err_replacement_archived">The replacement category has been deleted</string>
+    <string name="err_replacement_parent_archived">The replacement’s parent category has been deleted</string>
     <string name="err_purge_active_children">This category still has %1$d active subcategories. Delete them first.</string>
     <string name="err_keep_one_ledger">Keep at least one unarchived ledger</string>
-    <string name="err_purge_archived_tag">Only archived tags can be deleted permanently. Archive it first.</string>
-    <string name="err_purge_archived_merchant">Only archived merchants can be deleted permanently. Archive it first.</string>
-    <string name="err_purge_archived_category">Only archived categories can be deleted permanently. Archive it first.</string>
-    <string name="err_purge_archived_account">Only archived accounts can be deleted permanently. Archive it first.</string>
-    <string name="err_purge_archived_ledger">Only archived ledgers can be deleted permanently. Archive it first.</string>
+    <string name="err_purge_archived_tag">Delete this tag first, then you can delete it forever.</string>
+    <string name="err_purge_archived_merchant">Delete this merchant first, then you can delete it forever.</string>
+    <string name="err_purge_archived_category">Delete this category first, then you can delete it forever.</string>
+    <string name="err_purge_archived_account">Archive this account first, then you can delete it forever.</string>
+    <string name="err_purge_archived_ledger">Archive this ledger first, then you can delete it forever.</string>
 
     <string name="err_recurring_not_found">Recurring charge not found</string>
     <string name="err_recurring_move_ledger">Recurring charges can\'t be moved to another ledger</string>
     <string name="err_recurring_ledger_unavailable">The ledger is archived or missing. Restore the ledger and try again.</string>
-    <string name="err_recurring_account_unavailable">The account is archived or unavailable. Restore the account or edit the recurring charge.</string>
-    <string name="err_recurring_category_unavailable">The expense category is archived or unavailable. Restore the category or edit the recurring charge.</string>
+    <string name="err_recurring_account_unavailable">The account is archived or unavailable. Restore it or edit this recurring charge.</string>
+    <string name="err_recurring_category_unavailable">The expense category was deleted or is unavailable. Restore it or edit this recurring charge.</string>
     <string name="err_recurring_generate_failed">Couldn\'t create the charge</string>
     <string name="err_select_valid_time">Choose a valid charge time</string>
     <string name="err_ledger_archived">Ledger is archived</string>
-    <string name="err_account_archived_unusable">Archived accounts can\'t be used</string>
+    <string name="err_account_archived_unusable">This account is archived. Choose another one.</string>
     <string name="err_account_currency_mismatch">Account currency doesn\'t match the ledger</string>
     <string name="err_target_account_currency_mismatch">Destination account currency doesn\'t match the ledger</string>
     <string name="err_merge_target_not_found">Target account not found</string>
@@ -82,7 +82,7 @@
     <string name="err_merge_target_archived">Can\'t merge into an archived account</string>
     <string name="err_expense_category_not_found">Expense category not found</string>
     <string name="err_select_expense_category">Choose an expense category</string>
-    <string name="err_category_archived_unusable">Archived categories can\'t be used</string>
+    <string name="err_category_archived_unusable">This category has been deleted. Choose another one.</string>
 
     <string name="err_db_file_missing">Database file not found</string>
     <string name="err_backup_format_version">Unsupported backup format version (%1$d)</string>
@@ -364,4 +364,5 @@
     <string name="err_ledger_duplicate">A ledger with this name already exists</string>
     <string name="err_duplicate_deleted">“%1$s” is in Deleted. You can restore it instead.</string>
     <string name="err_duplicate_archived">“%1$s” is in Archived. You can restore it instead.</string>
+    <string name="err_archive_current_ledger">This ledger is in use. Switch to another one before archiving it.</string>
 </resources>

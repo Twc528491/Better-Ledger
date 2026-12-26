@@ -147,11 +147,13 @@ fun BudgetsScreen(container: AppContainer, navController: NavHostController) {
             }
         }
         val addable = addableCategories(state.categories, budgets.keys, showAll)
-        if (addable.isNotEmpty()) {
+        // 一级分类都设过时短列表是空的，仍要留着“更多”，否则没法给二级分类设预算。
+        val total = addableCategories(state.categories, budgets.keys, true).size
+        if (total > 0) {
             item(key = "add") {
                 GroupDivider(Modifier.padding(top = 6.dp))
                 LedgerGroupLabel(stringResource(R.string.set_budget_add_section))
-                AddBudgetChips(addable, hasMore = !showAll && addableCategories(state.categories, budgets.keys, true).size > addable.size, open) {
+                AddBudgetChips(addable, hasMore = !showAll && total > addable.size, open) {
                     showAll = true
                 }
             }

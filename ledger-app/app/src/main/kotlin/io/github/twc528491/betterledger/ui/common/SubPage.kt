@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,11 +22,14 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -101,7 +106,8 @@ fun LedgerSubPage(
     content: LazyListScope.() -> Unit,
 ) {
     Scaffold(
-        modifier = modifier,
+        // 横屏时三键导航栏和挖孔在两侧。
+        modifier = modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = { if (topBar != null) topBar() else SubPageTopBar(title, onBack, actions) },
         bottomBar = {
@@ -116,17 +122,21 @@ fun LedgerSubPage(
             LedgerSnackbarHost(snackbar, if (bottomBar == null) Modifier.imePadding().navigationBarsPadding() else Modifier)
         },
     ) { padding ->
-        val bottomInset = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+        val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        // 列表从手势条下面穿过；底部有固定栏或键盘时列表到它们上面为止，正在输入的那一行才会滚到可见处。
+        val covered = when {
+            bottomBar != null -> padding.calculateBottomPadding()
+            keyboard > navigation -> keyboard
+            else -> 0.dp
+        }
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             header?.invoke()
             if (ready) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = 4.dp,
-                        bottom = (if (bottomBar == null) bottomInset else padding.calculateBottomPadding()) + 24.dp,
-                    ),
+                    modifier = Modifier.fillMaxSize().padding(bottom = covered),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = (if (covered > 0.dp) 0.dp else navigation) + 24.dp),
                     content = content,
                 )
             }
@@ -143,7 +153,7 @@ fun SubPageTopBar(title: String, onBack: () -> Unit, actions: @Composable RowSco
             title,
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-            maxLines = 1,
+            maxLines = if (isLargeFont()) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
     },
@@ -215,6 +225,7 @@ fun PageRow(
     leading: (@Composable () -> Unit)? = icon?.let { { RowIcon(it) } },
     subtitle: String? = null,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    subtitleMaxLines: Int = 3,
     value: String? = null,
     valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     trailing: (@Composable () -> Unit)? = null,
@@ -250,7 +261,7 @@ fun PageRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrEmpty()) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
             }
             if (large && !value.isNullOrEmpty()) {
                 Text(value, style = MaterialTheme.typography.bodyMedium, color = valueColor, maxLines = 2, overflow = TextOverflow.Ellipsis)

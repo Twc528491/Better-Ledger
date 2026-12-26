@@ -95,7 +95,7 @@ fun LedgersScreen(container: AppContainer, navController: NavHostController) {
                 onRestore = {
                     undo.run(
                         action = { repository.setLedgerArchived(ledger.id, false) },
-                        undo = { repository.setLedgerArchived(ledger.id, true) },
+                        undo = { repository.archiveLedger(ledger.id) },
                         message = { context.getString(R.string.undo_restored, ledger.name) },
                         failed = R.string.restore_failed,
                     )
@@ -126,7 +126,7 @@ fun LedgersScreen(container: AppContainer, navController: NavHostController) {
             actionError = actionError,
             action = if (isCurrent) null else SheetHeaderAction(stringResource(R.string.action_archive), danger = false) {
                 undo.run(
-                    action = { repository.setLedgerArchived(ledger.id, true) },
+                    action = { repository.archiveLedger(ledger.id) },
                     undo = { repository.setLedgerArchived(ledger.id, false) },
                     message = { context.getString(R.string.undo_archived, ledger.name) },
                     failed = R.string.archive_failed,

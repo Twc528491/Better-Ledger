@@ -105,11 +105,11 @@ fun dayLabel(date: LocalDate, today: LocalDate): String = dayLabel(
 
 /** 每天的合计：只计支出；当天没有支出时不显示。 */
 @Composable
-fun DayExpenseText(expense: Long) {
+fun DayExpenseText(expense: Long, format: (Long) -> String = { amountText(it) }) {
     if (expense <= 0L) return
-    val spoken = stringResource(R.string.tx_day_expense, amountText(expense))
+    val spoken = stringResource(R.string.tx_day_expense, format(expense))
     Text(
-        amountText(-expense),
+        format(-expense),
         style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium).copy(fontSize = 13.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -161,6 +161,8 @@ fun TransactionRow(
     EntryRow(
         title = title,
         subtitle = subtitle,
+        // 末尾还有日期、账本名时多给一行，不然最先被截掉的就是它。
+        subtitleLines = if (detail != null) 2 else 1,
         type = tx.type,
         amountText = amountText,
         badge = { TransactionBadge(tx, names, transferLabel) },
@@ -189,6 +191,7 @@ fun EntryRow(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     selected: Boolean? = null,
+    subtitleLines: Int = 1,
     trailing: (@Composable () -> Unit)? = null,
     /** 副标题下面的补充（待确认的标记）。 */
     below: (@Composable () -> Unit)? = null,
@@ -233,7 +236,7 @@ fun EntryRow(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (stacked) 3 else 1,
+                    maxLines = if (stacked) 3 else subtitleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

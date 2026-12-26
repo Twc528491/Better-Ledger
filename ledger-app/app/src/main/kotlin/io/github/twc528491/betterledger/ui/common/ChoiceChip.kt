@@ -20,13 +20,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/** 带图标的胶囊里，文字以外占的宽度。 */
+val ChipIconSpace = (12 + 17 + 6 + 13 + 2).dp
 
 /** 胶囊标签的点按反馈：单选、多选，或只是一个按钮。 */
 enum class ChipRole { SINGLE, MULTI, BUTTON }

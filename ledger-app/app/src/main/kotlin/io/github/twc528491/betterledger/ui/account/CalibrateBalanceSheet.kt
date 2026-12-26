@@ -31,7 +31,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -52,15 +51,15 @@ import io.github.twc528491.betterledger.ui.common.PrimaryButton
 import io.github.twc528491.betterledger.ui.common.SecondaryButton
 import io.github.twc528491.betterledger.ui.common.SheetDragHandle
 import io.github.twc528491.betterledger.ui.common.SheetTitle
+import io.github.twc528491.betterledger.ui.common.accountMoney
 import io.github.twc528491.betterledger.ui.common.overspendColor
 import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticLight
-import io.github.twc528491.betterledger.ui.common.signedMoney
+import io.github.twc528491.betterledger.ui.common.rememberHideKeyboard
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.ui.transaction.CategorySelection
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerOption
 import io.github.twc528491.betterledger.ui.transaction.EntryPickerSheet
-import io.github.twc528491.betterledger.util.Money
 import io.github.twc528491.betterledger.util.userMessage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -77,7 +76,6 @@ internal fun CalibrateBalanceSheet(
     val account = target.account
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val focusManager = LocalFocusManager.current
     val hapticConfirm = rememberHapticConfirm()
     val hapticLight = rememberHapticLight()
 
@@ -89,9 +87,12 @@ internal fun CalibrateBalanceSheet(
     var destination by remember { mutableStateOf<InterestDestination?>(null) }
     var destinationLoaded by remember { mutableStateOf(false) }
     var isCurrentLedger by remember { mutableStateOf(true) }
+    var base by remember { mutableStateOf<String?>(null) }
     var categoryId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(account.currency) {
-        val currentId = container.ledgerRepository.currentLedger.first()?.id
+        val current = container.ledgerRepository.currentLedger.first()
+        val currentId = current?.id
+        base = current?.baseCurrency
         val loaded = container.balanceCheckpointRepository.interestDestination(account.currency, currentId)
         destination = loaded
         isCurrentLedger = loaded == null || loaded.ledger.id == currentId
@@ -111,14 +112,14 @@ internal fun CalibrateBalanceSheet(
         .filter { canRecord || it == CalibrationChoice.BALANCE_ONLY }
     val choice = picked?.takeIf { it in choices } ?: choices.firstOrNull() ?: CalibrationChoice.BALANCE_ONLY
 
-    fun submit() {
+    fun submit(hideKeyboard: () -> Unit) {
         val actual = input.minor
         val diff = difference
         if (saving || actual == null || diff == null) return
         val dest = destination
+        hideKeyboard()
         when (choice) {
             CalibrationChoice.ADD_BILL -> {
-                focusManager.clearFocus()
                 onAddBill(
                     AddPrefill(
                         type = if (diff < 0) TransactionType.EXPENSE else TransactionType.INCOME,
@@ -156,6 +157,8 @@ internal fun CalibrateBalanceSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { SheetDragHandle() },
     ) {
+        // 要在面板内容里取得：面板有自己的窗口和焦点。
+        val hideKeyboard = rememberHideKeyboard()
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
@@ -165,7 +168,7 @@ internal fun CalibrateBalanceSheet(
                 stringResource(
                     R.string.account_calibrate_book,
                     account.name,
-                    signedMoney(bookBalance, account.currency),
+                    accountMoney(bookBalance, account.currency, base),
                 ),
                 style = LedgerNumerals.of(MaterialTheme.typography.bodyMedium),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -183,14 +186,15 @@ internal fun CalibrateBalanceSheet(
                     input = input,
                     onChange = { input = it; error = null },
                     currency = account.currency,
+                    base = base,
                     description = stringResource(R.string.account_calibrate_input, account.name),
                     modifier = Modifier.focusRequester(focusRequester),
-                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    keyboardActions = KeyboardActions(onDone = { hideKeyboard() }),
                 )
             }
             if (difference != null) {
                 Text(
-                    differenceLabel(difference, account.currency),
+                    differenceLabel(difference, account.currency, base),
                     style = LedgerNumerals.of(MaterialTheme.typography.titleSmall),
                     color = differenceColor(difference),
                     modifier = Modifier.padding(top = 12.dp),
@@ -208,7 +212,10 @@ internal fun CalibrateBalanceSheet(
                             InterestDetails(
                                 dest, categoryId, showLedger = !isCurrentLedger,
                                 modifier = Modifier.padding(start = 36.dp),
-                            ) { pickingCategory = true }
+                            ) {
+                                hideKeyboard()
+                                pickingCategory = true
+                            }
                         }
                     }
                 }
@@ -238,7 +245,7 @@ internal fun CalibrateBalanceSheet(
                             if (choice == CalibrationChoice.ADD_BILL) R.string.account_calibrate_open_add
                             else R.string.account_calibrate_confirm,
                         ),
-                        ::submit,
+                        { submit(hideKeyboard) },
                         Modifier.fillMaxWidth(),
                         enabled = difference != null && !saving,
                     )
@@ -345,8 +352,8 @@ internal fun InterestCategoryPicker(
 }
 
 @Composable
-internal fun differenceLabel(difference: Long, currency: String): String {
-    val amount = Money.formatWithCurrency(kotlin.math.abs(difference), currency)
+internal fun differenceLabel(difference: Long, currency: String, base: String?): String {
+    val amount = accountMoney(kotlin.math.abs(difference), currency, base)
     return when {
         difference > 0 -> stringResource(R.string.account_calibrate_more, amount)
         difference < 0 -> stringResource(R.string.account_calibrate_less, amount)

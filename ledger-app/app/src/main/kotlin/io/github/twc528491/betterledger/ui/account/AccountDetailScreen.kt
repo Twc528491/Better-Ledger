@@ -135,6 +135,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
             BalanceHeader(
                 target,
                 today,
+                currentLedger?.baseCurrency,
                 onCalibrate = { calibrating = true },
                 onRestore = {
                     undo.run(
@@ -178,7 +179,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    DayExpenseText(day.expense)
+                    DayExpenseText(day.expense) { accountMoney(it, currency, currentLedger?.baseCurrency) }
                 }
             }
             items(day.entries, key = { it.key }, contentType = { it is AccountEntry.Checkpoint }) { entry ->
@@ -212,6 +213,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
         AccountSheet(
             account = account,
             currency = account.currency,
+            base = currentLedger?.baseCurrency,
             isCalibrated = accountWithBalance?.lastCheckpointTime != null,
             state = sheet,
             save = { form ->
@@ -231,10 +233,8 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
                     onFailed = onFailed,
                 )
             },
-            onMerge = {
-                merging = account
-                sheet.close()
-            },
+            // 编辑面板留在下面，取消选择时回到它；合并成功后整页离开。
+            onMerge = { merging = account },
         )
     }
 
@@ -261,7 +261,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
         )
     }
 
-    merging?.takeIf { !editing }?.let { source ->
+    merging?.let { source ->
         val candidates = remember(source, accounts) { AccountRules.mergeCandidates(source, accounts) }
         EntryPickerSheet(
             title = stringResource(R.string.account_merge),
@@ -291,6 +291,8 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
             onDismiss = { mergeRequest = null },
             onMerged = {
                 mergeRequest = null
+                // 编辑面板有自己的窗口，不会跟着页面一起淡出，先关掉。
+                editing = false
                 // 源账户已删除：返回并打开合并后的目标账户。
                 navController.popBackStack()
                 navController.navigate(Routes.accountDetail(targetId))
@@ -311,6 +313,7 @@ fun AccountDetailScreen(container: AppContainer, navController: NavHostControlle
 private fun BalanceHeader(
     target: AccountWithBalance,
     today: LocalDate,
+    base: String?,
     onCalibrate: () -> Unit,
     onRestore: () -> Unit,
     onPurge: () -> Unit,
@@ -333,8 +336,8 @@ private fun BalanceHeader(
             Text(
                 stringResource(
                     R.string.account_estimate,
-                    signedMoney(target.balance + accrued, account.currency),
-                    signedMoney(accrued, account.currency),
+                    accountMoney(target.balance + accrued, account.currency, base),
+                    accountMoney(accrued, account.currency, base),
                 ),
                 style = small,
                 color = MaterialTheme.colorScheme.primary,
@@ -354,7 +357,7 @@ private fun BalanceHeader(
             stringResource(
                 R.string.account_detail_summary,
                 accountTypeLabel(account.type),
-                signedMoney(account.initialBalance, account.currency),
+                accountMoney(account.initialBalance, account.currency, base),
             ),
             style = small,
             color = muted,

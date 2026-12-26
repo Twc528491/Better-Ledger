@@ -38,8 +38,10 @@ class PendingPaymentsViewModel(private val container: AppContainer) : ViewModel(
         container.categoryRepository.observeAll(),
     ) { pending, ledgers, accounts, categories ->
         val ledgerNames = ledgers.associate { it.id to it.name }.takeIf { it.size > 1 }.orEmpty()
-        val accountNames = accounts.associate { it.id to it.name }
-        val categoriesById = categories.associateBy { it.id }
+        // 与付款面板一致：预选的分类已删除、账户已归档时，当作没有预选。
+        val accountNames = accounts.filterNot { it.isArchived }.associate { it.id to it.name }
+        val active = categories.filterNot { it.isArchived }.associateBy { it.id }
+        val categoriesById = active.filterValues { it.parentId == null || it.parentId in active }
         PendingPaymentsUiState(
             loading = false,
             items = pending.map { payment ->

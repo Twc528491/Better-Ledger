@@ -1,6 +1,5 @@
 package io.github.twc528491.betterledger.ui.account
 
-import io.github.twc528491.betterledger.ui.common.fillColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -35,6 +34,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.ui.common.MINUS
+import io.github.twc528491.betterledger.ui.common.fillColor
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
 import io.github.twc528491.betterledger.util.Money
 
@@ -78,6 +79,8 @@ internal fun BalanceField(
     input: BalanceInput,
     onChange: (BalanceInput) -> Unit,
     currency: String,
+    /** 当前账本的本位币：相同时不写币种符号。 */
+    base: String?,
     /** 读屏标签；视觉上的标签由调用方自行放置。 */
     description: String,
     modifier: Modifier = Modifier,
@@ -113,7 +116,7 @@ internal fun BalanceField(
                     val faded = MaterialTheme.colorScheme.outline
                     if (!input.isBlank || blankHint == null) {
                         Text(
-                            (if (input.negative) "-" else "") + Money.symbolFor(currency),
+                            (if (input.negative) MINUS else "") + if (base == null || currency == base) "" else Money.symbolFor(currency),
                             style = textStyle,
                             color = if (input.isBlank && !input.negative) faded else textStyle.color,
                         )

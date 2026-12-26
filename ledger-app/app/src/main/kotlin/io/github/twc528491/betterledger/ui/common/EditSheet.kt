@@ -1,5 +1,6 @@
 package io.github.twc528491.betterledger.ui.common
 
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -149,7 +151,16 @@ fun EditSheet(
         state.busy = busy
     }
     // 必须是固定不变的函数：换了函数，Material 会重建面板状态，面板就会重新弹一次。
-    val confirm: (SheetValue) -> Boolean = remember(state) { { it != SheetValue.Hidden || state.mayHide } }
+    val context = LocalContext.current
+    val confirm: (SheetValue) -> Boolean = remember(state) {
+        val accessibility = context.getSystemService(AccessibilityManager::class.java)
+        ({ value ->
+            val allowed = value != SheetValue.Hidden || state.mayHide
+            // 读屏的“关闭工作表”与点外面是 Material 的同一个回调：开着读屏时要询问，不能没有反应。
+            if (!allowed && accessibility?.isTouchExplorationEnabled == true) state.leave { state.close() }
+            allowed
+        })
+    }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirm)
     LaunchedEffect(state.closing) {
         if (state.closing) {

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import io.github.twc528491.betterledger.LedgerApplication
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.backup.BackupConstants
@@ -57,6 +58,8 @@ import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.userMessage
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -94,8 +97,7 @@ fun BackupsScreen(container: AppContainer, navController: NavHostController) {
     }
     val export = { done: Int, failed: Int, write: suspend (Uri) -> Unit ->
         { uri: Uri? ->
-            if (uri != null) scope.launch {
-                val result = runCatching { write(uri) }
+            if (uri != null) scope.launchSurviving(context, { write(uri) }) { result ->
                 undo.show(context.getString(if (result.isSuccess) done else failed))
             }
             Unit
@@ -275,6 +277,16 @@ fun BackupsScreen(container: AppContainer, navController: NavHostController) {
             problem = it
         },
     )
+}
+
+/**
+ * 写文件不跟着页面走：从系统的文件选择器回来时安全锁可能刚好锁上，页面随后离开，
+ * 半途取消会留下一个空文件。页面还在时才用 [done] 报告结果。
+ */
+internal fun <T> CoroutineScope.launchSurviving(context: Context, work: suspend () -> T, done: (Result<T>) -> Unit) {
+    val result = CompletableDeferred<Result<T>>()
+    (context.applicationContext as LedgerApplication).launchBackground { result.complete(runCatching { work() }) }
+    launch { done(result.await()) }
 }
 
 /** 写入用户选的位置；打不开时抛出异常。 */

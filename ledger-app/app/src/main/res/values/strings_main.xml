@@ -197,7 +197,7 @@
     <string name="account_merge">合并到其他账户</string>
     <string name="account_merge_pick_subtitle">“%1$s”的全部账单与定时扣款将转到所选账户，随后删除“%1$s”</string>
     <string name="account_merge_no_candidates">没有可合并的同币种账户</string>
-    <string name="account_merge_title">合并账户</string>
+    <string name="account_merge_title">合并账户？</string>
     <string name="account_merge_impact">将把“%1$s”合并到“%2$s”：所有账本中的 %3$s和 %4$s改用“%2$s”。合并后“%2$s”的初始余额为 %5$s、起始日期为 %6$s，“%1$s”将被删除。</string>
     <plurals name="account_merge_tx_count">
         <item quantity="other">%1$d 笔账单（含回收站）</item>

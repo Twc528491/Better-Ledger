@@ -188,6 +188,7 @@ fun AccountsScreen(container: AppContainer, navController: NavHostController) {
         AccountSheet(
             account = null,
             currency = state.currency,
+            base = state.currency,
             // 新账户币种取当前账本本位币；创建后所有同币种账本均可使用。
             save = { form ->
                 container.accountRepository.addAccount(
