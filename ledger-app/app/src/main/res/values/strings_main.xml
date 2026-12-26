@@ -478,4 +478,7 @@
 
     <string name="home_auto_off_banner_title">已授予通知使用权，但实时记账还没开启</string>
     <string name="home_auto_off_banner_dismiss">不再提示</string>
+    <string name="add_choose_date_time">选择日期和时间</string>
+    <string name="add_wheel_hour">时</string>
+    <string name="add_wheel_minute">分</string>
 </resources>

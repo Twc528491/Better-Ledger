@@ -503,4 +503,7 @@
 
     <string name="home_auto_off_banner_title">Notification access is on, but live bookkeeping is off</string>
     <string name="home_auto_off_banner_dismiss">Dismiss</string>
+    <string name="add_choose_date_time">Choose date and time</string>
+    <string name="add_wheel_hour">Hour</string>
+    <string name="add_wheel_minute">Minute</string>
 </resources>

@@ -3,11 +3,11 @@ package io.github.twc528491.betterledger.ui.common
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -114,7 +114,8 @@ private fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier, en
 
 /**
  * 确认框：标题是“动作 + 对象？”，正文写后果，按钮就是动作本身。
- * [confirmLabel] 为 null 时只有一个“好的”（只说明原因）。[working] 时不能关闭也不能重复点。
+ * [confirmLabel] 为 null 时只有一个“好的”（只说明原因），[dismissLabel] 也为 null 时没有按钮。
+ * [working] 时不能关闭也不能重复点；[closeOnOutside] 为 false 时只能点按钮关闭。
  */
 @Composable
 fun LedgerConfirmDialog(
@@ -123,14 +124,15 @@ fun LedgerConfirmDialog(
     text: String? = null,
     confirmLabel: String? = null,
     onConfirm: () -> Unit = {},
-    dismissLabel: String = stringResource(if (confirmLabel == null) R.string.action_ok else R.string.action_cancel),
+    dismissLabel: String? = stringResource(if (confirmLabel == null) R.string.action_ok else R.string.action_cancel),
     danger: Boolean = true,
     confirmEnabled: Boolean = true,
     working: Boolean = false,
+    closeOnOutside: Boolean = true,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     Dialog(
-        onDismissRequest = { if (!working) onDismiss() },
+        onDismissRequest = { if (!working && closeOnOutside) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
@@ -157,11 +159,13 @@ fun LedgerConfirmDialog(
                     content?.invoke(this)
                 }
                 if (confirmLabel == null) {
-                    SecondaryButton(dismissLabel, onDismiss, Modifier.fillMaxWidth().padding(top = 20.dp), enabled = !working)
+                    if (dismissLabel != null) {
+                        SecondaryButton(dismissLabel, onDismiss, Modifier.fillMaxWidth().padding(top = 20.dp), enabled = !working)
+                    }
                 } else {
                     PairedButtons(
                         Modifier.padding(top = 20.dp),
-                        secondary = { SecondaryButton(dismissLabel, onDismiss, enabled = !working) },
+                        secondary = { SecondaryButton(dismissLabel.orEmpty(), onDismiss, enabled = !working) },
                         primary = {
                             if (danger) DangerButton(confirmLabel, onConfirm, enabled = confirmEnabled && !working)
                             else PrimaryButton(confirmLabel, onConfirm, enabled = confirmEnabled && !working)

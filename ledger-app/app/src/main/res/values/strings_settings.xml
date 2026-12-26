@@ -44,7 +44,7 @@
     <string name="set_merchants_subtitle">常去商家，记账快速选择</string>
     <string name="set_tags_title">标签</string>
     <string name="set_tags_subtitle">自定义标签，一笔可多个</string>
-    <string name="set_budgets_title">预算设置</string>
+    <string name="set_budgets_title">预算</string>
     <string name="set_budgets_subtitle">月总预算与分类预算</string>
     <string name="set_group_ledger">账本</string>
     <string name="set_ledgers_title">账本</string>
@@ -54,10 +54,10 @@
     <string name="set_ledger_purge_impact">会删除这个账本和里面的全部数据：%1$s。</string>
     <string name="set_list_separator">、</string>
     <string name="set_ledger_purge_confirm_label">输入“%1$s”确认</string>
-    <string name="set_restore_confirm_title">确认恢复</string>
+    <string name="set_restore_confirm_title">从这个备份恢复？</string>
     <string name="set_restore_working">正在恢复，请稍候…</string>
-    <string name="set_restore_warning">恢复会覆盖现有全部数据（恢复前将自动备份当前数据）。是否继续？</string>
-    <string name="set_restore_success">恢复成功</string>
+    <string name="set_restore_warning">会替换现在的全部数据。恢复前会先自动备份一次。</string>
+    <string name="set_restore_success">已恢复</string>
     <string name="set_restore_failed">恢复失败：%1$s</string>
     <string name="set_error_unknown_short">未知错误</string>
     <string name="set_purge_backup_failed">备份失败，未执行删除：%1$s</string>
@@ -65,7 +65,7 @@
     <string name="set_purge_working_backup">正在备份并删除…</string>
     <string name="set_purge_working">正在删除…</string>
     <string name="set_delete_failed">删除失败</string>
-    <string name="set_about_version" translatable="false">%1$s v%2$s</string>
+    <string name="set_about_version">版本</string>
     <plurals name="set_count_transactions_incl_bin">
         <item quantity="other">%1$d 笔账单（含回收站）</item>
     </plurals>
@@ -92,36 +92,36 @@
     <!-- 数据管理 -->
     <string name="set_backup_location_custom">自定义文件夹：%1$s</string>
     <string name="set_backup_location_default">默认目录：%1$s</string>
-    <string name="set_export_csv_done">CSV 已导出</string>
-    <string name="set_export_csv_failed">CSV 导出失败</string>
-    <string name="set_export_json_done">JSON 备份已导出</string>
-    <string name="set_export_json_failed">JSON 导出失败</string>
-    <string name="set_export_sqlite_done">SQLite 备份已导出</string>
-    <string name="set_export_sqlite_failed">SQLite 导出失败</string>
+    <string name="set_export_csv_done">已导出表格</string>
+    <string name="set_export_csv_failed">表格没有导出成功</string>
+    <string name="set_export_json_done">已导出完整备份</string>
+    <string name="set_export_json_failed">完整备份没有导出成功</string>
+    <string name="set_export_sqlite_done">已导出数据库文件</string>
+    <string name="set_export_sqlite_failed">数据库文件没有导出成功</string>
     <string name="set_group_backup">备份</string>
     <string name="set_backup_working">正在备份…</string>
     <string name="set_backup_now">立即备份</string>
     <string name="set_backup_last">上次备份：%1$s</string>
-    <string name="set_backup_never">尚未备份</string>
+    <string name="set_backup_never">从未备份</string>
     <string name="set_backup_time_unknown">时间未知</string>
     <string name="set_backup_fell_back">自定义文件夹无法访问，备份已保存到默认目录：%1$s</string>
     <string name="set_backup_done">已备份到 %1$s</string>
     <string name="set_backup_failed">备份失败：%1$s</string>
-    <string name="set_backups_title">备份管理</string>
-    <string name="set_group_export">导出到…</string>
-    <string name="set_export_csv">导出 CSV 到…</string>
-    <string name="set_export_csv_subtitle">Excel 可直接打开</string>
-    <string name="set_export_json">导出 JSON 到…</string>
-    <string name="set_export_json_subtitle">完整备份，自选保存位置</string>
-    <string name="set_export_sqlite">导出 SQLite 到…</string>
-    <string name="set_export_sqlite_subtitle">数据库文件</string>
+    <string name="set_backups_title">备份与恢复</string>
+    <string name="set_group_export">导出</string>
+    <string name="set_export_csv">表格</string>
+    <string name="set_export_csv_subtitle">CSV，可以用 Excel 打开</string>
+    <string name="set_export_json">完整备份</string>
+    <string name="set_export_json_subtitle">JSON，可以用来恢复</string>
+    <string name="set_export_sqlite">数据库文件</string>
+    <string name="set_export_sqlite_subtitle">SQLite</string>
     <string name="set_group_restore">恢复</string>
     <string name="set_restore_from_file">从文件恢复</string>
-    <string name="set_restore_from_file_subtitle">选择 JSON 或 SQLite 备份，整库覆盖</string>
+    <string name="set_restore_from_file_subtitle">会替换现在的全部数据，替换前自动备份</string>
     <string name="set_restore_footnote">恢复为整库覆盖，不做合并；恢复前会自动备份当前数据。</string>
 
     <!-- 备份管理 -->
-    <string name="set_backup_custom_folder_set">已改用自定义文件夹，之后的备份会保存到这里。</string>
+    <string name="set_backup_custom_folder_set">以后的备份会存到这个文件夹</string>
     <string name="set_backup_folder_unusable">无法使用该文件夹：%1$s</string>
     <string name="set_backup_saved_as">已另存备份</string>
     <string name="set_backup_save_as_failed">另存失败：%1$s</string>
@@ -132,25 +132,25 @@
     <string name="set_backup_change_folder">更改文件夹</string>
     <string name="set_backup_use_custom_folder">改用自定义文件夹</string>
     <string name="set_backup_pick_folder_subtitle">通过系统文件选择器选择</string>
-    <string name="set_backup_reset_folder">恢复为默认目录</string>
+    <string name="set_backup_reset_folder">恢复默认目录</string>
     <string name="set_backup_reset_folder_subtitle">自定义文件夹中已有的备份不会被删除</string>
-    <string name="set_backup_custom_unavailable_note">无法访问自定义文件夹（可能已被删除或授权失效）。自动备份与立即备份会暂时保存到默认目录，请重新选择文件夹或恢复默认目录。</string>
-    <string name="set_backup_default_shared_note">默认目录在文件管理器中可见，卸载应用后仍会保留。重新安装应用后，之前的备份不会出现在下方列表中，可在“数据管理 → 从文件恢复”中手动选择。</string>
-    <string name="set_backup_default_app_files_note">当前系统版本的默认目录为应用专属目录，卸载应用时会一并删除。如需长期保存，请改用自定义文件夹或使用“另存为…”。</string>
+    <string name="set_backup_custom_unavailable_note">打不开这个文件夹，可能已被删除或授权失效。备份会先存到默认目录，请重新选择文件夹。</string>
+    <string name="set_backup_default_shared_note">卸载应用后这里的备份仍会保留。重新安装后，用“备份与恢复 → 从文件恢复”选择它们。</string>
+    <string name="set_backup_default_app_files_note">卸载应用时，这里的备份会一起删除。想长期保存，请选择别的文件夹，或把备份另存出去。</string>
     <string name="set_group_auto_backup">自动备份</string>
     <string name="set_auto_backup">自动备份</string>
-    <string name="set_auto_backup_subtitle">每日一次；保留 7 个每日 + 4 个每周 + 12 个每月</string>
+    <string name="set_auto_backup_subtitle">每天一次，旧的会自动清理</string>
     <string name="set_backup_files">备份文件</string>
     <string name="set_backup_files_count">备份文件（%1$d）</string>
     <string name="set_backup_list_error">无法读取备份文件</string>
     <string name="set_backup_empty">还没有备份</string>
-    <string name="set_backup_empty_hint">点击“立即备份”创建第一个备份</string>
-    <string name="set_backup_list_footnote">点击备份可恢复、另存为或删除。只有“备份”会参与自动轮换，恢复前备份需手动清理。</string>
+    <string name="set_backup_empty_hint">在上一页点“立即备份”</string>
+    <string name="set_backup_list_footnote">自动备份的旧文件会自动清理，恢复前备份不会，需要自己删除。</string>
     <string name="set_backup_internal_count">应用内部的恢复前备份（%1$d）</string>
     <string name="set_backup_internal_footnote">当备份位置不可写时，恢复前备份会保存在应用内部，卸载应用时会一并删除。</string>
     <string name="set_backup_save_as">另存为…</string>
-    <string name="set_backup_delete_title">删除备份</string>
-    <string name="set_backup_delete_message">将删除备份文件“%1$s”，此操作无法撤销。</string>
+    <string name="set_backup_delete_title">删除这个备份文件？</string>
+    <string name="set_backup_delete_message">%1$s\n\n删除后无法恢复。</string>
     <string name="set_backup_delete_failed">删除失败：文件可能已被移动或不再属于本应用</string>
     <string name="set_backup_reset_message_shared">之后的备份将保存到“内部存储/Documents/LedgerBackups”。自定义文件夹中已有的备份会保留，但不再显示在列表中。</string>
     <string name="set_backup_reset_message_app">之后的备份将保存到应用专属目录。自定义文件夹中已有的备份会保留，但不再显示在列表中。</string>
@@ -213,7 +213,7 @@
     <string name="set_budgets_title_month">预算设置 · %1$s</string>
     <string name="set_budget_prev_month">上一月</string>
     <string name="set_budget_next_month">下一月</string>
-    <string name="set_budget_monthly_total">月总预算</string>
+    <string name="set_budget_monthly_total">每月总预算</string>
     <string name="set_budget_not_set">未设置</string>
     <string name="set_budget_used">已用 %1$s · %2$d%%</string>
     <string name="set_budget_category_section">分类预算</string>
@@ -228,7 +228,7 @@
 
     <!-- 定时扣款 -->
     <string name="set_recurring_add_fab">添加扣款</string>
-    <string name="set_recurring_info">只在本地账本生成普通支出记录，不会向商家或银行实际付款。</string>
+    <string name="set_recurring_info">到期时自动记一笔支出，不会真的付款。</string>
     <string name="set_recurring_info_detail">开始日期早于现在时会补记已到期扣款；每次最多补 200 笔。后台执行受系统省电和调度影响，打开应用时也会检查补记。</string>
     <string name="set_recurring_resumed">已恢复，将从当前时间起安排下一次扣款。</string>
     <string name="set_recurring_paused_notice">已暂停定时扣款。</string>
@@ -237,16 +237,16 @@
     <string name="set_recurring_empty">还没有定时扣款</string>
     <string name="set_recurring_empty_hint">添加后可设置金额、账户、支出分类、开始日期和重复周期。</string>
     <string name="set_recurring_saved">定时扣款已保存。</string>
-    <string name="set_recurring_delete_title">删除定时扣款？</string>
-    <string name="set_recurring_delete_message">将停止后续生成；已经生成的支出记录会保留。</string>
+    <string name="set_recurring_delete_title">删除“%1$s”？</string>
+    <string name="set_recurring_delete_message">以后不再自动记账，已经生成的账单会保留。删除后无法恢复。</string>
     <string name="set_recurring_deleted">定时扣款已删除。</string>
-    <string name="set_recurring_summary">%1$s · %2$s · %3$s</string>
+    <string name="set_recurring_summary">%1$s · %2$s</string>
     <string name="set_recurring_account_unavailable">账户不可用</string>
     <string name="set_recurring_category_unavailable">分类不可用</string>
     <string name="set_recurring_generate_failed">生成失败：%1$s</string>
     <string name="set_recurring_retry">重新检查</string>
     <string name="set_recurring_paused">已暂停</string>
-    <string name="set_recurring_next">下次：%1$s %2$s（%3$s）</string>
+    <string name="set_recurring_next">下次 %1$s</string>
     <string name="set_recurring_resume">恢复</string>
     <string name="set_recurring_pause">暂停</string>
     <string name="set_recurring_add_title">添加定时扣款</string>
@@ -276,7 +276,7 @@
     <string name="set_update_check_title">检查更新</string>
     <string name="set_update_check_subtitle">当前版本 v%1$s · 仅从 GitHub Releases 获取</string>
     <string name="set_update_auto_title">自动检查更新</string>
-    <string name="set_update_auto_subtitle">默认关闭；开启后每天最多检查一次 GitHub Releases</string>
+    <string name="set_update_auto_subtitle">每天最多一次，从 GitHub 获取</string>
     <string name="set_update_checking_title">正在检查更新</string>
     <string name="set_update_checking_message">正在连接 GitHub Releases…</string>
     <string name="set_update_up_to_date_title">已是最新版本</string>
@@ -290,24 +290,24 @@
     <string name="set_update_downloading_progress">已下载 %1$s / %2$s（%3$d%%）</string>
     <string name="set_update_downloading_indeterminate">已下载 %1$s…</string>
     <string name="set_update_verifying_title">正在校验安装包</string>
-    <string name="set_update_verifying_message">正在核对签名证书与 SHA-256 完整性…</string>
+    <string name="set_update_verifying_message">正在核对签名和内容…</string>
     <string name="set_update_ready_title">更新已就绪</string>
-    <string name="set_update_ready_message">v%1$s 已通过签名与完整性校验，点击下方按钮调用系统安装器覆盖升级。</string>
+    <string name="set_update_ready_message">v%1$s 已通过签名和内容校验，可以覆盖安装，数据会保留。</string>
     <string name="set_update_permission_title">需要安装权限</string>
     <string name="set_update_permission_message">请先在系统设置中允许本应用安装未知应用，返回后即可继续安装 v%1$s。</string>
     <string name="set_update_action_grant_permission">前往授权</string>
     <string name="set_update_action_install">立即安装</string>
     <string name="set_update_error_title">更新失败</string>
-    <string name="set_update_error_check_network">无法连接 GitHub 检查更新，请检查网络或直接在浏览器中打开 Releases 页。</string>
-    <string name="set_update_error_download_network">下载更新包失败，可能是当前网络访问 GitHub 不稳定，可在浏览器中打开 Releases 页手动下载。</string>
-    <string name="set_update_error_verification">安装包安全校验未通过（签名或 SHA-256 不一致），已自动删除该文件。</string>
+    <string name="set_update_error_check_network">连不上 GitHub，请检查网络后重试。</string>
+    <string name="set_update_error_download_network">更新包没有下载完，可能是网络连不上 GitHub。可以重试，也可以在浏览器里下载。</string>
+    <string name="set_update_error_verification">安装包的签名或内容不符，已删除这个文件。</string>
     <string name="set_update_error_unsupported_sdk">发现新版本 v%1$s，但需要 Android API %2$d 或更高系统版本。</string>
-    <string name="set_update_error_install_launch">无法唤起系统安装器，可在浏览器中打开 Releases 页手动下载安装。</string>
-    <string name="set_update_open_releases">在浏览器中打开 Releases 页</string>
+    <string name="set_update_error_install_launch">没有打开系统安装器，可以在浏览器里下载后手动安装。</string>
+    <string name="set_update_open_releases">在浏览器中打开下载页</string>
 
     <!-- 自动记账与支付感应 -->
     <string name="set_auto_bookkeeping_service_label">Better Ledger 支付通知感应</string>
-    <string name="set_auto_bookkeeping_title">自动记账与支付感应</string>
+    <string name="set_auto_bookkeeping_title">自动记账</string>
     <string name="set_auto_bookkeeping_subtitle">实时支付感应、待确认收件箱、权限引导与运行诊断</string>
     <string name="set_auto_bookkeeping_live_on">实时记账：开</string>
     <string name="set_auto_bookkeeping_live_off">实时记账：关</string>
@@ -469,4 +469,44 @@
     <string name="set_category_empty_hint">点右上角的加号新建，或补充常用分类</string>
     <string name="set_category_purge_children">已删除的二级分类也会一起删除：%1$s。</string>
     <string name="set_choose_icon">选择图标</string>
+    <string name="set_group_automatic">自动</string>
+    <string name="set_group_data_app">数据与应用</string>
+    <string name="set_status_on">已开启</string>
+    <string name="set_status_off">未开启</string>
+    <string name="set_status_attention">需要处理</string>
+    <plurals name="set_recurring_active_count">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
+    <plurals name="set_recurring_failed_count">
+        <item quantity="other">%1$d 项失败</item>
+    </plurals>
+    <string name="set_update_checking">正在检查</string>
+    <string name="set_update_up_to_date">已是最新版本</string>
+    <string name="set_budget_per_month">每月 %1$s</string>
+    <string name="set_budget_set_total">设置每月总预算</string>
+    <string name="set_budget_spent">已用 %1$s</string>
+    <string name="set_budget_left">还剩 %1$s</string>
+    <string name="set_budget_over">超出 %1$s</string>
+    <string name="set_budget_spent_left">已用 %1$s，还剩 %2$s</string>
+    <string name="set_budget_add_section">添加分类预算</string>
+    <string name="set_budget_pick_month">选择月份</string>
+    <string name="set_budget_carry_over_failed">没有沿用成功，请重试</string>
+    <string name="undo_budget_deleted">已删除“%1$s”的预算</string>
+    <string name="set_recurring_new">新建定时扣款</string>
+    <string name="set_recurring_group_active">进行中</string>
+    <string name="set_recurring_group_paused">已暂停</string>
+    <string name="set_recurring_repeat">重复</string>
+    <string name="set_recurring_start">开始</string>
+    <string name="set_recurring_backfill_note">会补记从这天起已经到期的扣款。</string>
+    <string name="set_schedule_weekly">每%1$s</string>
+    <string name="set_schedule_monthly">每月 %1$d 日</string>
+    <string name="set_schedule_yearly">每年 %1$s</string>
+    <string name="set_backup_last_label">上次备份</string>
+    <string name="set_backup_location">保存位置</string>
+    <plurals name="set_backup_file_count">
+        <item quantity="other">%1$d 个</item>
+    </plurals>
+    <string name="set_backup_pick_folder">选择文件夹</string>
+    <string name="set_backup_reset_title">恢复默认目录？</string>
+    <string name="set_backup_internal">应用内部的恢复前备份</string>
 </resources>

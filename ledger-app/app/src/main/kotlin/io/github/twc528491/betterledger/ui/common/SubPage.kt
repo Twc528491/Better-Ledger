@@ -292,9 +292,11 @@ fun PageSwitchRow(
     icon: ImageVector? = null,
     subtitle: String? = null,
     enabled: Boolean = true,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
     contentPadding: PaddingValues = PaddingValues(horizontal = PageMargin, vertical = 6.dp),
 ) = PageRow(
     title = title,
+    titleColor = titleColor,
     modifier = modifier
         .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
         .alpha(if (enabled) 1f else 0.5f),

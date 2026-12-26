@@ -2,21 +2,20 @@ package io.github.twc528491.betterledger.ui.settings
 
 import android.net.Uri
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.backup.BackupRepository
@@ -24,10 +23,7 @@ import io.github.twc528491.betterledger.data.backup.RestoreOutcome
 import io.github.twc528491.betterledger.ui.common.CheckRow
 import io.github.twc528491.betterledger.ui.common.FieldError
 import io.github.twc528491.betterledger.ui.common.LedgerConfirmDialog
-import io.github.twc528491.betterledger.ui.common.rememberHapticConfirm
 import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
-import io.github.twc528491.betterledger.ui.common.rememberHapticReject
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 import io.github.twc528491.betterledger.util.UserFacingException
 import io.github.twc528491.betterledger.util.toUiText
 import io.github.twc528491.betterledger.util.userMessage
@@ -41,62 +37,87 @@ data class RestoreRequest(
 )
 
 /**
- * 恢复确认与执行（数据管理页与备份管理页共用）。
+ * 从备份恢复的确认与执行（备份与恢复、备份文件两页共用）。
  * JSON 恢复成功后回退失效的当前账本；SQLite 恢复成功后重启应用。
- * [onFinished] 收到要提示给用户的结果文案。
  */
 @Composable
 fun RestoreConfirmDialog(
     container: AppContainer,
     request: RestoreRequest?,
     onDismiss: () -> Unit,
-    onFinished: (String) -> Unit,
+    onRestored: () -> Unit,
+    /** 失败的原因较长，由页面用对话框显示。 */
+    onFailed: (String) -> Unit,
 ) {
     // 先于提前返回创建，保证恢复过程中对话框关闭也不会取消协程
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val hapticConfirm = rememberHapticConfirm()
-    val hapticReject = rememberHapticReject()
     var working by remember(request) { mutableStateOf(false) }
     if (request == null) return
 
-    AlertDialog(
-        onDismissRequest = { if (!working) onDismiss() },
-        title = { Text(stringResource(R.string.set_restore_confirm_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
-                request.displayName?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(stringResource(if (working) R.string.set_restore_working else R.string.set_restore_warning))
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !working, onClick = {
-                hapticConfirm()
-                working = true
-                scope.launch {
-                    val result = container.backupRepository.restoreFromUri(request.uri, request.displayName)
-                    result.onSuccess { outcome ->
+    LedgerConfirmDialog(
+        title = stringResource(R.string.set_restore_confirm_title),
+        text = stringResource(if (working) R.string.set_restore_working else R.string.set_restore_warning),
+        confirmLabel = stringResource(R.string.action_restore),
+        working = working,
+        onDismiss = onDismiss,
+        onConfirm = {
+            working = true
+            scope.launch {
+                container.backupRepository.restoreFromUri(request.uri, request.displayName)
+                    .onSuccess { outcome ->
                         when (outcome) {
                             RestoreOutcome.JSON_RESTORED -> {
                                 container.ledgerRepository.fallbackCurrentLedgerIfInvalid()
-                                onFinished(context.getString(R.string.set_restore_success))
+                                onRestored()
                             }
                             RestoreOutcome.SQLITE_RESTART_REQUIRED -> BackupRepository.restartApp(context)
                         }
-                    }.onFailure {
-                        hapticReject()
-                        onFinished(context.getString(R.string.set_restore_failed, it.userMessage(context)))
                     }
-                    working = false
-                }
-            }) { Text(stringResource(R.string.action_restore)) }
+                    .onFailure { onFailed(context.getString(R.string.set_restore_failed, it.userMessage(context))) }
+                working = false
+            }
         },
-        dismissButton = {
-            TextButton(enabled = !working, onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+    ) {
+        request.displayName?.let {
+            Text(
+                it,
+                Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 不能恢复的单项删除（定时扣款、校准记录、备份文件、通知样本）：先确认，失败原因写在框里。 */
+@Composable
+fun DeleteDialog(
+    title: String,
+    text: String?,
+    onDismiss: () -> Unit,
+    delete: suspend () -> Result<*>,
+    onDeleted: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var working by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LedgerConfirmDialog(
+        title = title,
+        text = text,
+        confirmLabel = stringResource(R.string.action_delete),
+        working = working,
+        onDismiss = onDismiss,
+        onConfirm = {
+            working = true
+            error = null
+            scope.launch {
+                delete().onSuccess { onDeleted() }.onFailure { error = it.userMessage(context, R.string.set_delete_failed) }
+                working = false
+            }
         },
-    )
+    ) { FieldError(error) }
 }
 
 /**

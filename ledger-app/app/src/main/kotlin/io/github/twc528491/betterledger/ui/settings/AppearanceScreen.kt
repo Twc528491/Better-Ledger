@@ -70,7 +70,7 @@ import java.time.LocalDate
 /** 设置 → 外观：风格、主题色和深色模式。点一下立即生效，上方的预览和整个应用一起变。 */
 @Composable
 fun AppearanceScreen(container: AppContainer, navController: NavHostController) {
-    val vm: SettingsViewModel = viewModel { SettingsViewModel(container.ledgerRepository, container.settings) }
+    val vm: SettingsViewModel = viewModel { SettingsViewModel(container.settings) }
     val state by vm.uiState.collectAsStateWithLifecycle()
     val hapticNavigation = rememberHapticNavigation()
     AppearanceContent(

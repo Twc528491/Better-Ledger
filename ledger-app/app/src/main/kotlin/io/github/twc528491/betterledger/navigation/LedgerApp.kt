@@ -30,13 +30,13 @@ import io.github.twc528491.betterledger.ui.account.CalibrationListScreen
 import io.github.twc528491.betterledger.ui.common.rememberHapticNavigation
 import io.github.twc528491.betterledger.ui.common.rememberHapticStrong
 import io.github.twc528491.betterledger.ui.home.HomeScreen
+import io.github.twc528491.betterledger.ui.settings.AboutScreen
 import io.github.twc528491.betterledger.ui.settings.AppearanceScreen
 import io.github.twc528491.betterledger.ui.settings.AutoBookkeepingScreen
+import io.github.twc528491.betterledger.ui.settings.BackupFilesScreen
 import io.github.twc528491.betterledger.ui.settings.BackupsScreen
-import io.github.twc528491.betterledger.ui.settings.BookkeepingSettingsScreen
 import io.github.twc528491.betterledger.ui.settings.BudgetsScreen
 import io.github.twc528491.betterledger.ui.settings.CategoriesScreen
-import io.github.twc528491.betterledger.ui.settings.DataScreen
 import io.github.twc528491.betterledger.ui.settings.LedgersScreen
 import io.github.twc528491.betterledger.ui.settings.MerchantsScreen
 import io.github.twc528491.betterledger.ui.settings.NotificationSamplesScreen
@@ -65,13 +65,13 @@ object Routes {
     const val MAIN = "main"
     const val SETTINGS = "settings"
     const val APPEARANCE = "appearance"
-    const val BOOKKEEPING_SETTINGS = "bookkeeping_settings"
     const val ADD = "add?txId={txId}&type={type}&amount={amount}&accountId={accountId}&ledgerId={ledgerId}"
     const val RECYCLE = "recycle"
     const val CATEGORIES = "categories"
     const val BUDGETS = "budgets"
-    const val DATA = "data"
     const val BACKUPS = "backups"
+    const val BACKUP_FILES = "backup_files"
+    const val ABOUT = "about"
     const val MERCHANTS = "merchants"
     const val TAGS = "tags"
     const val LEDGERS = "ledgers"
@@ -162,7 +162,6 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.AUTO_BOOKKEEPING) { AutoBookkeepingScreen(container, navController) }
             composable(Routes.NOTIFICATION_SAMPLES) { NotificationSamplesScreen(container, navController) }
             composable(Routes.PENDING_PAYMENTS) { PendingPaymentsScreen(container, navController) }
-            composable(Routes.BOOKKEEPING_SETTINGS) { BookkeepingSettingsScreen(container, navController) }
             composable(Routes.ADD, arguments = Routes.ADD_ARGUMENTS) { entry ->
                 val txId = entry.arguments?.getString("txId")?.ifEmpty { null }
                 val prefill = remember(entry) { Routes.addPrefill(entry.arguments) }
@@ -171,7 +170,8 @@ fun LedgerApp(container: AppContainer) {
             composable(Routes.RECYCLE) { RecycleBinScreen(container, navController) }
             composable(Routes.CATEGORIES) { CategoriesScreen(container, navController) }
             composable(Routes.BUDGETS) { BudgetsScreen(container, navController) }
-            composable(Routes.DATA) { DataScreen(container, navController) }
+            composable(Routes.ABOUT) { AboutScreen(container, navController) }
+            composable(Routes.BACKUP_FILES) { BackupFilesScreen(container, navController) }
             composable(Routes.BACKUPS) { BackupsScreen(container, navController) }
             composable(Routes.MERCHANTS) { MerchantsScreen(container, navController) }
             composable(Routes.LEDGERS) { LedgersScreen(container, navController) }

@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.local.database.AppDatabase
+import io.github.twc528491.betterledger.data.repository.BudgetRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
 import io.github.twc528491.betterledger.data.repository.MerchantRepository
@@ -124,6 +125,28 @@ class OptionEditTest {
         merchants.setArchived(shop.id, false).getOrThrow()
         assertEquals(setOf(transit), merchants.getCategoryIdsByMerchant(shop.id))
         assertFalse(merchants.getByLedger(ledgerId).single().isArchived)
+    }
+
+    @Test
+    fun undoingABudgetDeletionGoesBackToItsOwnMonthAndNeverOverwrites() = runBlocking {
+        val budgets = BudgetRepository(db, categories)
+        val food = db.categoryDao().getByLedger(ledgerId).first { it.name == "餐饮" }.id
+        budgets.setBudget(ledgerId, "2026-11", food, 80_000, "CNY").getOrThrow()
+        budgets.setBudget(ledgerId, "2026-11", null, 500_000, "CNY").getOrThrow()
+        val removed = budgets.getByMonth(ledgerId, "2026-11").first { it.categoryId == food }
+        budgets.deleteBudget(removed.ledgerId, removed.month, removed.categoryId).getOrThrow()
+
+        // 期间切换了账本，仍写回原来的账本和月份。
+        val other = ledgers.createLedger("旅行").id
+        assertTrue(budgets.restoreBudget(removed).getOrThrow())
+        assertTrue(budgets.getByMonth(other, "2026-11").isEmpty())
+        assertEquals(setOf(null to 500_000L, food to 80_000L), budgets.getByMonth(ledgerId, "2026-11").map { it.categoryId to it.amount }.toSet())
+
+        // 已经重新设过就不覆盖。
+        budgets.deleteBudget(ledgerId, "2026-11", food).getOrThrow()
+        budgets.setBudget(ledgerId, "2026-11", food, 90_000, "CNY").getOrThrow()
+        assertFalse(budgets.restoreBudget(removed).getOrThrow())
+        assertEquals(90_000L, budgets.getByMonth(ledgerId, "2026-11").first { it.categoryId == food }.amount)
     }
 
     @Test

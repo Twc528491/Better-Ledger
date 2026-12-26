@@ -9,10 +9,10 @@ import io.github.twc528491.betterledger.domain.calc.BudgetCarryOver
 import io.github.twc528491.betterledger.domain.model.Budget
 import io.github.twc528491.betterledger.util.TimeUtils
 import io.github.twc528491.betterledger.util.UserFacingException
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import java.time.YearMonth
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /** 某预算的执行情况（供 UI 展示）。 */
 data class BudgetProgress(
@@ -123,11 +123,34 @@ class BudgetRepository(
         Result.failure(e)
     }
 
-    suspend fun deleteBudget(ledgerId: String, month: String, categoryId: String?): Result<Unit> = try {
+    suspend fun deleteBudget(ledgerId: String, month: String, categoryId: String?): Result<Unit> = runRepo {
         budgetDao.delete(ledgerId, month, categoryId)
-        Result.success(Unit)
-    } catch (e: Exception) {
-        Result.failure(e)
+    }
+
+    /**
+     * 撤销删除：按删除时记住的 [removed] 写回原来的账本、月份和分类，与页面当前显示哪个月无关。
+     * 那一项在这期间已经重新设过就不覆盖，返回 false。
+     */
+    suspend fun restoreBudget(removed: Budget): Result<Boolean> = runRepo {
+        database.withTransaction {
+            if (budgetDao.findByMonthAndCategory(removed.ledgerId, removed.month, removed.categoryId) != null) return@withTransaction false
+            if (removed.categoryId != null && categoryRepository.getById(removed.categoryId) == null) {
+                throw UserFacingException(R.string.err_category_not_found)
+            }
+            budgetDao.insert(
+                BudgetEntity(
+                    id = removed.id,
+                    ledgerId = removed.ledgerId,
+                    month = removed.month,
+                    categoryId = removed.categoryId,
+                    amount = removed.amount,
+                    currency = removed.currency,
+                    createdAt = removed.createdAt,
+                    updatedAt = TimeUtils.now(),
+                ),
+            )
+            true
+        }
     }
 
     /**

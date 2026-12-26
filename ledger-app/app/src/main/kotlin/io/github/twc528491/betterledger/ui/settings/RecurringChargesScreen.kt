@@ -1,84 +1,92 @@
 package io.github.twc528491.betterledger.ui.settings
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.EventRepeat
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.repository.RecurringChargeDraft
+import io.github.twc528491.betterledger.data.storedMessageText
+import io.github.twc528491.betterledger.domain.calc.CategoryTree
 import io.github.twc528491.betterledger.domain.model.Account
 import io.github.twc528491.betterledger.domain.model.Category
+import io.github.twc528491.betterledger.domain.model.CategoryType
+import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.domain.model.RecurrenceFrequency
 import io.github.twc528491.betterledger.domain.model.RecurringCharge
+import io.github.twc528491.betterledger.ui.common.AccountBadge
+import io.github.twc528491.betterledger.ui.common.AmountDraft
 import io.github.twc528491.betterledger.ui.common.CategoryBadge
+import io.github.twc528491.betterledger.ui.common.EditSheet
 import io.github.twc528491.betterledger.ui.common.EmptyState
-import io.github.twc528491.betterledger.ui.common.LedgerButton
-import io.github.twc528491.betterledger.ui.common.MoneyText
-import io.github.twc528491.betterledger.ui.common.cardColor
-import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.rememberHapticDelete
+import io.github.twc528491.betterledger.ui.common.FieldError
+import io.github.twc528491.betterledger.ui.common.GroupDivider
+import io.github.twc528491.betterledger.ui.common.InlineTextButton
+import io.github.twc528491.betterledger.ui.common.LedgerGroupLabel
+import io.github.twc528491.betterledger.ui.common.LedgerIcons
+import io.github.twc528491.betterledger.ui.common.LedgerSubPage
+import io.github.twc528491.betterledger.ui.common.PageAction
+import io.github.twc528491.betterledger.ui.common.PageHint
+import io.github.twc528491.betterledger.ui.common.SegmentedControl
+import io.github.twc528491.betterledger.ui.common.SheetAmountField
+import io.github.twc528491.betterledger.ui.common.SheetFieldDivider
+import io.github.twc528491.betterledger.ui.common.SheetHeaderAction
+import io.github.twc528491.betterledger.ui.common.SheetLabel
+import io.github.twc528491.betterledger.ui.common.SheetPickerRow
+import io.github.twc528491.betterledger.ui.common.SheetSwitchRow
+import io.github.twc528491.betterledger.ui.common.SheetTextField
+import io.github.twc528491.betterledger.ui.common.amountText
+import io.github.twc528491.betterledger.ui.common.dateTimeText
+import io.github.twc528491.betterledger.ui.common.isLargeFont
+import io.github.twc528491.betterledger.ui.common.rememberEditSheetState
+import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
+import io.github.twc528491.betterledger.ui.theme.PageMargin
+import io.github.twc528491.betterledger.ui.transaction.DateWheelSheet
+import io.github.twc528491.betterledger.ui.transaction.EntryPickerOption
+import io.github.twc528491.betterledger.ui.transaction.EntryPickerSheet
 import io.github.twc528491.betterledger.util.DateLabels
-import io.github.twc528491.betterledger.util.Money
+import io.github.twc528491.betterledger.util.UserFacingException
 import io.github.twc528491.betterledger.util.userMessage
 import io.github.twc528491.betterledger.viewmodel.RecurringChargesViewModel
+import io.github.twc528491.betterledger.worker.RecurringChargeScheduler
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** 定时扣款：进行中和已暂停两组；点一行编辑，生成失败的原因和“重新检查”直接写在行内。 */
 @Composable
 fun RecurringChargesScreen(container: AppContainer, navController: NavHostController) {
     val vm: RecurringChargesViewModel = viewModel {
@@ -90,471 +98,153 @@ fun RecurringChargesScreen(container: AppContainer, navController: NavHostContro
         )
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val repository = container.recurringChargeRepository
     val context = LocalContext.current
-    val appContext = context.applicationContext
-    var editorVisible by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<RecurringCharge?>(null) }
-    var deleting by remember { mutableStateOf<RecurringCharge?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    val hapticDelete = rememberHapticDelete()
+    val undo = rememberUndoRunner()
+    val scope = rememberCoroutineScope()
+    var creating by remember { mutableStateOf(false) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    val catchUp = { RecurringChargeScheduler.enqueueCatchUp(context.applicationContext) }
+    val (paused, active) = state.charges.partition { it.isPaused }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.set_recurring_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                containerColor = MaterialTheme.colorScheme.inverseSurface,
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                onClick = {
-                    editing = null
-                    editorVisible = true
-                },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.set_recurring_add_fab)) },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = LedgerSpacing.md, top = LedgerSpacing.xs, end = LedgerSpacing.md, bottom = 112.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(LedgerSpacing.sm),
-        ) {
-            item {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = fillColor(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(modifier = Modifier.padding(LedgerSpacing.md)) {
-                        Icon(
-                            Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(LedgerSpacing.sm))
-                        Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xxs)) {
-                            Text(stringResource(R.string.set_recurring_info), style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                stringResource(R.string.set_recurring_info_detail),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            if (notice != null) {
-                item {
-                    Text(
-                        notice.orEmpty(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            if (state.ledger == null) {
-                item {
-                    Text(
-                        stringResource(R.string.set_recurring_no_ledger),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else if (state.charges.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Outlined.EventRepeat,
-                        title = stringResource(R.string.set_recurring_empty),
-                        subtitle = stringResource(R.string.set_recurring_empty_hint),
-                    )
-                }
-            } else {
-                items(state.charges, key = { it.id }) { charge ->
-                    RecurringChargeCard(
-                        charge = charge,
-                        account = state.accounts.firstOrNull { it.id == charge.accountId },
-                        category = state.expenseCategories.firstOrNull { it.id == charge.categoryId },
-                        onEdit = {
-                            editing = charge
-                            editorVisible = true
-                            notice = null
-                        },
-                        onPauseToggle = {
-                            vm.setPaused(charge.id, !charge.isPaused) { result ->
-                                notice = result.exceptionOrNull()?.userMessage(context)
-                                    ?: context.getString(
-                                        if (charge.isPaused) R.string.set_recurring_resumed else R.string.set_recurring_paused_notice,
-                                    )
-                                if (result.isSuccess && charge.isPaused) {
-                                    io.github.twc528491.betterledger.worker.RecurringChargeScheduler.enqueueCatchUp(
-                                        appContext,
-                                    )
-                                }
-                            }
-                        },
-                        onRetry = {
-                            vm.retry(charge.id) { result ->
-                                notice = result.exceptionOrNull()?.userMessage(context)
-                                    ?: context.getString(R.string.set_recurring_retry_done)
-                                if (result.isSuccess) {
-                                    io.github.twc528491.betterledger.worker.RecurringChargeScheduler.enqueueCatchUp(
-                                        appContext,
-                                    )
-                                }
-                            }
-                        },
-                        onDelete = { deleting = charge },
-                    )
-                }
-            }
-        }
-    }
-
-    if (editorVisible) {
-        RecurringChargeEditor(
-            charge = editing,
-            accounts = state.accounts,
-            categories = state.expenseCategories,
-            currency = state.ledger?.baseCurrency ?: "CNY",
-            ledgerId = state.ledger?.id.orEmpty(),
-            onDismiss = { editorVisible = false },
-            onSave = { id, draft, complete ->
-                vm.save(id, draft) { result ->
-                    complete(result)
-                    if (result.isSuccess) {
-                        editorVisible = false
-                        notice = context.getString(R.string.set_recurring_saved)
-                        io.github.twc528491.betterledger.worker.RecurringChargeScheduler.enqueueCatchUp(
-                            appContext,
-                        )
-                    } else {
-                        notice = null
-                    }
-                }
-            },
-        )
-    }
-
-    deleting?.let { charge ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(stringResource(R.string.set_recurring_delete_title)) },
-            text = { Text(stringResource(R.string.set_recurring_delete_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    hapticDelete()
-                    vm.delete(charge.id) { result ->
-                        notice = result.exceptionOrNull()?.userMessage(context)
-                            ?: context.getString(R.string.set_recurring_deleted)
-                        if (result.isSuccess) deleting = null
-                    }
-                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
-    }
-}
-
-@Composable
-private fun RecurringChargeCard(
-    charge: RecurringCharge,
-    account: Account?,
-    category: Category?,
-    onEdit: () -> Unit,
-    onPauseToggle: () -> Unit,
-    onRetry: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = cardColor(),
-        modifier = Modifier.fillMaxWidth(),
+    LedgerSubPage(
+        title = stringResource(R.string.set_recurring_title),
+        onBack = { navController.popBackStack() },
+        snackbar = undo.snackbar,
+        ready = state.ledger != null,
+        actions = { PageAction(LedgerIcons.Add, stringResource(R.string.set_recurring_new)) { creating = true } },
     ) {
-        Column(
-            modifier = Modifier.padding(start = LedgerSpacing.md, end = LedgerSpacing.md, top = 14.dp, bottom = LedgerSpacing.xxs),
-            verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xxs),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (category != null) {
-                    CategoryBadge(
-                        name = category.name,
-                        type = category.type,
-                        sizeDp = 36,
-                        visualKey = category.id,
-                        iconKey = category.iconKey,
-                    )
-                    Spacer(Modifier.width(LedgerSpacing.sm))
-                }
-                Column(modifier = Modifier.weight(1f).padding(end = LedgerSpacing.xs)) {
-                    Text(
-                        charge.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (charge.isPaused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        stringResource(
-                            R.string.set_recurring_summary,
-                            frequencyLabel(charge.frequency),
-                            account?.name ?: stringResource(R.string.set_recurring_account_unavailable),
-                            category?.name ?: stringResource(R.string.set_recurring_category_unavailable),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                MoneyText(
-                    text = Money.formatWithCurrency(charge.amount, charge.currency),
-                    color = if (charge.isPaused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                )
+        if (state.charges.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(LedgerIcons.Repeat, stringResource(R.string.set_recurring_empty), stringResource(R.string.set_recurring_info))
             }
-            Spacer(Modifier.height(LedgerSpacing.xxs))
-            when {
-                charge.lastError != null -> {
-                    Text(
-                        stringResource(R.string.set_recurring_generate_failed, recurringErrorText(charge)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    TextButton(onClick = onRetry) { Text(stringResource(R.string.set_recurring_retry)) }
-                }
-                charge.isPaused -> Text(
-                    stringResource(R.string.set_recurring_paused),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                else -> {
-                    val locale = LocalConfiguration.current.locales[0]
-                    val nextAt = Instant.ofEpochMilli(charge.nextDueAt).atZone(charge.zoneId)
-                    Text(
-                        stringResource(
-                            R.string.set_recurring_next,
-                            DateLabels.fullDate(nextAt.toLocalDate(), locale),
-                            DateTimeFormatter.ofPattern("HH:mm").format(nextAt),
-                            charge.zoneId.id,
-                        ),
-                        style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        }
+        val row: @Composable (RecurringCharge) -> Unit = { charge ->
+            RecurringRow(
+                charge = charge,
+                account = state.accounts.firstOrNull { it.id == charge.accountId },
+                category = state.expenseCategories.firstOrNull { it.id == charge.categoryId },
+                onClick = { editingId = charge.id },
+                onRetry = {
+                    scope.launch {
+                        repository.retry(charge.id).onSuccess { catchUp() }
+                            .onFailure { undo.show(it.userMessage(context, R.string.set_save_failed)) }
+                    }
+                },
+            )
+        }
+        if (active.isNotEmpty()) {
+            item(key = "active") { LedgerGroupLabel(stringResource(R.string.set_recurring_group_active)) }
+            items(active, key = { it.id }) { row(it) }
+        }
+        if (paused.isNotEmpty()) {
+            item(key = "paused") {
+                if (active.isNotEmpty()) GroupDivider()
+                LedgerGroupLabel(stringResource(R.string.set_recurring_group_paused))
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LedgerSpacing.xxs),
-            ) {
-                TextButton(onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
-                TextButton(onClick = onPauseToggle) {
-                    Text(stringResource(if (charge.isPaused) R.string.set_recurring_resume else R.string.set_recurring_pause))
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
+            items(paused, key = { it.id }) { row(it) }
+        }
+        if (state.charges.isNotEmpty()) {
+            item(key = "hint") {
+                GroupDivider()
+                PageHint(stringResource(R.string.set_recurring_info), Modifier.padding(top = 4.dp))
             }
+        }
+    }
+
+    val editing = editingId?.let { id -> state.charges.firstOrNull { it.id == id } }
+    state.ledger?.takeIf { creating || editing != null }?.let { ledger ->
+        key(editingId) {
+            RecurringSheet(
+                charge = editing,
+                ledger = ledger,
+                accounts = state.accounts,
+                categories = state.expenseCategories,
+                save = { draft -> repository.save(editing?.id, draft).onSuccess { catchUp() } },
+                setPaused = { value ->
+                    repository.setPaused(editing!!.id, value).onSuccess { if (!value) catchUp() }
+                },
+                delete = { repository.delete(editing!!.id) },
+                onDismiss = {
+                    creating = false
+                    editingId = null
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun RecurringChargeEditor(
-    charge: RecurringCharge?,
-    accounts: List<Account>,
-    categories: List<Category>,
-    currency: String,
-    ledgerId: String,
-    onDismiss: () -> Unit,
-    onSave: (String?, RecurringChargeDraft, (Result<RecurringCharge>) -> Unit) -> Unit,
-) {
-    val context = LocalContext.current
-    val zone = charge?.zoneId ?: ZoneId.systemDefault()
-    var name by remember(charge?.id) { mutableStateOf(charge?.name.orEmpty()) }
-    var amountText by remember(charge?.id) {
-        mutableStateOf(charge?.let { Money.formatMinor(it.amount) }.orEmpty())
+private fun RecurringRow(charge: RecurringCharge, account: Account?, category: Category?, onClick: () -> Unit, onRetry: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val accountName = account?.let { if (it.isArchived) stringResource(R.string.name_archived, it.name) else it.name }
+        ?: stringResource(R.string.set_recurring_account_unavailable)
+    val next = if (charge.isPaused || charge.lastError != null) null else {
+        stringResource(R.string.set_recurring_next, dateTimeText(Instant.ofEpochMilli(charge.nextDueAt).atZone(charge.zoneId), withTime = false))
     }
-    var dateText by remember(charge?.id) {
-        mutableStateOf(charge?.startDate?.toString() ?: LocalDate.now(zone).toString())
+    // 要写出时区时放不进右侧，换到名称下面。
+    val nextBelow = charge.zoneId != ZoneId.systemDefault()
+    val figures: @Composable (Alignment.Horizontal) -> Unit = { align ->
+        Column(horizontalAlignment = align) {
+            Text(
+                amountText(charge.amount),
+                style = LedgerNumerals.of(MaterialTheme.typography.bodyLarge),
+                fontWeight = if (charge.isPaused) FontWeight.Normal else FontWeight.SemiBold,
+                color = if (charge.isPaused) muted else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            if (next != null && !nextBelow) Text(next, style = LedgerNumerals.of(MaterialTheme.typography.bodySmall), color = muted)
+        }
     }
-    var timeText by remember(charge?.id) {
-        mutableStateOf(
-            charge?.let {
-                "%02d:%02d".format(it.minuteOfDay / 60, it.minuteOfDay % 60)
-            } ?: LocalTime.now(zone).withSecond(0).withNano(0).format(DateTimeFormatter.ofPattern("HH:mm")),
-        )
-    }
-    val availableAccounts = accounts.filter { !it.isArchived || it.id == charge?.accountId }
-    val availableCategories = categories.filter { !it.isArchived || it.id == charge?.categoryId }
-    var accountId by remember(charge?.id) {
-        mutableStateOf(charge?.accountId ?: availableAccounts.firstOrNull { !it.isArchived }?.id.orEmpty())
-    }
-    var categoryId by remember(charge?.id) {
-        mutableStateOf(charge?.categoryId ?: availableCategories.firstOrNull { !it.isArchived }?.id.orEmpty())
-    }
-    var frequency by remember(charge?.id) { mutableStateOf(charge?.frequency ?: RecurrenceFrequency.MONTHLY) }
-    var formError by remember(charge?.id) { mutableStateOf<String?>(null) }
-    var isSaving by remember(charge?.id) { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (charge == null) R.string.set_recurring_add_title else R.string.set_recurring_edit_title))
-        },
-        text = {
-            Column(
-                modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val archivedSuffix = stringResource(R.string.label_archived_suffix)
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.set_recurring_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+    val large = isLargeFont()
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = PageMargin, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.alpha(if (charge.isPaused) 0.5f else 1f)) {
+                CategoryBadge(
+                    category?.name.orEmpty(), CategoryType.EXPENSE, visualKey = category?.id ?: charge.categoryId, iconKey = category?.iconKey,
                 )
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text(stringResource(R.string.set_recurring_amount, currency)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                RecurringChoiceField(
-                    label = stringResource(R.string.set_recurring_account),
-                    value = availableAccounts.firstOrNull { it.id == accountId }?.let {
-                        it.name + if (it.isArchived) archivedSuffix else ""
-                    }.orEmpty(),
-                    choices = availableAccounts.map { it.id to (it.name + if (it.isArchived) archivedSuffix else "") },
-                    onChoose = { accountId = it },
-                )
-                RecurringChoiceField(
-                    label = stringResource(R.string.set_recurring_category),
-                    value = availableCategories.firstOrNull { it.id == categoryId }?.let {
-                        it.name + if (it.isArchived) archivedSuffix else ""
-                    }.orEmpty(),
-                    choices = availableCategories.map { it.id to (it.name + if (it.isArchived) archivedSuffix else "") },
-                    onChoose = { categoryId = it },
-                )
-                RecurringChoiceField(
-                    label = stringResource(R.string.set_recurring_frequency),
-                    value = frequencyLabel(frequency),
-                    choices = RecurrenceFrequency.entries.map { it.name to frequencyLabel(it) },
-                    onChoose = { frequency = RecurrenceFrequency.valueOf(it) },
-                )
-                OutlinedTextField(
-                    value = dateText,
-                    onValueChange = { dateText = it },
-                    label = { Text(stringResource(R.string.set_recurring_start_date)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = timeText,
-                    onValueChange = { timeText = it },
-                    label = { Text(stringResource(R.string.set_recurring_time)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(stringResource(R.string.set_recurring_zone_note, zone.id), style = MaterialTheme.typography.bodySmall)
-                if (formError != null) {
-                    Text(formError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
             }
-        },
-        confirmButton = {
-            LedgerButton(enabled = !isSaving, onClick = {
-                val amount = Money.parseToMinor(amountText)
-                val start = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
-                val time = runCatching { LocalTime.parse(timeText.trim()) }.getOrNull()
-                when {
-                    name.isBlank() -> formError = context.getString(R.string.set_recurring_error_name)
-                    amount == null || amount <= 0 -> formError = context.getString(R.string.set_recurring_error_amount)
-                    accountId.isBlank() -> formError = context.getString(R.string.set_recurring_error_account)
-                    categoryId.isBlank() -> formError = context.getString(R.string.set_recurring_error_category)
-                    start == null -> formError = context.getString(R.string.set_recurring_error_date)
-                    time == null -> formError = context.getString(R.string.set_recurring_error_time)
-                    else -> {
-                        formError = null
-                        isSaving = true
-                        onSave(
-                            charge?.id,
-                            RecurringChargeDraft(
-                                ledgerId = ledgerId,
-                                name = name,
-                                amount = amount,
-                                accountId = accountId,
-                                categoryId = categoryId,
-                                frequency = frequency,
-                                startDate = start,
-                                minuteOfDay = time.hour * 60 + time.minute,
-                                zoneId = zone,
-                            ),
-                        ) { result ->
-                            isSaving = false
-                            if (result.isFailure) {
-                                formError = result.exceptionOrNull()?.userMessage(context, R.string.set_save_failed)
-                                    ?: context.getString(R.string.set_save_failed)
-                            }
-                        }
-                    }
-                }
-            }) { Text(stringResource(if (isSaving) R.string.set_saving else R.string.action_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
-}
-
-@Composable
-private fun RecurringChoiceField(
-    label: String,
-    value: String,
-    choices: List<Pair<String, String>>,
-    onChoose: (String) -> Unit,
-) {
-    var expanded by remember(label) { mutableStateOf(false) }
-    Column {
-        Text(label, style = MaterialTheme.typography.labelMedium)
-        androidx.compose.foundation.layout.Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 10.dp)) {
                 Text(
-                    value.ifBlank { stringResource(R.string.set_please_choose) },
-                    maxLines = 1,
+                    charge.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (charge.isPaused) muted else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    stringResource(R.string.set_recurring_summary, scheduleText(charge.frequency, charge.startDate), accountName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                )
+                if (next != null && nextBelow) Text(next, style = LedgerNumerals.of(MaterialTheme.typography.bodySmall), color = muted)
+                if (large) figures(Alignment.Start)
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                choices.forEach { (key, title) ->
-                    DropdownMenuItem(
-                        text = { Text(title) },
-                        onClick = {
-                            onChoose(key)
-                            expanded = false
-                        },
-                    )
-                }
+            if (!large) figures(Alignment.End)
+        }
+        charge.lastError?.takeIf { !charge.isPaused }?.let { reason ->
+            Row(Modifier.padding(start = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.set_recurring_generate_failed, storedMessageText(reason)),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Box(Modifier.offset(x = 8.dp)) { InlineTextButton(stringResource(R.string.set_recurring_retry), charge.name, onClick = onRetry) }
             }
         }
+    }
+}
+
+/** “每月 15 日”“每年 3月1日”“每周三”。 */
+@Composable
+private fun scheduleText(frequency: RecurrenceFrequency, start: LocalDate): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return when (frequency) {
+        RecurrenceFrequency.DAILY -> stringResource(R.string.set_freq_daily)
+        RecurrenceFrequency.WEEKLY -> stringResource(R.string.set_schedule_weekly, DateLabels.weekday(start.dayOfWeek, locale))
+        RecurrenceFrequency.MONTHLY -> stringResource(R.string.set_schedule_monthly, start.dayOfMonth)
+        RecurrenceFrequency.YEARLY -> stringResource(R.string.set_schedule_yearly, DateLabels.monthDay(start, locale))
     }
 }
 
@@ -568,10 +258,231 @@ private fun frequencyLabel(frequency: RecurrenceFrequency): String = stringResou
     },
 )
 
-/**
- * 定时扣款最近一次生成失败的原因。
- * 新数据为错误码，按当前语言解析；旧版保存的中文原文原样显示。
- */
+private enum class RecurringField { AMOUNT, NAME, CATEGORY, ACCOUNT, START }
+
+/** 保存被拒绝时，原因写在哪个字段下面。 */
+private fun fieldOf(error: Throwable): RecurringField = when ((error as? UserFacingException)?.messageRes) {
+    R.string.err_amount_positive -> RecurringField.AMOUNT
+    R.string.err_account_not_found, R.string.err_account_archived_unusable, R.string.err_account_currency_mismatch -> RecurringField.ACCOUNT
+    R.string.err_expense_category_not_found, R.string.err_category_not_in_ledger, R.string.err_select_expense_category,
+    R.string.err_category_archived_unusable,
+    -> RecurringField.CATEGORY
+    R.string.err_select_valid_time -> RecurringField.START
+    else -> RecurringField.NAME
+}
+
 @Composable
-private fun recurringErrorText(charge: RecurringCharge): String =
-    charge.lastError?.let { io.github.twc528491.betterledger.data.storedMessageText(it) }.orEmpty()
+private fun RecurringSheet(
+    charge: RecurringCharge?,
+    ledger: Ledger,
+    accounts: List<Account>,
+    categories: List<Category>,
+    save: suspend (RecurringChargeDraft) -> Result<*>,
+    setPaused: suspend (Boolean) -> Result<Unit>,
+    delete: suspend () -> Result<Unit>,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sheet = rememberEditSheetState()
+    // 页面数据之后的变化（暂停、下次日期）不改动正在编辑的内容。
+    val original = remember { charge }
+    val zone = original?.zoneId ?: ZoneId.systemDefault()
+    val firstStart = remember {
+        original?.let { it.startDate.atTime(it.minuteOfDay / 60, it.minuteOfDay % 60).atZone(zone) }
+            ?: ZonedDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES)
+    }
+    val usableAccounts = accounts.filter { !it.isArchived || it.id == original?.accountId }
+    val tree = CategoryTree.build(categories, CategoryType.EXPENSE, setOfNotNull(original?.categoryId))
+    val firstAccount = remember { original?.accountId ?: usableAccounts.firstOrNull()?.id }
+    val firstCategory = remember { original?.categoryId }
+    val firstAmount = remember { AmountDraft.of(original?.amount) }
+    var amount by remember { mutableStateOf(firstAmount) }
+    var name by remember { mutableStateOf(original?.name.orEmpty()) }
+    var frequency by remember { mutableStateOf(original?.frequency ?: RecurrenceFrequency.MONTHLY) }
+    var accountId by remember { mutableStateOf(firstAccount) }
+    var categoryId by remember { mutableStateOf(firstCategory) }
+    var start by remember { mutableStateOf(firstStart) }
+    var error by remember { mutableStateOf<Pair<RecurringField, String>?>(null) }
+    var pauseError by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<RecurringField?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val minor = AmountDraft.minorOf(amount)
+    val errorAt = { field: RecurringField -> error?.takeIf { it.first == field }?.second }
+    val account = usableAccounts.firstOrNull { it.id == accountId }
+    val category = categories.firstOrNull { it.id == categoryId }
+
+    EditSheet(
+        title = stringResource(if (original == null) R.string.set_recurring_new else R.string.set_recurring_edit_title),
+        dirty = amount != firstAmount || name.trim() != original?.name.orEmpty() || accountId != firstAccount || categoryId != firstCategory ||
+            start != firstStart || frequency != (original?.frequency ?: RecurrenceFrequency.MONTHLY),
+        busy = busy,
+        canSave = name.isNotBlank() && minor != null && minor > 0,
+        saveLabel = stringResource(if (original == null) R.string.action_create else R.string.action_save),
+        state = sheet,
+        onDismiss = onDismiss,
+        action = original?.let { SheetHeaderAction(stringResource(R.string.action_delete), danger = true) { confirmDelete = true } },
+        onSave = {
+            val account = accountId
+            val category = categoryId
+            when {
+                category == null -> error = RecurringField.CATEGORY to context.getString(R.string.set_recurring_error_category)
+                account == null -> error = RecurringField.ACCOUNT to context.getString(R.string.set_recurring_error_account)
+                minor != null -> {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        save(
+                            RecurringChargeDraft(
+                                ledgerId = original?.ledgerId ?: ledger.id,
+                                name = name,
+                                amount = minor,
+                                accountId = account,
+                                categoryId = category,
+                                frequency = frequency,
+                                startDate = start.toLocalDate(),
+                                minuteOfDay = start.hour * 60 + start.minute,
+                                zoneId = zone,
+                            ),
+                        ).onSuccess { sheet.close() }.onFailure {
+                            error = fieldOf(it) to it.userMessage(context, R.string.set_save_failed)
+                            busy = false
+                        }
+                    }
+                }
+            }
+        },
+    ) {
+        SheetAmountField(
+            label = stringResource(R.string.field_amount),
+            value = amount,
+            onValueChange = {
+                amount = it
+                error = null
+            },
+            currency = original?.currency ?: ledger.baseCurrency,
+            error = errorAt(RecurringField.AMOUNT),
+            autoFocus = original == null,
+            enabled = !busy,
+        )
+        SheetTextField(
+            label = stringResource(R.string.field_name),
+            value = name,
+            onValueChange = {
+                name = it
+                error = null
+            },
+            error = errorAt(RecurringField.NAME),
+            enabled = !busy,
+        )
+        SheetLabel(stringResource(R.string.set_recurring_repeat))
+        val frequencies = RecurrenceFrequency.entries
+        SegmentedControl(frequencies.map { frequencyLabel(it) }, frequencies.indexOf(frequency), Modifier.padding(bottom = 6.dp), visualHeight = 40.dp) {
+            frequency = frequencies[it]
+        }
+        SheetPickerRow(
+            label = stringResource(R.string.field_category),
+            value = category?.let { if (it.isArchived) stringResource(R.string.name_deleted, it.name) else it.name }
+                ?: stringResource(R.string.set_please_choose),
+            valueColor = if (category == null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+            leading = category?.let { { CategoryBadge(it.name, it.type, sizeDp = 26, visualKey = it.id, iconKey = it.iconKey) } },
+            error = errorAt(RecurringField.CATEGORY),
+            onClick = { picking = RecurringField.CATEGORY },
+        )
+        SheetFieldDivider()
+        SheetPickerRow(
+            label = stringResource(R.string.field_account),
+            value = account?.let { if (it.isArchived) stringResource(R.string.name_archived, it.name) else it.name }
+                ?: stringResource(R.string.set_please_choose),
+            valueColor = if (account == null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+            error = errorAt(RecurringField.ACCOUNT),
+            onClick = { picking = RecurringField.ACCOUNT },
+        )
+        SheetFieldDivider()
+        SheetPickerRow(
+            label = stringResource(R.string.set_recurring_start),
+            value = dateTimeText(start),
+            error = errorAt(RecurringField.START),
+            onClick = { picking = RecurringField.START },
+        )
+        if (original == null && start < ZonedDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES)) {
+            Text(
+                stringResource(R.string.set_recurring_backfill_note),
+                Modifier.padding(bottom = 6.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (charge != null) {
+            SheetFieldDivider()
+            SheetSwitchRow(stringResource(R.string.set_recurring_pause), charge.isPaused, enabled = !busy) { value ->
+                pauseError = null
+                scope.launch { setPaused(value).onFailure { pauseError = it.userMessage(context, R.string.set_save_failed) } }
+            }
+            FieldError(pauseError)
+        }
+    }
+
+    when (picking) {
+        RecurringField.CATEGORY -> EntryPickerSheet(
+            title = stringResource(R.string.field_category),
+            options = tree.flatMap { node -> listOf(node.root) + node.children }.map { option ->
+                EntryPickerOption(
+                    id = option.id,
+                    title = if (option.isArchived) stringResource(R.string.name_deleted, option.name) else option.name,
+                    detail = tree.firstOrNull { it.root.id == option.parentId }?.root?.name,
+                    selected = option.id == categoryId,
+                    leading = { CategoryBadge(option.name, option.type, visualKey = option.id, iconKey = option.iconKey) },
+                )
+            },
+            onPick = {
+                categoryId = it
+                error = null
+                picking = null
+            },
+            onDismiss = { picking = null },
+        )
+        RecurringField.ACCOUNT -> EntryPickerSheet(
+            title = stringResource(R.string.field_account),
+            options = usableAccounts.map { option ->
+                EntryPickerOption(
+                    id = option.id,
+                    title = if (option.isArchived) stringResource(R.string.name_archived, option.name) else option.name,
+                    selected = option.id == accountId,
+                    leading = { AccountBadge(option.type) },
+                )
+            },
+            onPick = {
+                accountId = it
+                error = null
+                picking = null
+            },
+            onDismiss = { picking = null },
+        )
+        RecurringField.START -> DateWheelSheet(
+            initialTime = start.toInstant().toEpochMilli(),
+            zone = zone,
+            withTime = true,
+            onConfirm = {
+                start = Instant.ofEpochMilli(it).atZone(zone)
+                error = null
+                picking = null
+            },
+            onDismiss = { picking = null },
+        )
+        else -> Unit
+    }
+    if (confirmDelete && original != null) {
+        DeleteDialog(
+            title = stringResource(R.string.set_recurring_delete_title, original.name),
+            text = stringResource(R.string.set_recurring_delete_message),
+            onDismiss = { confirmDelete = false },
+            delete = delete,
+            onDeleted = {
+                confirmDelete = false
+                sheet.close()
+            },
+        )
+    }
+}

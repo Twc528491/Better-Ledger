@@ -403,6 +403,7 @@ fun SheetSwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onC
     checked = checked,
     onCheckedChange = onCheckedChange,
     enabled = enabled,
+    titleColor = MaterialTheme.colorScheme.onSurfaceVariant,
     contentPadding = PaddingValues(vertical = 6.dp),
 )
 

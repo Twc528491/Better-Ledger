@@ -1,26 +1,13 @@
 package io.github.twc528491.betterledger.ui.settings
 
 import android.text.format.Formatter
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,22 +17,20 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
-import io.github.twc528491.betterledger.BuildConfig
 import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.update.ApkInstaller
 import io.github.twc528491.betterledger.data.update.UpdateErrorKind
 import io.github.twc528491.betterledger.data.update.UpdateRepository
 import io.github.twc528491.betterledger.data.update.UpdateState
+import io.github.twc528491.betterledger.ui.common.LedgerConfirmDialog
+import io.github.twc528491.betterledger.ui.common.SheetTextAction
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
-import io.github.twc528491.betterledger.ui.theme.LedgerSpacing
 
-/**
- * 应用内更新交互对话框集合（检查中、已是最新、发现新版本、下载进度、校验中、安装权限/安装、错误与浏览器兜底）。
- * Debug 包（[BuildConfig.DEBUG] == true）下直接不渲染任何提示。
- */
+/** 应用内更新的对话框：发现新版本、下载、校验、安装、失败。Debug 包不显示。 */
 @Composable
 fun UpdateDialogs(
     updateRepository: UpdateRepository,
+    /** 手动检查的页面：检查失败也要说明原因。“正在检查”和“已是最新版本”由页面自己显示。 */
     showManualFeedback: Boolean = true,
 ) {
     if (!updateRepository.isEnabled) return
@@ -60,267 +45,120 @@ fun UpdateDialogs(
         updateRepository.refreshInstallPermission()
     }
 
+    val dismiss = updateRepository::dismiss
     when (val current = state) {
-        UpdateState.Idle -> Unit
-
-        UpdateState.Checking -> {
-            if (!showManualFeedback) return
-            AlertDialog(
-                onDismissRequest = { updateRepository.dismiss() },
-                title = { Text(stringResource(R.string.set_update_checking_title)) },
-                text = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                        Spacer(Modifier.width(LedgerSpacing.md))
-                        Text(
-                            stringResource(R.string.set_update_checking_message),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { updateRepository.dismiss() }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                },
-            )
-        }
-
-        UpdateState.UpToDate -> {
-            if (!showManualFeedback) return
-            AlertDialog(
-                onDismissRequest = { updateRepository.dismiss() },
-                title = { Text(stringResource(R.string.set_update_up_to_date_title)) },
-                text = {
-                    Text(
-                        stringResource(
-                            R.string.set_update_up_to_date_message,
-                            BuildConfig.VERSION_NAME,
-                        ),
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { updateRepository.dismiss() }) {
-                        Text(stringResource(R.string.action_ok))
-                    }
-                },
-            )
-        }
+        UpdateState.Idle, UpdateState.Checking, UpdateState.UpToDate -> Unit
 
         is UpdateState.Available -> {
             val candidate = current.candidate
-            val sizeLabel = Formatter.formatShortFileSize(context, candidate.sizeBytes)
-            AlertDialog(
-                onDismissRequest = { updateRepository.dismiss() },
-                title = { Text(stringResource(R.string.set_update_available_title, candidate.versionName)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.xs)) {
-                        Text(
-                            stringResource(R.string.set_update_available_size, sizeLabel),
-                            style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (candidate.releaseNotes.isNotBlank()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 220.dp)
-                                    .verticalScroll(rememberScrollState()),
-                            ) {
-                                Text(
-                                    text = candidate.releaseNotes,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(LedgerSpacing.xxs))
-                        TextButton(
-                            onClick = { updateRepository.ignoreVersion(candidate.versionCode) },
-                        ) {
-                            Text(stringResource(R.string.set_update_action_skip))
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { updateRepository.downloadAndVerify(candidate) }) {
-                        Text(stringResource(R.string.set_update_action_download))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { updateRepository.dismiss() }) {
-                        Text(stringResource(R.string.set_update_action_later))
-                    }
-                },
-            )
+            LedgerConfirmDialog(
+                title = stringResource(R.string.set_update_available_title, candidate.versionName),
+                text = stringResource(R.string.set_update_available_size, Formatter.formatShortFileSize(context, candidate.sizeBytes)),
+                confirmLabel = stringResource(R.string.set_update_action_download),
+                dismissLabel = stringResource(R.string.set_update_action_later),
+                danger = false,
+                onConfirm = { updateRepository.downloadAndVerify(candidate) },
+                onDismiss = dismiss,
+            ) {
+                if (candidate.releaseNotes.isNotBlank()) {
+                    Text(candidate.releaseNotes, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+                SheetTextAction(stringResource(R.string.set_update_action_skip)) {
+                    updateRepository.ignoreVersion(candidate.versionCode)
+                }
+            }
         }
 
         is UpdateState.Downloading -> {
             val total = current.totalBytes
-            val downloaded = current.downloadedBytes
-            val downloadedText = Formatter.formatShortFileSize(context, downloaded)
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text(stringResource(R.string.set_update_downloading_title, current.candidate.versionName)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(LedgerSpacing.sm)) {
-                        if (total > 0L) {
-                            val fraction = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                            val percent = (fraction * 100f).toInt().coerceIn(0, 100)
-                            val totalText = Formatter.formatShortFileSize(context, total)
-                            LinearProgressIndicator(
-                                progress = { fraction },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                stringResource(
-                                    R.string.set_update_downloading_progress,
-                                    downloadedText,
-                                    totalText,
-                                    percent,
-                                ),
-                                style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            Text(
-                                stringResource(R.string.set_update_downloading_indeterminate, downloadedText),
-                                style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { updateRepository.dismiss() }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                },
-            )
-        }
-
-        is UpdateState.Verifying -> {
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text(stringResource(R.string.set_update_verifying_title)) },
-                text = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                        Spacer(Modifier.width(LedgerSpacing.md))
-                        Text(
-                            stringResource(R.string.set_update_verifying_message),
-                            style = MaterialTheme.typography.bodyMedium,
+            val downloaded = Formatter.formatShortFileSize(context, current.downloadedBytes)
+            LedgerConfirmDialog(
+                title = stringResource(R.string.set_update_downloading_title, current.candidate.versionName),
+                dismissLabel = stringResource(R.string.action_cancel),
+                closeOnOutside = false,
+                onDismiss = dismiss,
+            ) {
+                val fraction = if (total > 0L) (current.downloadedBytes.toFloat() / total).coerceIn(0f, 1f) else null
+                val bar = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp)
+                if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = bar) else LinearProgressIndicator(bar)
+                Text(
+                    if (fraction != null) {
+                        stringResource(
+                            R.string.set_update_downloading_progress,
+                            downloaded, Formatter.formatShortFileSize(context, total), (fraction * 100f).toInt(),
                         )
-                    }
-                },
-                confirmButton = {},
-            )
-        }
-
-        is UpdateState.ReadyToInstall -> {
-            if (current.needsInstallPermission) {
-                AlertDialog(
-                    onDismissRequest = { updateRepository.dismiss() },
-                    title = { Text(stringResource(R.string.set_update_permission_title)) },
-                    text = {
-                        Text(
-                            stringResource(
-                                R.string.set_update_permission_message,
-                                current.candidate.versionName,
-                            ),
-                        )
+                    } else {
+                        stringResource(R.string.set_update_downloading_indeterminate, downloaded)
                     },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                updateRepository.installer.launchInstallPermissionSettings(context)
-                            },
-                        ) {
-                            Text(stringResource(R.string.set_update_action_grant_permission))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { updateRepository.dismiss() }) {
-                            Text(stringResource(R.string.action_cancel))
-                        }
-                    },
-                )
-            } else {
-                AlertDialog(
-                    onDismissRequest = { updateRepository.dismiss() },
-                    title = { Text(stringResource(R.string.set_update_ready_title)) },
-                    text = {
-                        Text(
-                            stringResource(
-                                R.string.set_update_ready_message,
-                                current.candidate.versionName,
-                            ),
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                if (updateRepository.installReadyApk(context)) {
-                                    updateRepository.dismiss()
-                                }
-                            },
-                        ) {
-                            Text(stringResource(R.string.set_update_action_install))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { updateRepository.dismiss() }) {
-                            Text(stringResource(R.string.set_update_action_later))
-                        }
-                    },
+                    style = LedgerNumerals.of(MaterialTheme.typography.bodySmall),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+
+        is UpdateState.Verifying -> LedgerConfirmDialog(
+            title = stringResource(R.string.set_update_verifying_title),
+            text = stringResource(R.string.set_update_verifying_message),
+            dismissLabel = null,
+            closeOnOutside = false,
+            onDismiss = {},
+        ) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp)) }
+
+        is UpdateState.ReadyToInstall -> if (current.needsInstallPermission) {
+            LedgerConfirmDialog(
+                title = stringResource(R.string.set_update_permission_title),
+                text = stringResource(R.string.set_update_permission_message, current.candidate.versionName),
+                confirmLabel = stringResource(R.string.set_update_action_grant_permission),
+                danger = false,
+                onConfirm = { updateRepository.installer.launchInstallPermissionSettings(context) },
+                onDismiss = dismiss,
+            )
+        } else {
+            LedgerConfirmDialog(
+                title = stringResource(R.string.set_update_ready_title),
+                text = stringResource(R.string.set_update_ready_message, current.candidate.versionName),
+                confirmLabel = stringResource(R.string.set_update_action_install),
+                dismissLabel = stringResource(R.string.set_update_action_later),
+                danger = false,
+                onConfirm = { if (updateRepository.installReadyApk(context)) updateRepository.dismiss() },
+                onDismiss = dismiss,
+            )
         }
 
         is UpdateState.Error -> {
-            val message = when (current.kind) {
-                UpdateErrorKind.NETWORK_CHECK_FAILED ->
-                    stringResource(R.string.set_update_error_check_network)
-                UpdateErrorKind.NETWORK_DOWNLOAD_FAILED ->
-                    stringResource(R.string.set_update_error_download_network)
-                UpdateErrorKind.VERIFICATION_FAILED ->
-                    stringResource(R.string.set_update_error_verification)
-                UpdateErrorKind.UNSUPPORTED_SDK -> stringResource(
-                    R.string.set_update_error_unsupported_sdk,
-                    current.candidate?.versionName.orEmpty(),
-                    current.candidate?.minSdk ?: 0,
-                )
-                UpdateErrorKind.INSTALL_LAUNCH_FAILED ->
-                    stringResource(R.string.set_update_error_install_launch)
+            if (current.kind == UpdateErrorKind.NETWORK_CHECK_FAILED && !showManualFeedback) return
+            val candidate = current.candidate
+            // 断网时可以直接重试；其他情况只能去网页手动下载。
+            val retry: (() -> Unit)? = when {
+                current.kind == UpdateErrorKind.NETWORK_CHECK_FAILED -> updateRepository::checkForUpdatesManual
+                current.kind == UpdateErrorKind.NETWORK_DOWNLOAD_FAILED && candidate != null -> {
+                    { updateRepository.downloadAndVerify(candidate) }
+                }
+                else -> null
             }
-            AlertDialog(
-                onDismissRequest = { updateRepository.dismiss() },
-                title = { Text(stringResource(R.string.set_update_error_title)) },
-                text = { Text(message) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            ApkInstaller.openReleasesPage(context)
-                            updateRepository.dismiss()
-                        },
-                    ) {
-                        Text(stringResource(R.string.set_update_open_releases))
-                    }
+            val openReleases = {
+                ApkInstaller.openReleasesPage(context)
+                updateRepository.dismiss()
+            }
+            LedgerConfirmDialog(
+                title = stringResource(R.string.set_update_error_title),
+                text = when (current.kind) {
+                    UpdateErrorKind.NETWORK_CHECK_FAILED -> stringResource(R.string.set_update_error_check_network)
+                    UpdateErrorKind.NETWORK_DOWNLOAD_FAILED -> stringResource(R.string.set_update_error_download_network)
+                    UpdateErrorKind.VERIFICATION_FAILED -> stringResource(R.string.set_update_error_verification)
+                    UpdateErrorKind.UNSUPPORTED_SDK -> stringResource(
+                        R.string.set_update_error_unsupported_sdk, candidate?.versionName.orEmpty(), candidate?.minSdk ?: 0,
+                    )
+                    UpdateErrorKind.INSTALL_LAUNCH_FAILED -> stringResource(R.string.set_update_error_install_launch)
                 },
-                dismissButton = {
-                    TextButton(onClick = { updateRepository.dismiss() }) {
-                        Text(stringResource(R.string.action_close))
-                    }
-                },
-            )
+                confirmLabel = stringResource(if (retry != null) R.string.action_retry else R.string.set_update_open_releases),
+                dismissLabel = stringResource(R.string.action_close),
+                danger = false,
+                onConfirm = retry ?: openReleases,
+                onDismiss = dismiss,
+            ) {
+                if (retry != null) SheetTextAction(stringResource(R.string.set_update_open_releases), onClick = openReleases)
+            }
         }
     }
 }

@@ -64,6 +64,9 @@ fun amountText(minor: Long, explicitPlus: Boolean = false): String {
     }
 }
 
+/** 设置过的整数金额（预算）：“7,000”；有角分时照常写“7,000.50”。 */
+fun wholeAmountText(minor: Long): String = amountText(minor).removeSuffix(".00")
+
 /** 交易明细的金额：支出“−20.50”，收入“+8,200.00”，转账不带符号（另配双向箭头）。 */
 fun transactionAmountText(type: TransactionType, amount: Long): String = when (type) {
     TransactionType.EXPENSE -> amountText(-amount)

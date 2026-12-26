@@ -1,7 +1,5 @@
 package io.github.twc528491.betterledger.ui.transaction
 
-import io.github.twc528491.betterledger.ui.common.fillColor
-import io.github.twc528491.betterledger.ui.common.LedgerButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -10,19 +8,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,18 +41,25 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import io.github.twc528491.betterledger.R
+import io.github.twc528491.betterledger.ui.common.ChoiceChip
+import io.github.twc528491.betterledger.ui.common.PairedButtons
+import io.github.twc528491.betterledger.ui.common.PrimaryButton
+import io.github.twc528491.betterledger.ui.common.SecondaryButton
+import io.github.twc528491.betterledger.ui.common.fillColor
+import io.github.twc528491.betterledger.ui.common.isLargeFont
 import io.github.twc528491.betterledger.ui.common.rememberHapticTick
-import io.github.twc528491.betterledger.util.DateLabels
 import io.github.twc528491.betterledger.ui.theme.LedgerNumerals
+import io.github.twc528491.betterledger.util.DateLabels
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -62,8 +69,9 @@ private val WheelItemHeight = 44.dp
 private const val WheelVisibleItems = 5
 
 /**
- * 年 / 月 / 日三列滚轮日期选择。只改日期，保留原账单的本地时分。
- * 三列共享一条选中带；快捷项（今天 / 昨天 / 前天）会带动滚轮平滑滚到目标日期。
+ * 年 / 月 / 日三列滚轮日期选择。只改日期，保留原来的本地时分；[withTime] 时再加时、分两列。
+ * 各列共享一条选中带；快捷项（今天 / 昨天 / 前天）会带动滚轮平滑滚到目标日期。
+ * [zone] 为解释日期用的时区（定时扣款按规则自己的时区）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,11 +79,11 @@ internal fun DateWheelSheet(
     initialTime: Long,
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
+    zone: ZoneId = ZoneId.systemDefault(),
+    withTime: Boolean = false,
 ) {
-    val zone = remember { ZoneId.systemDefault() }
-    val initialDate = remember(initialTime, zone) {
-        Instant.ofEpochMilli(initialTime).atZone(zone).toLocalDate()
-    }
+    val initial = remember(initialTime, zone) { Instant.ofEpochMilli(initialTime).atZone(zone) }
+    val initialDate = initial.toLocalDate()
     val today = remember(zone) { LocalDate.now(zone) }
     val years = remember(initialDate, today) {
         (minOf(initialDate.year, today.year) - 20)..(maxOf(initialDate.year, today.year) + 5)
@@ -83,6 +91,8 @@ internal fun DateWheelSheet(
     var year by remember(initialDate) { mutableIntStateOf(initialDate.year) }
     var month by remember(initialDate) { mutableIntStateOf(initialDate.monthValue) }
     var day by remember(initialDate) { mutableIntStateOf(initialDate.dayOfMonth) }
+    var hour by remember(initial) { mutableIntStateOf(initial.hour) }
+    var minute by remember(initial) { mutableIntStateOf(initial.minute) }
     val lastDay = DatePickerSelection.monthLength(year, month)
     val safeDay = day.coerceAtMost(lastDay)
     val selectedDate = LocalDate.of(year, month, safeDay)
@@ -102,94 +112,132 @@ internal fun DateWheelSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
+        val splitTime = withTime && (isLargeFont() || LocalConfiguration.current.screenWidthDp < 400)
+        val visibleItems = if (splitTime) 3 else WheelVisibleItems
         Column(
-            modifier = Modifier.fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 20.dp),
         ) {
-            Text(stringResource(R.string.add_choose_date), style = MaterialTheme.typography.titleLarge)
             Text(
-                DatePickerSelection.longLabel(selectedDate, locale),
+                stringResource(if (withTime) R.string.add_choose_date_time else R.string.add_choose_date),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+            )
+            Text(
+                DatePickerSelection.longLabel(selectedDate, locale) + if (withTime) " %02d:%02d".format(hour, minute) else "",
                 style = LedgerNumerals.of(MaterialTheme.typography.bodyLarge),
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 2.dp),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                shortcuts.forEach { (label, date) ->
-                    FilterChip(
-                        selected = selectedDate == date,
-                        onClick = {
-                            year = date.year
-                            month = date.monthValue
-                            day = date.dayOfMonth
-                        },
-                        label = {
-                            Text(stringResource(label), modifier = Modifier.fillMaxWidth(), maxLines = 1,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        },
-                        modifier = Modifier.weight(1f).height(40.dp),
-                    )
+            if (!withTime) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    shortcuts.forEach { (label, date) ->
+                        ChoiceChip(
+                            stringResource(label),
+                            onClick = {
+                                year = date.year
+                                month = date.monthValue
+                                day = date.dayOfMonth
+                            },
+                            modifier = Modifier.weight(1f),
+                            selected = selectedDate == date,
+                            fill = true,
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(WheelItemHeight * WheelVisibleItems)) {
-                // 三列共用一条选中带，视觉上是一行“当前日期”。
-                Box(
-                    Modifier.align(Alignment.Center).fillMaxWidth().height(WheelItemHeight)
-                        .background(fillColor(), MaterialTheme.shapes.medium),
+            Spacer(Modifier.height(8.dp))
+            val timeWheels: @Composable RowScope.() -> Unit = {
+                WheelColumn(
+                    count = 24,
+                    selectedIndex = hour,
+                    label = { "%02d".format(it) },
+                    description = stringResource(R.string.add_wheel_hour),
+                    onSelected = { if (it != hour) { hour = it; tick() } },
+                    modifier = Modifier.weight(1f),
+                    visibleItems = visibleItems,
                 )
-                Row(Modifier.fillMaxWidth()) {
-                    WheelColumn(
-                        count = years.count(),
-                        selectedIndex = year - years.first,
-                        label = { yearFormat.format(years.first + it) },
-                        description = stringResource(R.string.add_wheel_year),
-                        onSelected = { index ->
-                            val y = years.first + index
-                            if (y != year) { year = y; tick() }
-                        },
-                        modifier = Modifier.weight(1.3f),
-                    )
-                    WheelColumn(
-                        count = 12,
-                        selectedIndex = month - 1,
-                        label = { DateLabels.month(it + 1, locale) },
-                        description = stringResource(R.string.add_wheel_month),
-                        onSelected = { index ->
-                            if (index + 1 != month) { month = index + 1; tick() }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    WheelColumn(
-                        count = lastDay,
-                        selectedIndex = safeDay - 1,
-                        label = { dayFormat.format(it + 1) },
-                        description = stringResource(R.string.add_wheel_day),
-                        onSelected = { index ->
-                            if (index + 1 != safeDay) { day = index + 1; tick() }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                WheelColumn(
+                    count = 60,
+                    selectedIndex = minute,
+                    label = { "%02d".format(it) },
+                    description = stringResource(R.string.add_wheel_minute),
+                    onSelected = { if (it != minute) { minute = it; tick() } },
+                    modifier = Modifier.weight(1f),
+                    visibleItems = visibleItems,
+                )
             }
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-                LedgerButton(
-                    onClick = {
-                        onConfirm(DatePickerSelection.withPickedDate(initialTime, selectedDate, zone))
+            WheelBand(visibleItems) {
+                WheelColumn(
+                    count = years.count(),
+                    selectedIndex = year - years.first,
+                    label = { yearFormat.format(years.first + it) },
+                    description = stringResource(R.string.add_wheel_year),
+                    onSelected = { index ->
+                        val y = years.first + index
+                        if (y != year) { year = y; tick() }
                     },
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) { Text(stringResource(R.string.action_confirm)) }
+                    modifier = Modifier.weight(1.4f),
+                    visibleItems = visibleItems,
+                )
+                WheelColumn(
+                    count = 12,
+                    selectedIndex = month - 1,
+                    label = { DateLabels.month(it + 1, locale) },
+                    description = stringResource(R.string.add_wheel_month),
+                    onSelected = { index ->
+                        if (index + 1 != month) { month = index + 1; tick() }
+                    },
+                    modifier = Modifier.weight(1f),
+                    visibleItems = visibleItems,
+                )
+                WheelColumn(
+                    count = lastDay,
+                    selectedIndex = safeDay - 1,
+                    label = { dayFormat.format(it + 1) },
+                    description = stringResource(R.string.add_wheel_day),
+                    onSelected = { index ->
+                        if (index + 1 != safeDay) { day = index + 1; tick() }
+                    },
+                    modifier = Modifier.weight(1f),
+                    visibleItems = visibleItems,
+                )
+                if (withTime && !splitTime) timeWheels()
             }
+            if (splitTime) {
+                Spacer(Modifier.height(8.dp))
+                WheelBand(visibleItems, timeWheels)
+            }
+            PairedButtons(
+                Modifier.padding(top = 16.dp),
+                secondary = { SecondaryButton(stringResource(R.string.action_cancel), onDismiss) },
+                primary = {
+                    PrimaryButton(
+                        stringResource(R.string.action_confirm),
+                        onClick = {
+                            onConfirm(
+                                if (withTime) selectedDate.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+                                else DatePickerSelection.withPickedDate(initialTime, selectedDate, zone),
+                            )
+                        },
+                    )
+                },
+            )
         }
+    }
+}
+
+/** 几列滚轮共用一条选中带，视觉上是一行“当前日期”。 */
+@Composable
+private fun WheelBand(visibleItems: Int, columns: @Composable RowScope.() -> Unit) {
+    Box(Modifier.fillMaxWidth().height(WheelItemHeight * visibleItems)) {
+        Box(
+            Modifier.align(Alignment.Center).fillMaxWidth().height(WheelItemHeight)
+                .background(fillColor(), MaterialTheme.shapes.medium),
+        )
+        Row(Modifier.fillMaxWidth(), content = columns)
     }
 }
 
@@ -204,6 +252,7 @@ private fun WheelColumn(
     description: String,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    visibleItems: Int = WheelVisibleItems,
 ) {
     val target = selectedIndex.coerceIn(0, count - 1)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = target)
@@ -236,12 +285,12 @@ private fun WheelColumn(
         }
     }
 
-    val padding: Dp = WheelItemHeight * (WheelVisibleItems / 2)
+    val padding: Dp = WheelItemHeight * (visibleItems / 2)
     LazyColumn(
         state = state,
         flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Center),
         contentPadding = PaddingValues(vertical = padding),
-        modifier = modifier.height(WheelItemHeight * WheelVisibleItems)
+        modifier = modifier.height(WheelItemHeight * visibleItems)
             .semantics { contentDescription = description }
             .wheelEdgeFade(),
     ) {

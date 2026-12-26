@@ -58,4 +58,11 @@
     <string name="undo_failed">没有撤销成功，请重试</string>
     <string name="restore_failed">没有恢复成功，请重试</string>
     <string name="archive_failed">没有归档成功，请重试</string>
+    <string name="action_retry">重试</string>
+    <string name="field_amount">金额</string>
+    <string name="field_category">分类</string>
+    <string name="field_account">账户</string>
+    <string name="name_archived">%1$s（已归档）</string>
+    <string name="category_path">%1$s / %2$s</string>
+    <string name="text_with_zone">%1$s（%2$s）</string>
 </resources>

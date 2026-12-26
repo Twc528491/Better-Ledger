@@ -2,9 +2,11 @@ package io.github.twc528491.betterledger.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.repository.BudgetRepository
 import io.github.twc528491.betterledger.data.repository.CategoryRepository
 import io.github.twc528491.betterledger.data.repository.LedgerRepository
+import io.github.twc528491.betterledger.data.repository.RecurringChargeRepository
 import io.github.twc528491.betterledger.data.settings.ColorPalette
 import io.github.twc528491.betterledger.data.settings.SettingsRepository
 import io.github.twc528491.betterledger.data.settings.ThemeMode
@@ -14,13 +16,15 @@ import io.github.twc528491.betterledger.domain.calc.CategoryTree
 import io.github.twc528491.betterledger.domain.model.Budget
 import io.github.twc528491.betterledger.domain.model.Category
 import io.github.twc528491.betterledger.domain.model.CategoryType
+import io.github.twc528491.betterledger.domain.model.Ledger
 import io.github.twc528491.betterledger.util.CurrentDate
+import io.github.twc528491.betterledger.util.UserFacingException
+import java.time.YearMonth
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -32,25 +36,21 @@ data class SettingsUiState(
     val colorPalette: ColorPalette = ColorPalette.DEFAULT,
     val uiStyle: UiStyle = UiStyle.DEFAULT,
     val securityLockEnabled: Boolean = false,
-    val currentLedgerName: String = "",
 )
 
 class SettingsViewModel(
-    private val ledgerRepository: LedgerRepository,
     private val settings: SettingsRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<SettingsUiState> = combine(
         combine(settings.themeMode, settings.colorPalette, settings.uiStyle, ::Triple),
         settings.securityLockEnabled,
-        ledgerRepository.currentLedger,
-    ) { (theme, palette, style), lock, current ->
+    ) { (theme, palette, style), lock ->
         SettingsUiState(
             themeMode = theme,
             colorPalette = palette,
             uiStyle = style,
             securityLockEnabled = lock,
-            currentLedgerName = current?.name ?: "",
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -69,6 +69,47 @@ class SettingsViewModel(
     fun setSecurityLockEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setSecurityLockEnabled(enabled) }
     }
+}
+
+/** 设置页各行右侧的值；没读到之前整个为 null。 */
+data class SettingsOverview(
+    val ledgerName: String,
+    /** 本月总预算；没设为 null。 */
+    val monthlyBudget: Long?,
+    val currency: String,
+    val activeCharges: Int,
+    val failedCharges: Int,
+    val lastBackupAt: Long?,
+    val backupWarning: String?,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsOverviewViewModel(
+    ledgerRepository: LedgerRepository,
+    budgetRepository: BudgetRepository,
+    recurringRepository: RecurringChargeRepository,
+    settings: SettingsRepository,
+) : ViewModel() {
+    val overview: StateFlow<SettingsOverview?> = combine(ledgerRepository.currentLedger, CurrentDate.observe(), ::Pair)
+        .flatMapLatest { (ledger, today) ->
+            if (ledger == null) flowOf(null) else combine(
+                budgetRepository.observeByMonth(ledger.id, YearMonth.from(today).toString()),
+                recurringRepository.observeByLedger(ledger.id),
+                settings.lastBackupAt,
+                settings.lastBackupWarning,
+            ) { budgets, charges, lastBackupAt, warning ->
+                SettingsOverview(
+                    ledgerName = ledger.name,
+                    monthlyBudget = budgets.firstOrNull { it.categoryId == null }?.amount,
+                    currency = ledger.baseCurrency,
+                    activeCharges = charges.count { !it.isPaused },
+                    failedCharges = charges.count { !it.isPaused && it.lastError != null },
+                    lastBackupAt = lastBackupAt,
+                    backupWarning = warning,
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -135,9 +176,10 @@ class BudgetsViewModel(
                 ) { all, categories ->
                     val budgets = all.filter { it.month == month }
                     BudgetsUiState(
+                        ledger = ledger,
                         month = month,
                         budgets = budgets,
-                        // 已归档分类只在本月仍有预算时列出，便于查看或删除。
+                        // 已删除的分类只在本月仍有预算时列出，便于查看或删除。
                         categories = CategoryTree.build(
                             categories,
                             CategoryType.EXPENSE,
@@ -154,40 +196,23 @@ class BudgetsViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetsUiState())
 
-    fun setBudget(categoryId: String?, amountMinor: Long, onDone: (Result<Unit>) -> Unit) {
-        val s = uiState.value
-        viewModelScope.launch {
-            val ledger = ledgerRepository.currentLedger.first() ?: return@launch
-            onDone(
-                budgetRepository.setBudget(ledger.id, s.month, categoryId, amountMinor, ledger.baseCurrency)
-                    .map { Unit }
-            )
-        }
-    }
-
-    fun deleteBudget(categoryId: String?, onDone: (Result<Unit>) -> Unit) {
-        val s = uiState.value
-        viewModelScope.launch {
-            val ledger = ledgerRepository.currentLedger.first() ?: return@launch
-            onDone(budgetRepository.deleteBudget(ledger.id, s.month, categoryId))
-        }
-    }
-
     /** 把最近一个设置过预算的月份复制到当前显示的月份。 */
-    fun carryOver(onDone: (Result<Int>) -> Unit) {
+    suspend fun carryOver(): Result<Int> {
         val s = uiState.value
-        viewModelScope.launch {
-            val ledger = ledgerRepository.currentLedger.first() ?: return@launch
-            onDone(budgetRepository.carryOver(ledger.id, s.month))
-        }
+        val ledger = s.ledger ?: return Result.failure(UserFacingException(R.string.set_ledger_unavailable))
+        return budgetRepository.carryOver(ledger.id, s.month)
     }
 
     fun previousMonth() = monthSelection.shift(-1)
 
     fun nextMonth() = monthSelection.shift(1)
+
+    fun setMonth(month: YearMonth) = monthSelection.select(month)
 }
 
 data class BudgetsUiState(
+    /** 为 null 时还没读到数据。 */
+    val ledger: Ledger? = null,
     val month: String = "",
     val budgets: List<Budget> = emptyList(),
     /** 支出分类，一级在前、子分类跟随其后。 */

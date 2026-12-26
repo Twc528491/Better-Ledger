@@ -32,10 +32,10 @@ import io.github.twc528491.betterledger.worker.RecurringChargeScheduler
 import kotlinx.coroutines.launch
 
 /**
- * 界面状态的保存键。1.0.0-beta.2 把四个主页面合成一个路由；换一个键，升级后就不会拿旧版本保存的导航栈来恢复
- * （里面的路由已经不存在，会直接崩溃）。以后再删改路由时也要换。
+ * 界面状态的保存键。删改路由时必须换一个键（1.0.0-beta.5 去掉了“记账设置”和“数据管理”两页）：
+ * 升级后就不会拿旧版本保存的导航栈来恢复，里面的路由已经不存在，会直接崩溃。
  */
-private const val APP_STATE_KEY = "app-2"
+private const val APP_STATE_KEY = "app-3"
 
 class MainActivity : FragmentActivity() {
 
