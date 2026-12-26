@@ -1,7 +1,6 @@
 package io.github.twc528491.betterledger.ui.settings
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -13,6 +12,7 @@ import io.github.twc528491.betterledger.R
 import io.github.twc528491.betterledger.data.AppContainer
 import io.github.twc528491.betterledger.data.update.UpdateState
 import io.github.twc528491.betterledger.ui.common.LedgerSubPage
+import io.github.twc528491.betterledger.ui.common.OnLeave
 import io.github.twc528491.betterledger.ui.common.PageRow
 import io.github.twc528491.betterledger.ui.common.PageSwitchRow
 import io.github.twc528491.betterledger.ui.common.rememberUndoRunner
@@ -34,10 +34,8 @@ fun AboutScreen(container: AppContainer, navController: NavHostController) {
             updates.dismiss()
         }
     }
-    // 没等到结果就离开：停止检查，不把结果留到下次打开。
-    DisposableEffect(updates) {
-        onDispose { if (updates.state.value.let { it == UpdateState.Checking || it == UpdateState.UpToDate }) updates.dismiss() }
-    }
+    // 没等到结果就离开：停止检查，不把结果留到下次打开。旋转屏幕时继续检查，页面重建后照样显示结果。
+    OnLeave { if (updates.state.value.let { it == UpdateState.Checking || it == UpdateState.UpToDate }) updates.dismiss() }
 
     LedgerSubPage(
         title = stringResource(R.string.set_about),

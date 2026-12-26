@@ -350,6 +350,7 @@
     <string name="set_auto_reconnect">Reconnect</string>
     <string name="set_auto_reconnect_requested">Reconnecting. Give it a few seconds.</string>
     <string name="set_auto_reconnect_skipped">Already connected</string>
+    <string name="set_auto_reconnect_not_sent">Couldn’t request a reconnection. Check the “Read notifications” permission.</string>
     <plurals name="set_auto_pending_count">
         <item quantity="one">%1$d payment</item>
         <item quantity="other">%1$d payments</item>

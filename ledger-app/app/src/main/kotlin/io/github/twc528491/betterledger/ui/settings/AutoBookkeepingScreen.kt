@@ -58,6 +58,14 @@ private const val NO_DIALOG_MS = 600L
 /** 需要处理的一件事：标题、说明和一两个动作。 */
 private class PageIssue(@StringRes val title: Int, @StringRes val text: Int, val actions: List<Pair<Int, () -> Unit>>)
 
+/** 点“重新连接”后的提示：没有发出请求时，只有确实连着才说已经连上。 */
+@StringRes
+internal fun reconnectMessage(requested: Boolean, connected: Boolean): Int = when {
+    requested -> R.string.set_auto_reconnect_requested
+    connected -> R.string.set_auto_reconnect_skipped
+    else -> R.string.set_auto_reconnect_not_sent
+}
+
 /** 自动记账：总开关、最要紧的问题、待确认、提醒方式、权限和排查。 */
 @Composable
 fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostController) {
@@ -112,7 +120,9 @@ fun AutoBookkeepingScreen(container: AppContainer, navController: NavHostControl
 
     fun reconnect() {
         val requested = coordinator.requestListenerRebindIfNeeded(force = true)
-        undo.show(context.getString(if (requested) R.string.set_auto_reconnect_requested else R.string.set_auto_reconnect_skipped))
+        // 没发出请求多半是权限刚被关掉：重新读取，页面上的提示随之更新。
+        if (!requested) permissions = coordinator.checkPermissionStatus()
+        undo.show(context.getString(reconnectMessage(requested, coordinator.isListenerConnected())))
     }
 
     fun issueOf(issue: SensingSetupIssue): PageIssue = when (issue) {

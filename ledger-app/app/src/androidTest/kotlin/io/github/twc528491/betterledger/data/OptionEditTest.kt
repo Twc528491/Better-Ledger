@@ -69,6 +69,7 @@ class OptionEditTest {
 
         val changed = categories.delete(root).getOrThrow()
         assertEquals(setOf(root, kept), changed.toSet())
+        assertEquals(emptyList<String>(), categories.delete(root).getOrThrow())
         assertEquals(setOf(root, kept, earlier), archivedCategories())
         categories.setArchived(changed, false).getOrThrow()
         assertEquals(setOf(earlier), archivedCategories())
@@ -83,6 +84,8 @@ class OptionEditTest {
 
         val restored = categories.restore(child).getOrThrow()
         assertEquals(setOf(root, child), restored.toSet())
+        // 连点两次“恢复”：第二次什么都没改，返回空列表，界面据此不再提示。
+        assertEquals(emptyList<String>(), categories.restore(child).getOrThrow())
         assertEquals(setOf(other), archivedCategories())
         categories.setArchived(restored, true).getOrThrow()
         assertEquals(setOf(root, child, other), archivedCategories())

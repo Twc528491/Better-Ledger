@@ -346,6 +346,7 @@
     <string name="set_auto_reconnect">重新连接</string>
     <string name="set_auto_reconnect_requested">正在重新连接，稍等几秒</string>
     <string name="set_auto_reconnect_skipped">已经连上了，不用重新连接</string>
+    <string name="set_auto_reconnect_not_sent">没有发出重新连接的请求，请检查“读取通知”的权限</string>
     <plurals name="set_auto_pending_count">
         <item quantity="other">%1$d 笔</item>
     </plurals>

@@ -216,7 +216,8 @@ fun CategoriesScreen(container: AppContainer, navController: NavHostController) 
                         undo.run(
                             action = { repository.restore(category.id) },
                             undo = { repository.setArchived(it, true) },
-                            message = { context.getString(R.string.undo_restored, category.name) },
+                            // 连点两次时第二次没有可恢复的，不要顶掉第一次的“撤销”。
+                            message = { ids -> context.getString(R.string.undo_restored, category.name).takeIf { ids.isNotEmpty() } },
                             failed = R.string.restore_failed,
                         )
                     },
